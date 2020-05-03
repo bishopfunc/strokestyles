@@ -1,0 +1,817 @@
+import numpy as np
+import time
+import matplotlib.pyplot as plt
+import autograff.geom as geom
+import autograff.utils as utils
+import autograff.plut as plut
+import autograff.ttf as ttf
+import autograff.geom.clipper_wrap as clip
+import os, sys
+import pdb
+
+
+from PIL import Image, ImageDraw, ImageFont
+import cv2
+
+from collections import defaultdict
+
+brk = pdb.set_trace
+
+colors = lambda: None
+colors.blunt = geom.vec(247., 147., 30.)/255
+colors.elbow = geom.vec(255., 0., 0.)/255
+
+class DebugPlot:
+    ''' Optional plotting utility'''
+    def __init__(self, active=False):
+        self.active = active
+        pass
+    
+    def stroke_circle(self, *args, **kwargs):
+        if self.active:
+            plut.stroke_circle(*args, **kwargs)
+    
+    def fill_circle(self, *args, **kwargs):
+        if self.active:
+            plut.fill_circle(*args, **kwargs)
+    
+    def stroke_poly(self, *args, **kwargs):
+        if self.active:
+            plut.stroke_poly(*args, **kwargs)
+    
+    def fill_poly(self, *args, **kwargs):
+        if self.active:
+            plut.fill_poly(*args, **kwargs)
+    
+    def stroke_shape(self, *args, **kwargs):
+        if self.active:
+            plut.stroke_shape(*args, **kwargs)
+    
+    def fill_shape(self, *args, **kwargs):
+        if self.active:
+            plut.fill_shape(*args, **kwargs)
+            
+    def draw_line(self, *args, **kwargs):
+        if self.active:
+            plut.draw_line(*args, **kwargs)
+            
+    def stroke_rect(self, *args, **kwargs):
+        if self.active:
+            plut.stroke_rect(*args, **kwargs)
+            
+    def fill_rect(self, *args, **kwargs):
+        if self.active:
+            plut.fill_rect(*args, **kwargs)
+    
+    def draw_arrow(self, *args, **kwargs):
+        if self.active:
+            plut.draw_arrow(*args, **kwargs)
+    
+    def draw_markers(self, *args, **kwargs):
+        if self.active:
+            plut.draw_markers(*args, **kwargs)
+    
+    def draw_marker(self, *args, **kwargs):
+        if self.active:
+            plut.draw_marker(*args, **kwargs)
+            
+    #def text(self, *args, **kwargs):
+    #    if self.active:
+    #        plut.text(*args, **kwargs)
+            
+    def plot_gauss(self, *args, **kwargs):
+        if self.active:
+            plut.draw_gauss(*args, **kwargs)
+            
+    def gmm_plot(self, *args, **kwargs):
+        if self.active:
+            plut.gmm_plot(*args, **kwargs)
+    
+    
+    
+class perf_timer:
+    def __init__(self, name=''):
+        self.name = name
+
+    def __enter__(self):
+        self.t = time.perf_counter()
+        return self
+
+    def __exit__(self, type, value, traceback):
+        self.elapsed = (time.perf_counter() - self.t)*1000
+        if self.name:
+            print('%s: elapsed time %.3f'%(self.name, self.elapsed))
+
+
+def load_glyph(db, font_index, char, size=150, resample=True):
+    try:   
+        S = db.get_shape(font_index, char)
+        glyph_h = db.get_font_height(font_index)
+        #pdb.set_trace()
+        # BIG HACK! need to sort out winding functions
+        # and add winding flag to path-symmmetry funcs
+        S = clip.union(S, S)
+
+        if not resample:
+            return S
+
+        #S = [P[:,::-1] for P in S]
+        #brk()
+        
+        #pdb.set_trace()
+        S, ratio = geom.rescale_and_sample_vertical(S, closed=True, height=glyph_h, dest_height=size, get_ratio=True)
+        S = [P/ratio for P in S]
+        S = geom.fix_shape_winding(S)
+
+        glyph_data = {'height': glyph_h, 'width': db.char_width(font_index, char), 'ratio': ratio, 'target_size': size}
+
+
+    except (KeyError, IOError) as err:
+        print('Failed loading font: ' + font_index)
+        raise ValueError
+    return S, glyph_data
+
+# def load_glyph_(db, font_index, char, size=150):
+#     try:   
+#         S = db.get_shape_sampled(font_index, char, size)
+#         glyph_h = db.get_font_height(font_index)
+#         ratio = size/glyph_h
+#         #pdb.set_trace()
+#         # BIG HACK! need to sort out winding functions
+#         # and add winding flag to path-symmmetry funcs
+#         #S = clip.union(S, S)
+#         #S = [P[:,::-1] for P in S]
+#         pdb.set_trace()
+#         S = geom.fix_shape_winding(S)
+#         #pdb.set_trace()
+#         #S, ratio = geom.rescale_and_sample_vertical(S, closed=True, height=glyph_h, dest_height=size, get_ratio=True)
+#         #S = [P/ratio for P in S]
+
+#         glyph_data = {'height': glyph_h, 'width': db.char_width(font_index, char), 'ratio': ratio, 'target_size': size}
+
+
+#     except (KeyError, IOError) as err:
+#         print('Failed loading font: ' + font_index)
+#         raise ValueError
+#     return S, glyph_data
+# #endf
+
+########################################################      
+# Shape rasterization utils
+def shape_to_outline(S):
+    s = ImageDraw.Outline()
+    for P in S:
+        P = P.T
+        s.move(*P[0])
+        for p in P[1:]:
+            s.line(*p)
+        s.close()
+    return s
+#end
+
+def raster_shape(shape, raster_size, tm):
+    im = Image.new('L', (raster_size, raster_size), (0))
+
+    shape = [geom.affine_mul(tm, P) for P in shape]
+    draw = ImageDraw.Draw(im)
+    draw.shape(shape_to_outline(shape), 255) 
+    im = np.array(im)
+    return im
+#end
+
+def rasterize_shape(shape, raster_size, src_rect=None, get_im_and_mat=True, im_mat=None, padding=3, outline_shape=[]):
+    ''' Generates raster samples for the foreground a shape'''
+    # Build character image        
+    im = Image.new('L', (raster_size, raster_size), (0))
+
+    if im_mat is None:
+        dst_rect = geom.make_rect(0, 0, raster_size, raster_size)
+        if src_rect is None:
+            #pdb.set_trace()
+            src_rect = geom.bounding_box(shape)
+        im_mat = geom.rect_in_rect_transform(src_rect, dst_rect, padding=padding)
+    #endif
+
+    shape = [geom.affine_mul(im_mat, P) for P in shape]
+    
+    draw = ImageDraw.Draw(im)
+    
+    draw.shape(shape_to_outline(shape), 255) 
+    if outline_shape:
+        outline_shape = [geom.affine_mul(im_mat, P) for P in outline_shape]
+        for P in outline_shape:
+            draw.polygon([tuple(p) for p in P.T], None, 255)
+        #draw.shape(shape_to_outline(outline_shape), None, 255)
+        
+    im = np.array(im)
+    #dsds
+    if get_im_and_mat:
+        return im, im_mat
+
+    return im
+#end
+
+def to_bmp(im):
+    return (im > 0).astype(float)
+
+def sample_shape(shape, raster_size, draw_samples=False, src_rect=None, get_im_and_mat=True, im_mat=None, padding=3):
+    ''' Generates raster samples for the foreground a shape'''
+    # Build character image        
+    im = Image.new('L', (raster_size, raster_size), (0))
+
+    if im_mat is None:
+        dst_rect = geom.make_rect(0, 0, raster_size, raster_size)
+        if src_rect is None:
+            #pdb.set_trace()
+            src_rect = geom.bounding_box(shape)
+        im_mat = geom.rect_in_rect_transform(src_rect, dst_rect, padding=padding)
+    #endif
+
+    shape = [geom.affine_mul(im_mat, P) for P in shape]
+    
+    draw = ImageDraw.Draw(im)
+    draw.shape(shape_to_outline(shape), 255) 
+    im = np.array(im)
+    #pdb.set_trace()
+    #ernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(16,16))    
+    #im = cv2.morphologyEx(im, cv2.MORPH_OPEN, kernel)
+    
+    im = im.T
+    
+    X = np.vstack(np.where(im > 0))
+    #X[1,:] = raster_size - X[1,:]
+    X = geom.affine_mul(np.linalg.inv(im_mat), X).T
+    
+    if draw_samples:
+        plt.plot(X[:,0], X[:,1], 'ko', markersize=0.9, alpha=0.1)
+    
+    if get_im_and_mat:
+        return X, im.T, im_mat
+
+    return X
+#end
+
+#def shape_shape_intersections(A, B, closed=False):
+    
+def load_svg(path, size, flip_y=True, union=True):
+    import autograff.svg as svg
+    #reload(svg)
+    S = svg.load_svg(path)
+    Sorig = S
+    
+    if union:
+        # Sorig = []
+        # for P in S:
+        #     Po = clip.offset(P, 3)
+        #     Sorig += Po
+        #S = Sorig
+        S = clip.offset(S, 5, 'round')
+        S = clip.union(S, S)
+        S = clip.offset(S, -5, 'round')
+        
+        #S = clip.offset(S, -5)
+        #S = clip.offset(S, -0.5)
+    else:
+        Sorig = S
+        
+    S, ratio = geom.rescale_and_sample_vertical(S, closed=True, height=0, dest_height=size, get_ratio=True)
+    if flip_y:
+        for i, P in enumerate(S):
+            S[i][1,:] = -P[1,:]
+    #brk()   
+    S = [P/ratio for P in S]
+    S = geom.fix_shape_winding(S)    
+    
+    glyph_data = {'height': size/ratio, 'width': size, 'ratio': ratio, 'target_size': size}
+    if union:
+        glyph_data['original_shapes'] = Sorig
+        
+    return S, glyph_data
+
+def preprocess_shape(S, size):
+    import autograff.svg as svg
+    S, ratio = geom.rescale_and_sample_vertical(S, closed=True, height=0, dest_height=size, get_ratio=True)
+    S = [P/ratio for P in S]
+    S = geom.fix_shape_winding(S)    
+    
+    glyph_data = {'height': size/ratio, 'width': size, 'ratio': ratio, 'target_size': size}
+    return S, glyph_data
+
+
+def iterate_chars(font_inds, chars):
+    for font_ind in font_inds:
+        for char in chars:
+            yield (font_ind, char)  
+
+class FontIterator:
+    ''' Iterate TTF fonts in dir'''
+    def __init__(self, path):
+        self.db = ttf.FontDatabase(path)
+        print('Initializing font databse:')
+        self.db.list_font_names()
+    
+    def load_glyph(self, name, char, size=100):
+        return load_glyph(self.db, name, char, size=size)
+    
+    def load_original(self, name, char):
+        return load_glyph(self.db, name, char, resample=False)
+
+    def iterate_fonts(self):
+        for name in self.db.db.keys():
+            yield name
+            
+    def iterate(self, fonts=[], chars='', char_map={}, size=100):
+        if fonts and type(fonts[0])!=str:
+            char_map = {}
+            for name, chrs in fonts:
+                char_map[name] = chrs
+            fonts = [name for name, _ in fonts]
+            chars = ''
+        for name in self.db.db.keys():
+            if fonts and not name in fonts:
+                continue
+            
+            if not chars:
+                found_map = False
+                if char_map:
+                    for name_part, characters  in char_map.items():
+                        if name_part in name:
+                            chrs = characters 
+                            found_map = True
+                            break
+                if not found_map:
+                    if 'Hebrew Bold' in name:
+                        chrs = 'אבגדהוזחטיכלמנסעפצקרשת'
+                    elif 'Kaiti' in name:
+                        chrs = '書法书' #法这句话后来演变成“饮水思源”这个成语' #披薩好吃' #
+                    elif ('Kazuraki' in name) or ('Std B' in name):
+                        #pdb.set_trace()
+                        chrs = '未来を変えろ好きな言葉のカタチを造る'
+                    else:
+                        chrs='hamburgefontsABCDEFGHIJKLMNOPQRSTUVWXYZ'
+            else:
+                chrs = chars
+                
+            for char in chrs:
+                try:
+                    shape, glyph_data = load_glyph(self.db, name, char, size)
+                    yield shape, name, char, glyph_data
+                except ValueError:
+                    continue
+#endcls
+              
+class SvgIterator:
+    ''' Iterate svg's in dir'''
+    def __init__(self, path, flip_y=True):
+         self.paths = [f for f in utils.files_in_dir(path) if '.svg' in f]
+         self.flip_y = flip_y
+         
+    def iterate(self, size=100, paths=[], union=False):
+        for path in self.paths:
+            if paths and utils.filename_without_ext(path) not in paths:
+                #print(utils.filename_without_ext(path))
+                continue
+            shape, glyph_data = load_svg(path, size=size, flip_y=self.flip_y, union=union)
+            #pdb.set_trace()
+            yield shape, utils.filename_without_ext(path), ' ', glyph_data
+#endcls
+              
+def load_shape_structure(path, size, flip_y):
+    ''' Load file from Shape Structure Dataset
+        http://2dshapesstructure.github.io'''
+
+    import json
+    with open(path) as json_file:
+        data = json.load(json_file)
+        points = data['points']
+        P = []
+        for p in points:
+            P.append([p['x'], p['y']])
+        P = np.array(P).T
+        S, ratio = geom.rescale_and_sample([P], closed=True, scale=size, get_ratio=True)
+        if flip_y:
+            for i, P in enumerate(S):
+                S[i][1,:] = -P[1,:]
+            
+        S = geom.fix_shape_winding(S)
+
+        dest_ratio = 900/size
+        S = [(P*dest_ratio) for P in S]
+
+        return S
+
+class ShapeStructureIterator:
+    def __init__(self, path, flip_y=True):
+         self.paths = [f for f in utils.files_in_dir(path) if '.json' in f]
+         self.flip_y = flip_y
+         
+    def iterate(self, size=100, paths=[], union=False):
+        for path in self.paths:
+            if paths and utils.filename_without_ext(path) not in paths:
+                #print(utils.filename_without_ext(path))
+                continue
+            yield load_shape_structure(path, size=size, flip_y=self.flip_y), utils.filename_without_ext(path), ' ', {'height': 900, 'width': 900, 'ratio': 1., 'target_size': 900}
+#endcls
+
+class FontDataSource:
+    ''' Save/Load data for a font to a folder
+        uses single files for entries, otherwise loading would be very slow 
+        and whole dataset takes waaay too much memory (potentially > 1gb)
+    '''
+    
+    def __init__(self, path, prefix):
+        self.prefix = prefix
+        self.path = path
+        utils.ensure_abspath(self.path)
+        self.paths = {utils.filename_without_ext(f):f for f in utils.files_in_dir(path) if '.pkl' in f}
+        
+    def size(self):
+        return len(self.paths)
+
+    def make_name(self, name, char, forcelower=False):
+        if char.islower() and not forcelower: # so it seems that python/osx does not overwrite case sensitive. but loads case sensitive??
+            char = 'lower_'+char # why.. but why
+        return self.prefix + '_' + name + '_' + char
+    
+    def make_path(self, name, char):
+        return os.path.join(self.path, self.make_name(name, char) + '.pkl')
+    
+    def add_entry(self, entry, name, char=' '):
+        utils.save_pkl(entry, self.make_path(name, char))
+        
+    def has_entry(self, name, char=' ', forcelower=False):
+        return self.make_name(name, char, forcelower) in self.paths
+    
+    def load_entry(self, name, char=' '):
+        if self.has_entry(name, char):
+            return utils.load_pkl(self.paths[self.make_name(name, char)])
+        if self.has_entry(name, char.lower(), True):
+            return utils.load_pkl(self.paths[self.make_name(name, char.lower(), True)])
+        return {}
+
+    def iterate_entries(self, font_subset=[], only_chars=''):
+        entries = defaultdict(list)
+        for filename, path in self.paths.items():
+            parts = filename.split('_')
+            name = '_'.join(parts[1:-1])
+            char = parts[-1]
+            #_, name, char = filename.split('_')
+            entries[name].append(char)
+        
+        for name, chars in entries.items():
+            chars = sorted(chars)
+            if font_subset and not name in font_subset:
+                continue
+            for char in chars:
+                if only_chars and not char in only_chars:
+                    continue
+                yield name, char
+#endcls
+                
+def setup_cfg_json(cfg, json_input=None):
+    """Segmenntation scripts: Sets up configuration given a json file
+    
+    Args:
+        cfg (Namespace): contains config parameters (in/out)
+    """    
+    cfg.items = []
+    cfg.chars = ''
+    cfg.char_map = {}
+
+    if json_input is None and '.json' in cfg.input:
+        json_input = cfg.input
+    
+    if json_input is not None: #'.json' in cfg.input:
+        print('Loading json input')
+        jdata = utils.load_json(json_input )
+        # Read font list if present
+        if 'input_path' in jdata:
+            cfg.input_path = jdata['input_path']
+        if 'params' in jdata:
+            for key, val in jdata['params'].items():
+                if key in cfg.__dict__:
+                    cfg.__dict__[key] = val
+
+        if 'chars' in jdata:
+            cfg.chars = jdata['chars']
+
+        if 'items' in jdata: 
+            cfg.items = jdata['items']
+
+        if 'char_map' in jdata:
+            cfg.char_map = jdata['char_map']
+    else:
+        cfg.input_path = cfg.input
+        
+    if 'only' in cfg.__dict__ and cfg.only:
+        cfg.items = [cfg.only]
+    if 'with_chars' in cfg.__dict__ and cfg.with_chars:
+        cfg.chars = cfg.with_chars
+#endf
+    
+# Hacky path planner
+
+#Trix:
+# Elitims-Truncation:
+#    N fittest ind. are selected
+#    Elitism -> exact copy goes into new gen
+#        age constraint -> remove after M generations
+#    Truncation -> top individuals have children
+#    (May coverge early due to limited gene pool)
+# 
+# Fittness Propportionate selection
+#    Select n with a prob p(i) proportionate to fittness
+#        p(i) = f(i) / sum(f(j))
+#    gives unfit ind. chance of selection
+#
+
+#########################################################
+
+def flip(p=0.5):
+    ''' Flip a coin with probability p'''
+    return 1 if np.random.uniform() < 5 else 0
+    
+
+def vflip(n, p=0.5):
+    ''' Flip a coin n times with probability p'''
+    return (np.random.uniform(size=n) < p).astype(int)
+
+
+def cumdiv(X):
+    X = np.array(X)
+    X[1:] = 1.0/X[1:]
+    return np.prod(X)
+    
+def invsort(X):
+    return -np.sort(-np.array(X))
+    
+
+def length_score(paths, X):
+    ''' Gives a highest score to an ordering from longest to shortest'''
+    #if not hasattr(length_score, 'min'):
+    #    length_score.min = cumdiv(np.sort([chord_length(ctr) for ctr in strokes]))
+    #    length_score.max = cumdiv(invsort([chord_length(ctr) for ctr in strokes]))
+        
+    #v = (cumdiv([chord_length(strokes[i]) for i in range(len(strokes))])-length_score.min)/(length_score.max-length_score.min)
+    v = cumdiv([geom.chord_length(path) for path in paths])*1000
+    return v
+    
+
+def stroke_direction_score(path, theta, ordering):
+    D = np.diff(path, axis=1)
+    if ordering==1:
+        D = -D
+    A = np.arctan2(D[1,:], D[0,:])
+    a = np.sum(A) / A.shape[0]
+    return geom.von_mises(a, np.pi/2, theta)
+    
+
+def direction_fitness(paths, X):
+    n = X.shape[0]
+    p = 0.0
+
+    for i, order in X:
+        p += stroke_direction_score(paths[i], np.pi/2, order)*0.5 # strokes to the right ( maybe left better?)
+        p += stroke_direction_score(paths[i], np.pi, order) # down-strokes 
+    return p / (2*n)
+    
+            
+def closeness_fitness(paths, X, d_range):
+    d_range = d_range*d_range
+    p = 0.0
+    n = X.shape[0]
+    for i in range(n-1):
+        a, order_a = X[i]
+        b, order_b = X[i+1]
+        sa = paths[a]
+        sb = paths[b]
+        pa = sa[:,-1] if order_a==0 else sa[:,0] 
+        pb = sb[:,0] if order_b==0 else sb[:,-1] 
+        
+        d = np.dot(pa-pb, pa-pb)
+        
+        p += np.exp(-(d / d_range)) #dgaussian(d, 0.0, d_range)
+    return p/n
+
+
+def objective(paths, X):
+    return (closeness_fitness(paths, X, 300.0)*0.2 + direction_fitness(paths, X)) # / 2 # + length_score(strokes, X))/3
+
+
+#    return length_score(strokes, X) # closeness_fitness(strokes, X, 150.0) #direction_fitness(strokes, X)
+#(direction_fitness(strokes, X) + 
+def gen_population(n_paths, n):
+    X = range(n_paths)
+    return [ np.c_[np.random.permutation(X), vflip(n_paths)]  
+                for i in range(n) ]
+
+def fittness( paths, P ):
+    return [ objective(paths, X) for X in P ]
+    
+
+
+def selection( P, F ):
+    # sort     
+    I = np.argsort(-np.array(F))
+    P = [P[i] for i in I]
+    F = [F[i] for i in I]
+    
+    mean_fit = np.mean(F)
+    
+    pool = []
+    
+    for i in range(len(F)):
+        f = F[i]
+        e = f / mean_fit
+        n = np.floor(e)
+        p = e-n
+        if flip(p):
+            n = n+1
+        
+        for j in range(int(n)):
+            pool.append(i)
+    
+    
+    return P, F, pool
+
+def indexof(X, v):
+    return np.where(X==v)[0][0]
+    
+            
+def pmx(a,b,n):
+    a = np.array(a)
+    for i in range(n):
+        j = indexof(a, b[i])
+        a[j] = a[i]
+        a[i] = b[i]
+    return a
+    
+
+def crossover( mom, dad ):
+    n = mom.shape[0]
+    c = n//2
+    # pmx for ordering    
+    seq = pmx(mom[:,0], dad[:,0], c)
+    order = np.array(mom[:,1])
+    order[:c] = dad[:c,1]
+    
+    return np.c_[seq, order]
+   
+    
+def mutate(X, p):
+    X = np.array(X)
+    if flip(p):
+        X[:,0] = np.random.permutation(X[:,0])
+    if flip(p):
+        X[:,1] = vflip(X.shape[0])
+    return X
+    
+
+def fliph(X):
+    return np.array([c for c in reversed(X.T)]).T
+    
+
+def reproduction( P, F, pool, keep_best=1 ):
+    P_new = np.array(P)
+    
+    for i in range(keep_best, len(P)):        
+        m = np.random.choice(pool)
+        d = np.random.choice(pool)
+
+        mom = np.array(P[m])
+        dad = np.array(P[d])
+        
+        child = crossover(mom, dad) if flip() else crossover(dad, mom)
+        child = mutate(child, 0.1) #1.0-(F[m]+F[d])/2)                
+        P_new[i] = np.array(child)
+    
+    return P_new
+    
+
+
+def optimize_path_orders( paths, n_iter=500 ):
+    # generate 
+    P = gen_population( len(paths), 30 )
+    
+    for i in range(n_iter):
+        F = fittness(paths, P)
+        P, F, pool = selection(P, F)
+        utils.print_same_line( 'Score = ' + str(F[0]) )
+        P = reproduction(P, F, pool)
+    
+    F = fittness(paths, P)
+    P, F, pool = selection(P, F)        
+    
+    # reordered strokse
+    best = P[0]
+    
+    # ordered strokes (nodes)
+    # ordered contours (position, radii)
+    res = []
+    for i, rev in best:
+        path = np.array(paths[i])  
+
+        if rev:
+            path = path[:,::-1]
+            
+        res.append(path)
+        
+    return res
+
+
+#%%
+from math import hypot
+
+class Index(object):
+    def __init__(self, points, n=100):
+        self.n = n
+        self.x1 = min(p[0] for p in points)
+        self.x2 = max(p[0] for p in points)
+        self.y1 = min(p[1] for p in points)
+        self.y2 = max(p[1] for p in points)
+        self.bins = defaultdict(list)
+        self.size = 0
+        for point in points:
+            self.insert(point)
+
+    def normalize(self, x, y):
+        px = (x - self.x1) / (self.x2 - self.x1)
+        py = (y - self.y1) / (self.y2 - self.y1)
+        i = int(px * self.n)
+        j = int(py * self.n)
+        return (i, j)
+
+    def insert(self, point):
+        x, y = point[:2]
+        i, j = self.normalize(x, y)
+        self.bins[(i, j)].append(point)
+        self.size += 1
+
+    def remove(self, point):
+        x, y = point[:2]
+        i, j = self.normalize(x, y)
+        self.bins[(i, j)].remove(point)
+        self.size -= 1
+
+    def nearest(self, point, key=lambda xy, p:  (hypot(xy[0] - p[0], xy[1] - p[1]), p[1], p[0])):
+        x, y = point[:2]
+        i, j = self.normalize(x, y)
+        points = []
+        r = 0
+        while not points:
+            points.extend(self.ring(i, j, r))
+            r += 1
+        points.extend(self.ring(i, j, r))
+        keyfunc = lambda p: key((x,y), p)
+        return min(points,
+            key=keyfunc)
+
+    def ring(self, i, j, r):
+        if r == 0:
+            return self.bins[(i, j)]
+        result = []
+        for p in range(i - r, i + r + 1):
+            result.extend(self.bins[(p, j - r)])
+            result.extend(self.bins[(p, j + r)])
+        for q in range(j - r + 1, j + r):
+            result.extend(self.bins[(i - r, q)])
+            result.extend(self.bins[(i + r, q)])
+        return result
+
+
+
+def sort_paths(paths, reversable=True, column_major=True, key=lambda xy, p:  (hypot(xy[0] - p[0], xy[1] - p[1]), p[1], p[0])):
+    if column_major:
+        transpose = lambda path: path.T
+    else:
+        transpose = lambda path: path
+        
+    first = transpose(paths[0])
+    paths.remove(first)
+    result = [transpose(first)]
+    points = []
+    for path in paths:
+        x1, y1 = path[0]
+        x2, y2 = path[-1]
+        points.append((x1, y1, path, False))
+        if reversable:
+            points.append((x2, y2, path, True))
+    index = Index(points)
+    while index.size > 0:
+        x, y, path, reverse = index.nearest(result[-1][-1])
+        x1, y1 = path[0]
+        x2, y2 = path[-1]
+        index.remove((x1, y1, path, False))
+        if reversable:
+            index.remove((x2, y2, path, True))
+        if reverse:
+            result.append(transpose(reversed(path)))
+        else:
+            result.append(transpose(path))
+    return result
+
+
+
+    
+
+    

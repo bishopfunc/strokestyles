@@ -1,0 +1,22 @@
+{
+"input_path": "./../../data/fonts-default", 
+"params":{
+    "type":"ttf"
+},
+"items":[    
+],
+"chars":"",
+"char_map":{
+    "Hebrew Bold":"אבגדהוזחטיכלמנסעפצקרשת",
+    "Kaiti":"書法书法这句话后来演变成“饮水思源”这个成语",
+    "Kazuraki":"未来を変えろ好きな言葉のカタチを造る",
+    "Std B":"未来を変えろ好きな言葉のカタチを造る",
+    "Cholo":"ABCDEFGHIJKLMNOPQRSTUVXYZW",
+    "Cyberdyne":"ABCDEFGHIJKLMNOPQRSTUVXYZW",
+    "Doctor Fibes":"ABCDEFGHIJKLMNOPQRSTUVXYZW",
+    "Neo-Navy":"ABCDEFGHIJKLMNOPQRSTUVXYZW",
+    "REVERENT":"ABCDEFGHIJKLMNOPQRSTUVXYZW",
+    "Russian":"ABCDEFGHIJKLMNOPQRSTUVXYZW"
+} 
+}
+

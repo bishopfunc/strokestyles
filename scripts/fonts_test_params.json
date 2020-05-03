@@ -1,0 +1,20 @@
+{
+    "sd_params":{ 
+        "T_junction_thresh": {"id":"T", "vals":[0.2]},
+        "branch_saliency_lambda":{"id":"lambda", "vals":[0.5]},
+        "morpho_ball_threshold":{"id":"CM", "vals":[0.25]},
+        "branch_saliency_thresh":{"id":"beta", "vals":[0.5]},
+        "nested_branch_saliency":{"id":"nested", "vals":[0]},
+        "gestalt_angle_tolerance":{"id":"gest", "vals":[15]}
+    },    
+
+    "input": "./fonts_debug.json", 
+    "output_dir": "./../output/initial_font_test",
+    
+    "old_sd_params":{ 
+    "T_junction_thresh": {"id":"T", "vals":[0.2]},
+    "branch_saliency_lambda":{"id":"lambda", "vals":[0.8]},
+    "morpho_ball_threshold":{"id":"CM", "vals":[0.5]}
+    }
+}
+
