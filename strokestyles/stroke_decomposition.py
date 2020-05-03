@@ -61,6 +61,7 @@ cfg.draw_histogram = False
 cfg.draw_features = True
 
 cfg.fast_intersections = True
+cfg.use_sweepline = True
 
 cfg.morpho_ball_threshold = defaults.morpho_ball_threshold #0.4 #0.1 # <- branch saliency histogram 'ball' term, under which a junction must be morphological
 cfg.branch_saliency_thresh = defaults.branch_saliency_thresh #0.5 #0.2 #0.1
@@ -535,7 +536,7 @@ def segment_branch_intersections(fskel, branch, pa, pb, do_endpoint=False):
     segments.append((pa, pb))    
     segments += [(pa, pb) for pa, pb in zip(P, P[1:])]
     
-    intersections = ag.segment_intersections(segments)
+    intersections = ag.segment_intersections(segments, cfg.use_sweepline)
     ins = [i.pos for i in intersections]
     
     ins_indices = [i.seg[0] if i.seg[0]!=0 else i.seg[1] for i in intersections]
@@ -560,26 +561,13 @@ def segments_branches_intersections(fskel, MA, segments, branches=[], endpoint=F
     k = nsegs
     for i, branch in enumerate(branches):
         P = list(branch_contour(branch, vpos).T)
-        # # endpoint and 
-        # for a,b in [(-1,-2), (0,1)]:
-        #     if MA.degree(branch[a])==1 and not disks[branch[a]].inf: 
-        #         # anchors = fskel.flat_shape.sort_wrapped(*disks[branch[-1]].anchors)
-        #         # endp = fskel.flat_shape.wrapped_midpoint(*anchors)
-        #         # d = geom.normalize(endp - P[-1])
-        #         # P.append(endp - d*fskel.ds)
-        #         # brk()
-                
-        #         endp = P[a] 
-        #         d = geom.normalize(endp - P[b])
-        #         P[a] = endp - d*fskel.ds
-        #         #P.append(fskel.flat_shape.wrapped_midpoint(*disks[branch[-1]].anchors))
-
+        
         for j, (pa, pb) in enumerate(zip(P, P[1:])):
             all_segments.append((pa, pb))
             index_to_branch[k] = (i,j)
             k += 1
 
-    all_intersections = ag.segment_intersections(all_segments)
+    all_intersections = ag.segment_intersections(all_segments, cfg.use_sweepline)
     intersections = []
     intersecting_branches_and_indices = []
 
@@ -594,6 +582,9 @@ def segments_branches_intersections(fskel, MA, segments, branches=[], endpoint=F
 #endf
 
 def shrink_segment(pa, pb, amt):
+    if amt==0:
+        return pa, pb
+        
     d = geom.normalize(pb - pa)
     l = geom.distance(pa, pb)
     # Make sure that the segment is not shorter than the shrinkage amt
@@ -608,8 +599,9 @@ def segments_shape_intersections(segments, shape, shrink_amt=0):
     ''' Returns intersections (positions, indices) between a branch and a split
         do_endpoint flag also includes the segment going from eventual terminal disk to outline
     '''
-        
+    
     all_segments = [shrink_segment(pa, pb, shrink_amt) for pa, pb in segments]
+    
     nsegs = len(segments)
 
     k = nsegs
@@ -619,7 +611,7 @@ def segments_shape_intersections(segments, shape, shrink_amt=0):
             all_segments.append((pa, pb))
             k += 1
 
-    all_intersections = ag.segment_intersections(all_segments)
+    all_intersections = ag.segment_intersections(all_segments, cfg.use_sweepline)
     intersections = []
 
     for ins in all_intersections:
@@ -720,6 +712,9 @@ def shape_without_contact_regions(Sd, C):
 #endf
 
 def split_shape_intersections(Sd, a, b, without_contact=True, shape=[]):
+    ''' Test for intersections between a split and the outline, 
+        Only used if cfg.fast_intersections is False
+    '''
     fskel = Sd.fskel
     features = fskel.features
     MA = Sd.MA
@@ -742,7 +737,10 @@ def split_shape_intersections(Sd, a, b, without_contact=True, shape=[]):
     return ins
 #endf
 
-def is_split_iternal(Sd, a, b, shape=[]):
+def is_split_internal(Sd, a, b, shape=[]):
+    if cfg.fast_intersections:
+        return not pair(a,b) in Sd.not_internal_splits
+
     ins = split_shape_intersections(Sd, a, b, without_contact=True, shape=shape)
     if ins:
         return False
@@ -1561,15 +1559,14 @@ def create_split_and_concavity_graph(Sd, forks, callback=None):
     discarded_edges = set()
     ns = len(Z.edges())
 
+    # Avoiding intersections with contact regions is tricky.
     # This one removes contact regions from shape. Does not seem to be sufficiently robust
     #preprocess_shape_fn = shape_without_contact_regions
-    # passes same shape, with this it is necessary to shrink segments to avoid false intersections
-    # This is problematic:
+
+    # This one offsets the shape to avoid false intersections
     # Heavy-Heap-Regular M. With higher threshold keeps a T-j
     preprocess_shape_fn = lambda Sd, C: clip.offset(Sd.shape, ds*0.5) 
-    
-    #plut.stroke_shape(preprocess_shape_fn(Sd, None), 'k')
-    
+        
     if cfg.fast_intersections:
         split_inside_intersections = defaultdict(list)
         split_outside_intersections = defaultdict(list)
@@ -1678,7 +1675,7 @@ def create_split_and_concavity_graph(Sd, forks, callback=None):
             intersection_indices = intersection_data['indices']
             intersecting_branches = intersection_data['branches']
         else:
-            if not is_split_iternal(Sd, a, b): # ins: #split_shape_intersections(fskel, a, b):
+            if not is_split_internal(Sd, a, b): # ins: #split_shape_intersections(fskel, a, b):
                 discarded_edges.add((a,b))
                 continue
                 
@@ -1726,6 +1723,8 @@ def create_split_and_concavity_graph(Sd, forks, callback=None):
         
     #brk()
     Sd.splits = splits
+    Sd.not_internal_splits = not_internal
+
     # discard 'mutex pairs'
     for a, b in discarded_edges:
         remove_edge_safe(Z, a, b)
@@ -2192,9 +2191,9 @@ def splits_association(Sd, Z, forkG, si, sj, offset_shape):
     ssl = (ai, bj)
     ssr = (bi, aj)
     
-    if not is_split_iternal(Sd, *ssl, shape=offset_shape):
+    if not is_split_internal(Sd, *ssl, shape=offset_shape):
         return not_associated
-    if not is_split_iternal(Sd, *ssr, shape=offset_shape):
+    if not is_split_internal(Sd, *ssr, shape=offset_shape):
         return not_associated
           
     pair_l = find_concavity_pair_side_hermite_pairs(fskel, *ssl)
@@ -2468,7 +2467,6 @@ def label_crossings(Sd, Z, all_forks, debug_draw=False):
             #endfor
         #endfor
         
-        
         branch_path_ids = set()
         for branch_path in branch_paths:
             for branch in branch_path:
@@ -2504,7 +2502,6 @@ def label_crossings(Sd, Z, all_forks, debug_draw=False):
             if split.protruding[1] in glue:
                 discarded.add(s)
 
-        
         # this one is actually just used to mark the forks as parsed
         # connect in stroke graph and store glue and forks
         forks = set()
