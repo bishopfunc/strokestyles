@@ -116,7 +116,6 @@ pair = lambda a, b: frozenset([a, b])
 BID = fs.BID
 
 Split = namedtuple('Split', 'branches features hermite_pair hermite_pair_split flow_dir protruding fork a b num_intersecting_branches C intersection_verts gestalt') # protruding')
-
 Connection = namedtuple('Connection', 'A B hermite_a hermite_b')
 ForkGroup = namedtuple('ForkGroup', 'forks glue_nodes')
 Junction = namedtuple('Junction', 'forks kind glue_nodes branch C data')
@@ -179,8 +178,6 @@ def branch_saliency_threshold_for_angle(ang):
     return max(cfg.branch_saliency_thresh,  exp_rise_max(1. / abs(np.sin(ang/2)))) #, geom.radians(60)))) + 0.5)
 
 def find_tip_T_junction(Sd, branch):
-    tip_junction_types = Sd.junction_types_for_fork(branch[-1])
-    endpoints = None
     if branch[-1] in Sd.junction_map:
         for jun in Sd.junction_map[branch[-1]]:
             if is_t_type(jun) and fs.branch_key(branch[::-1]) == fs.branch_key(jun.data['protruding_branch']):
@@ -210,15 +207,6 @@ def traverse_without_T_junctions(Sd, branch):
         avoid_nodes.add(pr[1])
     return traverse_directed_nodes(Sd.MA, branch[0], branch[1], avoid_nodes)
     
-# def traverse_without_T_junctions(Sd, branch):
-#     avoid_nodes = set()
-#     fork = branch[0]
-#     for jun in Sd.junctions:
-#         if fork in jun.forks or not is_t_type(jun):
-#             continue
-#         pr = jun.data['protruding_branch']
-#         avoid_nodes.add(pr[1])
-#     return traverse_directed_nodes(Sd.MA, branch[0], branch[1], avoid_nodes)
 def traverse_disqualified_branches(Sd, branch, branches):
     nodes = set(traverse_without_T_junctions(Sd, branch))
     bids = set()
@@ -255,9 +243,7 @@ def branch_saliency_segmentation(Sd, branch, mu=None, support=None, debug_draw=F
     return beta, False
 #endf
 
-
 def is_branch_stable(Sd, branch, thresh, debug_draw=False, vinv_in=None, saliency_out={}):
-    fskel = Sd.fskel
     saliency_out['beta'] = 1
     if cfg.allow_nested_elbows:
         s, _ = branch_saliency_segmentation(Sd, branch, debug_draw=debug_draw, vinv_in=vinv_in)
@@ -948,7 +934,7 @@ def are_splits_aligned(Sd, si, sj):
     fj = split_flow_direction(fskel, *sj)
     col_thresh = 0.8
     if (col > col_thresh and (max(li, lj) / min(li, lj) < 2)):
-        return true
+        return True
     return False
 #endf
 
@@ -1307,12 +1293,12 @@ def compute_split(Sd, intersecting_branches, intersections, intersection_indices
                   gestalt=split_gestalt(Sd, a,b))
 #endf
 
-def discard_intersecting_splits(Sd, Z):
-    """Discard from graph Z intersecting splits
+def discard_intersecting_splits(Sd, H):
+    """Disambiguate intersecting splits in H
     
     Args:
         Sd (object): StrokeDecomposition
-        Z (nx.Graph): Split graph
+        H (nx.Graph): Split graph
     """
     fskel = Sd.fskel
     
@@ -1321,11 +1307,12 @@ def discard_intersecting_splits(Sd, Z):
     
     discarded = set()
     
-    splits_a = [pair(*s) for s in Z.edges()]
-    splits_b = [pair(*s) for s in splits_a]
-    
-    for sa in splits_a: #Z.edges():
-        for sb in splits_b:
+    splits = [pair(*s) for s in H.edges()]
+    nsplits = len(splits)
+    for i in range(nsplits): #for sa in splits_a: #H.edges():
+        for j in range(i+1, nsplits): #sb in splits_b:
+            sa = splits[i]
+            sb = splits[j]
             if sa == sb:
                 continue
             if splits_intersect(sa, sb, features, points):
@@ -1339,7 +1326,7 @@ def discard_intersecting_splits(Sd, Z):
     #endfor
 
     for a, b in discarded:
-        remove_edge_safe(Z, a, b)
+        remove_edge_safe(H, a, b)
 #endf
     
 def split_stats(Sd, split, mult=1):
@@ -1395,9 +1382,9 @@ def split_score(Sd, split):
     return split_stats(Sd, split)['score']
 #endf
 
-def keep_best_branch_splits(Sd, Z, splits):
+def keep_best_branch_splits(Sd, H, splits):
     branch_splits = defaultdict(set)
-    for a, b in Z.edges():
+    for a, b in H.edges():
         key = pair(a,b)
         split = splits[key]
         for branch in split.branches:
@@ -1418,7 +1405,7 @@ def keep_best_branch_splits(Sd, Z, splits):
     #endfor
     
     for a, b in discarded:
-        remove_edge_safe(Z, a, b)
+        remove_edge_safe(H, a, b)
     #endfor
 #endf
 
@@ -1537,27 +1524,27 @@ def create_split_and_concavity_graph(Sd, forks, callback=None):
     C = [fi for fi, f in enumerate(features) if f.sign < 0]
     C_small = C 
 
-    Z = nx.Graph()
+    H = nx.Graph()
     splits = {}
-    Z.graph['splits'] = splits
-    Z.graph['paired'] = set()
-    Z.graph['connections'] = {}
+    H.graph['splits'] = splits
+    H.graph['paired'] = set()
+    H.graph['connections'] = {}
 
     if not C_small:
         print('No concavities!')
-        return Z
+        return H
 
-    Z.add_nodes_from(C_small)
+    H.add_nodes_from(C_small)
     combs = list(combinations(C_small, 2))
         
     for a, b in combs:
-        Z.add_edge(a, b)
+        H.add_edge(a, b)
         
     if callback is not None:
-        callback(Sd, Z.edges(), 'all')
+        callback(Sd, H.edges(), 'all')
         
     discarded_edges = set()
-    ns = len(Z.edges())
+    ns = len(H.edges())
 
     # Avoiding intersections with contact regions is tricky.
     # This one removes contact regions from shape. Does not seem to be sufficiently robust
@@ -1572,7 +1559,7 @@ def create_split_and_concavity_graph(Sd, forks, callback=None):
         split_outside_intersections = defaultdict(list)
         split_intersecting_branches = defaultdict(list)
     
-        split_segments = [shrink_segment(fskel.feature_point(a), fskel.feature_point(b), ds*0.5) for a, b in Z.edges()]
+        split_segments = [shrink_segment(fskel.feature_point(a), fskel.feature_point(b), ds*0.5) for a, b in H.edges()]
         
         outside = set()
         # Intersections with exterior MA. discards exterior branches
@@ -1658,7 +1645,7 @@ def create_split_and_concavity_graph(Sd, forks, callback=None):
     perceptually_valid_splits = set()
     valid_splits = set()
 
-    for c, (a,b) in enumerate(Z.edges()):
+    for c, (a,b) in enumerate(H.edges()):
         
         utils.print_same_line('Processing split %d of %d'%(c, ns))
         
@@ -1719,7 +1706,7 @@ def create_split_and_concavity_graph(Sd, forks, callback=None):
         #     discarded_edges.add((a,b))
         #     continue
         splits[pair(a,b)] = split
-    #endfor Z.edges
+    #endfor H.edges
         
     #brk()
     Sd.splits = splits
@@ -1727,7 +1714,7 @@ def create_split_and_concavity_graph(Sd, forks, callback=None):
 
     # discard 'mutex pairs'
     for a, b in discarded_edges:
-        remove_edge_safe(Z, a, b)
+        remove_edge_safe(H, a, b)
         
     if callback is not None:
         callback(Sd, geometrically_valid_splits, 'geometrically_valid')
@@ -1735,13 +1722,13 @@ def create_split_and_concavity_graph(Sd, forks, callback=None):
         callback(Sd, valid_splits, 'valid')
     
     #brk()
-    keep_best_branch_splits(Sd, Z, splits)
-    discard_intersecting_splits(Sd, Z)
+    keep_best_branch_splits(Sd, H, splits)
+    discard_intersecting_splits(Sd, H)
     
     if callback is not None:
-        callback(Sd, Z.edges(), 'candidate')
+        callback(Sd, H.edges(), 'candidate')
 
-    return Z
+    return H
 #endf
     
 ######################################################################
@@ -2145,13 +2132,13 @@ def label_morphological_junction(Sd, fork, c, CT, CY, pie, histogram_terms):
     return jun
 #endf
     
-def splits_association(Sd, Z, forkG, si, sj, offset_shape):
+def splits_association(Sd, H, forkG, si, sj, offset_shape):
     """Computes association (good continuation) between a split pair
        using an association field 
 
     Args:
         Sd ([StrokeDecomposition]): [stroke decomposition object]
-        Z ([Networkx graph]): [split graph]
+        H ([Networkx graph]): [split graph]
         forkG ([list]): [fork group]
         si ([frozenset]): [split id, concavity pair]
         sj ([frozenset]): [split id, concavity pair]
@@ -2161,7 +2148,7 @@ def splits_association(Sd, Z, forkG, si, sj, offset_shape):
     """
     fskel = Sd.fskel
     features = fskel.features
-    splits = Z.graph['splits']
+    splits = H.graph['splits']
     MA = Sd.MA
     points = MA.graph['points']
     disks = MA.graph['disks']
@@ -2213,54 +2200,26 @@ def splits_association(Sd, Z, forkG, si, sj, offset_shape):
     if (abs(geom.angle_between(dl, dr)) > geom.radians(cfg.max_crossing_angle)):
         return not_associated
     
+    # When a split separates a non-salient branch use the flow direction instead of the tangents
+    sali = branch_saliency(Sd, split_i.protruding)
+    salj = branch_saliency(Sd, split_j.protruding)
+    if sali < cfg.branch_saliency_thresh:
+        pair_l[0] = (pair_l[0][0], split_i.flow_dir)
+        pair_r[0] = (pair_r[0][0], split_i.flow_dir)
+    if salj < cfg.branch_saliency_thresh:
+        pair_l[1] = (pair_l[1][0], split_j.flow_dir)
+        pair_r[1] = (pair_r[1][0], split_j.flow_dir)
+        
+    # Compute good continuation
     sigma_d = (geom.distance(pair_l[1][0], pair_l[0][0]) + geom.distance(pair_r[1][0], pair_r[0][0]))/2
     sigma_d = max(sigma_d, max(disks[split_i.fork ].r, disks[split_j.fork].r)*2)
     
     sigma_d = Sd.max_radius*2 #av_split_length
     
-    w_l = ernst_association(*pair_l[0], *pair_l[1], sigma_d, flip_first=True)
-    w_r = ernst_association(*pair_r[0], *pair_r[1], sigma_d, flip_first=True)
+    alpha_l = ernst_association(*pair_l[0], *pair_l[1], sigma_d, flip_first=True)
+    alpha_r = ernst_association(*pair_r[0], *pair_r[1], sigma_d, flip_first=True)
         
-    midp_i = (pair_l[0][0] + pair_r[0][0])/2
-    midp_j = (pair_l[1][0] + pair_r[1][0])/2
-    f_i = split_i.flow_dir
-    f_j = split_j.flow_dir
-    
-    alpha = (w_l * w_r)
-    
-    # Special case, non salient tips
-    if False: #alpha<cfg.crossing_association:
-        # a----i----b
-        # |         |
-        # b----j----a
-        # pair_l : (a,b)
-        # pair_r : (b,a)
-        sali = branch_saliency(Sd, split_i.protruding)
-        salj = branch_saliency(Sd, split_j.protruding)
-        unsalient = False
-        if sali < cfg.branch_saliency_thresh:
-            #pair_l[0] = (pair_l[0][0], dl)
-            #pair_r[0] = (pair_r[0][0], dr)
-            pair_l[0] = (pair_l[0][0], split_i.flow_dir)
-            pair_r[0] = (pair_r[0][0], split_i.flow_dir)
-            
-            unsalient = True
-        if salj < cfg.branch_saliency_thresh:
-            # pair_l[1] = (pair_l[1][0], -dl)
-            # pair_r[1] = (pair_r[1][0], -dr)
-            pair_l[1] = (pair_l[1][0], split_j.flow_dir)
-            pair_r[1] = (pair_r[1][0], split_j.flow_dir)
-            
-            unsalient = True
-        if unsalient: #s1 < cfg.branch_saliency_thresh or s2 < cfg.branch_saliency_thresh
-            # if si==pair(57,55) or sj==pair(57,55):
-            #     brk()
-            if are_splits_aligned(Sd, si, sj):
-                w_l = ernst_association(*pair_l[0], *pair_l[1], sigma_d, flip_first=True)
-                w_r = ernst_association(*pair_r[0], *pair_r[1], sigma_d, flip_first=True)
-                alpha = w_l*w_r
-
-    return w_l, w_r
+    return alpha_l, alpha_r
 #endf
 
 def is_branch_crossing(Sd, branch):
@@ -2272,7 +2231,7 @@ def is_branch_crossing(Sd, branch):
     
     return False
 
-def label_crossings(Sd, Z, all_forks, debug_draw=False):
+def label_crossings(Sd, H, all_forks, debug_draw=False):
     fskel = Sd.fskel
     MA = Sd.MA
     
@@ -2280,20 +2239,20 @@ def label_crossings(Sd, Z, all_forks, debug_draw=False):
     disks = MA.graph['disks']
     features = MA.graph['features']
     
-    paired = Z.graph['paired']
+    paired = H.graph['paired']
     add_pair = lambda p: paired.add(pair(*p))
     
-    junctions = Sd.junctions # Z.graph['junctions']
-    connections = Z.graph['connections']
-    splits = Z.graph['splits']
+    junctions = Sd.junctions # H.graph['junctions']
+    connections = H.graph['connections']
+    splits = H.graph['splits']
     
-    split_indices = [pair(*e) for e in Z.edges()]
+    split_indices = [pair(*e) for e in H.edges()]
     # Require at least one of the concavities to be higher than a set threshold
     split_indices = [pair(a,b) for a, b in split_indices 
                           if features[a].saliency > cfg.min_crossing_concavity_saliency 
                           or features[b].saliency > cfg.min_crossing_concavity_saliency]
 
-    # Splits can be associated only withinn connected components of Z
+    # Splits can be associated only withinn connected components of H
     X = nx.Graph()
     for a, b in split_indices:
         X.add_edge(a, b)
@@ -2341,7 +2300,7 @@ def label_crossings(Sd, Z, all_forks, debug_draw=False):
         if set(si)&set(sj):
             continue
         
-        a1, a2 = splits_association(Sd, Z, forkG, si, sj, offset_shape)
+        a1, a2 = splits_association(Sd, H, forkG, si, sj, offset_shape)
         w = a1*a2 # <- used for prioritization
         
         #if a1 >= cfg.crossing_association and a2 >= cfg.crossing_association:
@@ -2490,7 +2449,7 @@ def label_crossings(Sd, Z, all_forks, debug_draw=False):
             Sd.crossing_connected_branch_keys.add(fs.branch_key(br))
             
         # discard any split (globally) in the way between a crossing pair
-        for a, b in Z.edges():
+        for a, b in H.edges():
             s = pair(a,b)
             # for path in glue_paths :
             #     ins, _ = split_branch_intersections(fskel, path, a, b, do_endpoint=False)
@@ -2541,10 +2500,7 @@ def label_crossings(Sd, Z, all_forks, debug_draw=False):
     # Discard 
     discarded |= paired
     for a, b in discarded:
-        remove_edge_safe(Z, a, b)
-
-        #remove_node_safe(H, a)
-        #remove_node_safe(H, b)
+        remove_edge_safe(H, a, b)
     #endfor
 #endf
         
@@ -2560,15 +2516,15 @@ def get_locally_convex_concavities(Sd, split):
     fskel = Sd.fskel
     
     a, b = split.C
-    H = find_concavity_pair_side_hermite_pairs(fskel, a, b)
+    hpair = find_concavity_pair_side_hermite_pairs(fskel, a, b)
     #
     #f = branch_protruding_direction(Sd, split.protruding, C=split.C)
     f = split.flow_dir
-    n = geom.perp(geom.normalize(H[0][0] - H[1][0]))  #geom.normalize(fskel.feature_point(a) - fskel.feature_point(b)))
+    n = geom.perp(geom.normalize(hpair[0][0] - hpair[1][0]))  #geom.normalize(fskel.feature_point(a) - fskel.feature_point(b)))
     convex = set()
     
     for i in range(2):
-        v = (np.dot(H[i][1], n)*np.dot(n, f))/abs(np.dot(n, f))
+        v = (np.dot(hpair[i][1], n)*np.dot(n, f))/abs(np.dot(n, f))
         if v < np.sin(cfg.locally_convex_thresh): #abs(v)
             convex.add(split.C[i])
     return convex
@@ -2577,7 +2533,7 @@ def get_locally_convex_concavities(Sd, split):
 def concavity_influence(fskel, c, pos):
     return fskel.concavity_influence(c, pos)
             
-def get_fork_splits_and_priorities(Sd, Z, splits, locally_convex, elbow_C, visited, constrain_length=-1):
+def get_fork_splits_and_priorities(Sd, H, splits, locally_convex, elbow_C, visited, constrain_length=-1):
     MA = Sd.MA
     features = Sd.fskel.features
 
@@ -2588,7 +2544,7 @@ def get_fork_splits_and_priorities(Sd, Z, splits, locally_convex, elbow_C, visit
     if not fork_splits_all:
         return {}, {}
     
-    for a, b in Z.edges():
+    for a, b in H.edges():
         split = splits[pair(a,b)]
         if split.fork in fork_splits_all:
             fork_splits_all[split.fork].append(pair(a,b))
@@ -2746,14 +2702,7 @@ def stick_plate_ball_vals(X):
     return stick, plate, ball
 #endf
 
-def split_histogram(Sd, fork, keys):
-    splits = Sd.splits
-    scores = {fs.branch_key(splits[key].protruding):split_stats(Sd, splits[key])['score'] for key in keys}
-    incident_keys = [fs.branch_key(branch) for branch in fork_incident_branches(Sd, fork)]
-    return np.array([scores[bkey] if bkey in scores else 0. for bkey in incident_keys])
-
-
-def sector_histogram(Sd, fork, forkC, keys):
+def significance_histogram(Sd, fork, forkC, keys):
     ''' Given a set of fork cocavities, return one concavity for each sector at a fork'''
     #brk()
     fskel = Sd.fskel
@@ -2853,146 +2802,6 @@ def sector_histogram(Sd, fork, forkC, keys):
     return histogram, histogram_terms, concavities, pie
 #endf
 
-def sector_histogram_angle(Sd, fork, forkC, keys):
-    ''' Given a set of fork cocavities, return one concavity for each sector at a fork'''
-    #brk()
-    fskel = Sd.fskel
-    MA = Sd.MA
-    disks = MA.graph['disks']
-    pie = fs.ForkPie(fskel, fork)
-    forkC_sector = []
-    forkC = list(set(forkC))
-    features = fskel.features
-    splits = Sd.splits
-    
-    fork_center = disks[fork].center
-    
-    scores = {key:split_stats(Sd, splits[key])['score_no_minima'] for key in keys}
-    histogram = [0., 0., 0.]
-    histogram_terms = [{'saliency':0., 'alignment':0.} for i in range(3)]
-    
-    concavities = [None, None, None]
-    
-    for i in range(3):
-        C = []
-        #This breaks with Times new Roman Q - > two (large) concavities fall inside
-        #one sector, and have two disjoint splits hangin in there
-        # for ab in keys:
-        #     for c in ab:
-        #         if pie.is_feature_in_sector(c, i):
-        #             histogram[i] += scores[ab] #*(1./3)
-        #             C.append(c)
-        #             has_split = True
-        # if not C:
-        #     for c in forkC:
-        #         if pie.is_feature_in_sector(c, i):
-        #             C.append(c)
-        
-        for c in forkC:
-            if pie.is_feature_in_sector(c, i):
-                C.append(c)
-    
-        #brk()
-        if C:
-            # Compute concavity terms
-            saliency = [1. / np.sin(fskel.feature_tangent_angle(c)) for c in C]
-            alignment = np.array([1 for c in C])
-            #saliency = np.array([features[c].saliency for c in C])
-            if cfg.concavity_influence_multiplicative:
-                salign = alignment * saliency
-            else:
-                salign = alignment + saliency
-            #
-            
-            I = np.argsort(salign)[::-1]
-            c = C[I[0]]
-                        
-            histogram_terms[i]['saliency'] = saliency[I[0]]
-            histogram_terms[i]['alignment'] = alignment[I[0]]
-            #histogram[i] += salign[I[0]] #significance + concavity_alignment(fskel, c, fork_center)
-            histogram[i] += np.sum(salign)
-            concavities[i] = c
-            
-    #brk()
-    return histogram, histogram_terms, concavities, pie
-#endf
-
-
-def sector_histogram_opposite(Sd, fork, forkC, keys):
-    ''' Given a set of fork cocavities, return one concavity for each sector at a fork'''
-    #brk()
-    fskel = Sd.fskel
-    MA = Sd.MA
-    disks = MA.graph['disks']
-    pie = fs.ForkPie(fskel, fork)
-    forkC_sector = []
-    forkC = list(set(forkC))
-    features = fskel.features
-    splits = Sd.splits
-    
-    fork_center = disks[fork].center
-    
-    scores = {key:split_stats(Sd, splits[key])['score_no_minima'] for key in keys}
-    histogram = [0., 0., 0.]
-    histogram_terms = [{'saliency':0., 'alignment':0.} for i in range(3)]
-    
-    concavities = [None, None, None]
-    
-    for i in range(3):
-        C = []
-        #This breaks with Times new Roman Q - > two (large) concavities fall inside
-        #one sector, and have two disjoint splits hangin in there
-        # for ab in keys:
-        #     for c in ab:
-        #         if pie.is_feature_in_sector(c, i):
-        #             histogram[i] += scores[ab] #*(1./3)
-        #             C.append(c)
-        #             has_split = True
-        # if not C:
-        #     for c in forkC:
-        #         if pie.is_feature_in_sector(c, i):
-        #             C.append(c)
-        
-        for c in forkC:
-            if pie.is_feature_in_sector(c, i):
-                C.append(c)
-    
-        #brk()
-        if C:
-            # Compute concavity terms
-            branch = pie.sector_opposite_branches[i]
-            lig, nonlig = ligature_and_non_ligature_segments(Sd, branch, C, True)
-            if nonlig:
-                n = nonlig[0]
-            else:
-                n = branch[-1]
-
-            ref_point = disks[n].center
-            alignment = np.array([concavity_influence(fskel, c, ref_point) for c in C])
-            saliency = np.array([fskel.feature_saliency(c) for c in C])
-            salign = alignment * saliency
-            
-            I = np.argsort(salign)[::-1]
-            c = C[I[0]]
-            
-            histogram_terms[i]['saliency'] = saliency[I[0]]
-            histogram_terms[i]['alignment'] = alignment[I[0]]
-            histogram[i] += salign[I[0]] 
-
-
-        # Add split term if a split is incident to the selected concavities
-        if cfg.consider_splits_in_histogram:
-            for ab in keys:
-                for c in ab:
-                    if pie.is_feature_in_sector(c, i) and c == concavities[i]:
-                        histogram[i] += scores[ab] #*(1./3)
-                        C.append(c)
-                        has_split = True
-    
-    #brk()
-    return histogram, histogram_terms, concavities, pie
-#endf
-
 # normed version
 def histogram_shape_factors(x):
     x = np.array(sorted(x)[::-1])
@@ -3003,6 +2812,7 @@ def histogram_shape_factors(x):
     return linearity, planarity, sphericity
 #endf
 
+# unnormed version, normed seems to work better
 def histogram_shape_factors_first(x):
     x = np.array(sorted(x)[::-1])
     s = x[0] #np.sqrt(np.sum(x**2))
@@ -3012,20 +2822,16 @@ def histogram_shape_factors_first(x):
     return linearity, planarity, sphericity
 #endf
 
-def label_other_junctions(Sd, Z, all_forks):
+def label_other_junctions(Sd, H, all_forks):
     fskel = Sd.fskel
     MA = Sd.MA
     
-    points = MA.graph['points']
-    disks = MA.graph['disks']
     features = MA.graph['features']
-    connections = Z.graph['connections']
-    splits = Z.graph['splits']
-    
-    paired = Z.graph['paired']
+    splits = H.graph['splits']    
+    paired = H.graph['paired']
     discarded = set()
     
-    def add_pair(p): #Marks a split pair as processed and also discards it from Z
+    def add_pair(p): #Marks a split pair as processed and also discards it from H
         paired.add(pair(*p))
         discarded.add(pair(*p))
     i = 0
@@ -3063,7 +2869,7 @@ def label_other_junctions(Sd, Z, all_forks):
 
     # At each iteration re-sort un-visited forks
     def sorted_forks_and_keys():
-        fork_splits, fork_scores = get_fork_splits_and_priorities(Sd, Z, splits, locally_convex, elbow_and_Y_C, visited_forks)
+        fork_splits, fork_scores = get_fork_splits_and_priorities(Sd, H, splits, locally_convex, elbow_and_Y_C, visited_forks)
         forks_and_keys = sorted(fork_splits.items(), key=lambda item: -fork_scores[item[0]])
         #brk()
         #brk()
@@ -3073,7 +2879,6 @@ def label_other_junctions(Sd, Z, all_forks):
     
     # Junction id loop
     while True:
-        
         # Always re-sort as saliency may change due to disqualified splits/concavities
         forks_and_keys = sorted_forks_and_keys()
         
@@ -3081,36 +2886,25 @@ def label_other_junctions(Sd, Z, all_forks):
             break
         fork, keys = forks_and_keys[0]
         visited_forks.add(fork)        
-        #print('labelling fork %d'%fork)
         forkC = fork_concavities(Sd, fork) 
-        
+
+        # Also consider split concavities         
         for a, b in keys:
             forkC.add(a)
             forkC.add(b)
         
-        #if fork==978:
-        #    brk()
         # Remove locally convex        
         forkC = forkC - locally_convex - Y_junction_C
         forkC = list(forkC)
 
         # Compute significance histogram
-        histogram, histogram_terms, forkC_sector, pie = sector_histogram(Sd, fork, forkC, keys)
-        shistogram = split_histogram(Sd, fork, keys)
+        histogram, histogram_terms, forkC_sector, pie = significance_histogram(Sd, fork, forkC, keys)
         
         CY, CT, ball = histogram_shape_factors(histogram)
-        CYf, CTf, ballf = histogram_shape_factors_first(histogram)
-        ST, SY, sball = histogram_shape_factors(shistogram)
-        
-        #brk()
         
         I = np.argsort(histogram)[::-1]
         a, b = forkC_sector[I[0]], forkC_sector[I[1]]
-        # indicator if most significant concavities are a split - see Heavy Heap M where this is def. necessary
-        # I_chi = int(a is not None and
-        #             b is not None and
-        #             pair(a,b) in keys)
-        
+        # indicator if any split is present
         I_chi = int(len(keys) > 0)
         
         def draw_histo(force=False):
@@ -3189,7 +2983,7 @@ def label_other_junctions(Sd, Z, all_forks):
                 draw_histo() # Draw histogram if required 
                 split = Sd.splits[pair(a,b)]
                 jun = label_T_junction(Sd, split)
-                remove_edge_safe(Z, a, b)
+                remove_edge_safe(H, a, b)
 
                 locally_convex |= get_locally_convex_concavities(Sd, splits[pair(a,b)])
     
@@ -3256,36 +3050,6 @@ def label_other_junctions(Sd, Z, all_forks):
     remaining_forks = set()
     return remaining_forks
 #endf
-
-def null_to_blunt_tips(Sd):
-    for i, jun in enumerate(Sd.junctions):
-        if jun.kind == 'null': # or jun.kind == 'blunt':
-            fork, = jun.forks
-            incident, saliency = fork_branches_and_saliency(Sd, fork, force_segmentation=True)
-            CB, CF, ball = histogram_shape_factors(saliency)
-            #brk()
-            if CB/(CF + 1e-10) >= cfg.blunt_tip_thresh:
-                I = np.argsort(saliency)
-                max_saliency = np.max([saliency[i] for i in I[:2]])
-                jun = Junction(forks=[fork],
-                               kind='blunt',
-                               glue_nodes=[fork],
-                               branch=incident[I[-1]],
-                               C=set(),
-                               data={'branches':[incident[i] for i in I[:2]],
-                                      'disqualified':[incident[i] for i in I[:2]],
-                                      'max_saliency':max_saliency}) #len(unsalient)]]})
-                Sd.junctions[i] = jun
-                
-                for b in jun.data['disqualified']:
-                    Sd.morphological_tips.add(b[-1])
-                    #brk()
-                    bids = traverse_disqualified_branches(Sd, b, Sd.branches)
-                    for bid in bids:
-                        Sd.disqualified_branches.add(bid)
-                    Sd.disqualified_branches.add(BID(b))
-                    Sd.blunt[fork] = jun
-                    Sd.blunt_tips[fork] = jun
             
 def branch_midpoint(branch, vpos):
     P = branch_contour(branch, vpos)
@@ -3523,9 +3287,9 @@ class StrokeDecomposition:
         self.forkG = forkG
 
         # Build split graph (vertices are concavities)
-        Z = create_split_and_concavity_graph(self, all_forks, callback=split_graph_callback)
+        H = create_split_and_concavity_graph(self, all_forks, callback=split_graph_callback)
         # Splits are indexed by concavity pairs
-        self.splits = Z.graph['splits']
+        self.splits = H.graph['splits']
 
         # split length and concavity radius stats
         features = self.fskel.features 
@@ -3533,9 +3297,9 @@ class StrokeDecomposition:
         max_concavity_radius = 1000.
         if len(Cradii):
             max_concavity_radius = np.max(Cradii)
-        if len(Z.edges()):
-            max_split_length = np.max([split_length(self, a, b) for a, b in Z.edges()])
-            av_split_length = np.mean([split_length(self, a, b) for a, b in Z.edges()])
+        if len(H.edges()):
+            max_split_length = np.max([split_length(self, a, b) for a, b in H.edges()])
+            av_split_length = np.mean([split_length(self, a, b) for a, b in H.edges()])
         else:
             max_split_length = self.fskel.max_radius*2
             av_split_length = self.fskel.mean_radius*2 #1.
@@ -3545,18 +3309,16 @@ class StrokeDecomposition:
 
         # Compute junctions
         self.junctions = []
-        label_crossings(self, Z, all_forks, cfg.debug_crossings)
-        self.connections = Z.graph['connections']
+        label_crossings(self, H, all_forks, cfg.debug_crossings)
+        self.connections = H.graph['connections']
         
         # Remaining junction types
-        label_other_junctions(self, Z, all_forks)
+        label_other_junctions(self, H, all_forks)
         
         # Interpret Y-junction types
         interpret_Y_junctions(self)
         
-        #null_to_blunt_tips(self)
-        
-        self.Z = Z
+        self.H = H
         
         # Mark elbows, Y-junctions and connection forks
         self.elbows = {}
