@@ -1,6 +1,5 @@
 
 import numpy as np
-import autograff.plut as plut
 from numpy.linalg import norm
 from scipy.special import i0
 from numpy import cos, cosh
@@ -9,49 +8,6 @@ def radians( x ):
     return np.pi/180*x
 #endf
 
-def cocircularity(p1, v1, p2, v2, sigma_d, sigma_psi=radians(25), angle_limit=50, get_psi=False, flip_second=False, stats={}):
-    ''' Association field model from
-        Yen, S. C., & Finkel, L. H. 1998. /Extraction of perceptually salient contours by striate cortical networks/
-        Returns cocircularity between hermite pair p1,v1 and p2, v2
-        sigma_d and sigma_psi define the spread of the field over distance and angles respectively'''
-    d = p2 - p1
-
-    if flip_second:
-        v2 = -v2
-
-    w = rbf(np.sqrt(d[0]**2 + d[1]**2), sigma_d) 
-    
-    theta = np.arctan2(v1[1], v1[0])
-    psi = np.arctan2(v2[1], v2[0])
-    phi = 2. * np.arctan2(d[1], d[0]) - theta
-    
-    # Seems to be necessary. 
-    stats['ang'] = interior_angle(v1, v2)
-    if interior_angle(v1, v2) > radians(angle_limit): #np.pi/4:
-        if get_psi:
-            return phi, 0.
-        else:
-            return 0.
-    
-    alpha = acute(psi - phi)
-    w *= rbf(alpha, sigma_psi)
-
-    # My take on the angle constraints from paper appendix (need to consider only acute angle which is not described in the paper)
-    if acute(np.arctan(d[1]/d[0]) - theta) > radians(angle_limit): #np.pi/4:
-        if get_psi:
-            return phi, 0.
-        else:
-            return 0.
-    if acute(np.arctan(-d[1]/-d[0]) - psi) > radians(angle_limit): #np.pi/4:
-        if get_psi:
-            return phi, 0.
-        else:
-            return 0.
-        
-    if get_psi:
-        return phi, w
-    return w
-#endf
     
 I0 = lambda x: i0(x)
 
@@ -62,7 +18,9 @@ def ernst_association( p1, v1, p2, v2, r0,
     ):
     ''' Association field as described in 
         Ernst et al. (2012) Optimality of Human Contour Integration
-        Implementation adapted from https://github.com/qbilius/autoart/blob/master/megztinis/megztinis.py'''
+        Implementation adapted from https://github.com/qbilius/autoart/blob/master/megztinis/megztinis.py
+        with a fix to simplification math
+        '''
     if flip_first:
         v1 = -v1
 
@@ -124,4 +82,46 @@ def interior_angle(a, b):
 #endf
 
 
+def cocircularity(p1, v1, p2, v2, sigma_d, sigma_psi=radians(25), angle_limit=50, get_psi=False, flip_second=False, stats={}):
+    ''' Association field model from
+        Yen, S. C., & Finkel, L. H. 1998. /Extraction of perceptually salient contours by striate cortical networks/
+        Returns cocircularity between hermite pair p1,v1 and p2, v2
+        sigma_d and sigma_psi define the spread of the field over distance and angles respectively'''
+    d = p2 - p1
+
+    if flip_second:
+        v2 = -v2
+
+    w = rbf(np.sqrt(d[0]**2 + d[1]**2), sigma_d) 
     
+    theta = np.arctan2(v1[1], v1[0])
+    psi = np.arctan2(v2[1], v2[0])
+    phi = 2. * np.arctan2(d[1], d[0]) - theta
+    
+    # Seems to be necessary. 
+    stats['ang'] = interior_angle(v1, v2)
+    if interior_angle(v1, v2) > radians(angle_limit): #np.pi/4:
+        if get_psi:
+            return phi, 0.
+        else:
+            return 0.
+    
+    alpha = acute(psi - phi)
+    w *= rbf(alpha, sigma_psi)
+
+    # My take on the angle constraints from paper appendix (need to consider only acute angle which is not described in the paper)
+    if acute(np.arctan(d[1]/d[0]) - theta) > radians(angle_limit): #np.pi/4:
+        if get_psi:
+            return phi, 0.
+        else:
+            return 0.
+    if acute(np.arctan(-d[1]/-d[0]) - psi) > radians(angle_limit): #np.pi/4:
+        if get_psi:
+            return phi, 0.
+        else:
+            return 0.
+        
+    if get_psi:
+        return phi, w
+    return w
+#endf
