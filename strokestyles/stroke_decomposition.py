@@ -2504,9 +2504,6 @@ def label_crossings(Sd, H, all_forks, debug_draw=False):
     #endfor
 #endf
         
-        
-        
-
 def sort_forks_by_depth(Sd, forks):
     MA = Sd.MA
     return sort_nodes_deepest_first(MA, forks)
@@ -2746,11 +2743,7 @@ def significance_histogram(Sd, fork, forkC, keys):
             # Compute concavity terms
             alignment = np.array([concavity_influence(fskel, c, fork_center) for c in C])
             saliency = np.array([features[c].saliency for c in C])
-            if cfg.concavity_influence_multiplicative:
-                salign = alignment * saliency
-            else:
-                salign = alignment + saliency
-            #
+            salign = alignment * saliency
             
             I = np.argsort(salign)[::-1]
             c = C[I[0]]
@@ -2823,6 +2816,8 @@ def histogram_shape_factors_first(x):
 #endf
 
 def label_other_junctions(Sd, H, all_forks):
+    """Label all junctions other than crossings
+    """    
     fskel = Sd.fskel
     MA = Sd.MA
     
@@ -2836,9 +2831,6 @@ def label_other_junctions(Sd, H, all_forks):
         discarded.add(pair(*p))
     i = 0
 
-    blunts = set()
-
-    parsed_splits = set()
     parsed_forks = set()
     
     locally_convex = set()
@@ -2907,7 +2899,10 @@ def label_other_junctions(Sd, H, all_forks):
         # indicator if any split is present
         I_chi = int(len(keys) > 0)
         
+        ################
+        # internal draw function for "pie chart" figure generation and debug
         def draw_histo(force=False):
+            
             if cfg.draw_histogram or force:
                 #brk()
                 histonorm = np.array(histogram)/(np.max(histogram) + 1e-10)
@@ -2922,10 +2917,7 @@ def label_other_junctions(Sd, H, all_forks):
                     v += t0*fskel.feature_saliency(c)
                     v += t1*fskel.feature_saliency(c)
                 v = geom.normalize(v)
-                #fs.draw_tangent(disks[fork].center, v, len=180)
-                
-                
-                #return
+
                 for i in range(3):
                     pie.draw_sector(i, histonorm[i], plut.cmap(histonorm[i], 'turbo'))
                     c = forkC_sector[i]
@@ -2944,6 +2936,7 @@ def label_other_junctions(Sd, H, all_forks):
             fskel.draw_shape_and_skeleton(False)
             draw_histo(True)
             plut.show()
+        ################
 
         def add_junction(fork, jun):
             Sd.junctions.append(jun)
@@ -2953,6 +2946,7 @@ def label_other_junctions(Sd, H, all_forks):
                 for branch in jun.data['branches']:
                     parsed_forks.add(branch[0])
         
+        # Identified junction
         jun = None
         
         # Structural junctions can only occur for non-extended MA forks
@@ -2961,21 +2955,13 @@ def label_other_junctions(Sd, H, all_forks):
         #saliency = [branch_saliency(Sd, branch) for branch in pie.incident_branches]                
         saliency = [branch_saliency_segmentation(Sd, branch)[0] for branch in pie.incident_branches]                
         CB, CF, morpho_ball = histogram_shape_factors(saliency)
-        
-        # if fork in [2299, 677, 768]:
-        #     brk()
-        # Possible T-junction
-        # junction-debug
-        # if fork in [464]:
-        #     brk()
-        #brk()
-        #if (ST*CT) / (CY+1e-10) > 0.5 and not is_ext_fork: # (T_factor / Y_elbow_factor > 0.5): 
-        #if (ST*CT) / (SY*CY+1e-10) > 0.5 and not is_ext_fork: # (T_factor / Y_elbow_factor > 0.5): 
+
+        # Force any junction starting at the "tip" of a morphological junction to also be a morphological junction        
         if fork in Sd.morphological_tips:
             morpho_ball = 0.
-            
+        
+        # Chack for T-junction
         if (I_chi*CT / (CY+1e-15)) > cfg.T_junction_thresh and not is_ext_fork and morpho_ball > cfg.morpho_ball_threshold: # (T_factor / Y_elbow_factor > 0.5): 
-            #a, b = [forkC_sector[i] for i in I[:2]] 
             a, b = keys[0]
             if pair(a,b) in keys: #<- This is unnecessary, but here as a sanity check in case we change something. 
                 if a in elbow_and_Y_C or b in elbow_and_Y_C:
@@ -2991,18 +2977,10 @@ def label_other_junctions(Sd, H, all_forks):
                 continue
         
         # Possible Y-junction
-        if cfg.concavity_influence_multiplicative:
-            significance = [histogram_terms[i]['saliency'] * histogram_terms[i]['alignment'] for i in range(3)]
-        else:
-            significance = [histogram_terms[i]['saliency'] + histogram_terms[i]['alignment'] for i in range(3)]
-        #
-        
+        significance = [histogram_terms[i]['saliency'] * histogram_terms[i]['alignment'] for i in range(3)]
+        # representative concavity
         c = forkC_sector[np.argmax(significance)] 
 
-        #brk()
-        # if fork == 1250:
-        #     brk()
-        
         if c is not None and not is_ext_fork and morpho_ball > cfg.morpho_ball_threshold: # only if we have a concavity and not an ext only fork
             if (features[c].saliency > cfg.Y_junction_saliency_thresh and 
                 I_chi*CT / (CY+1e-10) <= cfg.T_junction_thresh):
@@ -3061,28 +3039,11 @@ def branch_point(branch, vpos, t):
     return geom.chord_interpolation(P)(t)
 #endf
 
-def is_flexure_proper(Sd, n):
-    fskel = Sd.fskel
-    MA = fskel.MA
-    vpos = MA.graph['vpos']
-    disks = MA.graph['disks']
-    r = disks[n].r
-    branches = incident_branches(MA, n)
-    has_short_branch = False
-    for branch in branches:
-        if MA.degree(branch[-1])==1:
-            s = branch_saliency(Sd, branch)
-            if s < cfg.branch_saliency_thresh and disks[branch[-1]].r / disks[n].r < 0.25:
-                has_short_branch = True    
-                
-    if has_short_branch:
-        return False
-    return True
-
 class BranchGrouper:
     """Performs stroke labelling by grouping branches
        branches are organized into a graph, indexed by an tuple (id, BID),
        where id is used to handle multitraced branches and BID is the unique branch ID
+       In the paper's term this generates "stroke scaffolds"
     """
     def __init__(self, Sd, branches):
         self.G = nx.Graph()
