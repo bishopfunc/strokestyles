@@ -94,12 +94,8 @@ cfg.locally_convex_thresh = cfg.gestalt_angle_tolerance #geom.radians(15) #np.si
 cfg.allow_nested_elbows = False
 
 cfg.debug_crossings = False
-#class Junction:
-#    def __init__(self, kind, forks, glue_nodes, ):
-#        Junction = namedtuple('Junction', 'forks kind glue_nodes salient')
-#
-#
-#        self.kind
+
+
 def compute_stroke_decomposition(fskel):
     Sd = StrokeDecomposition(fskel)
     Sd.label_junctions()
@@ -260,112 +256,19 @@ def is_branch_stable(Sd, branch, thresh, debug_draw=False, vinv_in=None, salienc
 #endf
     
 ######################################################################
-## fork groups 
-
-def forks_overlap(MA, a, b):
-    disks = MA.graph['disks']
-    return geom.distance(disks[a].center, disks[b].center) < (disks[a].r + disks[b].r + cfg.fork_overlap_eps)
-#endf
-
-def compute_fork_groups(Sd, merge=True, debug_draw=False, skip_forks=set()):
-    ''' Compute groups of overlapping forks
-    
-    Args:
-        Sd ([StrokeDecomposition]): [stroke decomposition object]
-        merge (bool, optional): [actually group or not]. Defaults to True.
-        debug_draw (bool, optional): [draw group assignments]. Defaults to False.
-        skip_forks ([set], optional): [skip given forks]. Defaults to set().
-    
-    Returns:
-        [list of ForkGroups, set]: [ForkGroups and forks of MA (set)]
-    '''
-
-    MA = Sd.MA #_pruned
-    disks = MA.graph['disks']
-    
-    all_forks = [n for n in MA.nodes() if MA.degree(n) > 2 and n not in skip_forks]
-
-    # Connected forks    
-    forkG = nx.Graph()
-    for f in all_forks:
-        forkG.add_node(f)
-    for f in forkG.nodes():
-        branches = fork_incident_branches(Sd, f)
-        for b in branches:
-            if forkG.has_node(b[-1]):
-                forkG.add_edge(f, b[-1])
-
-    # iterate all forks and add to disjoint set (for eventual merging)
-    uf = UnionFind()
-    for fork in all_forks:
-        uf[fork]
-
-    #pdb.set_trace()
-
-    # simply merge overlapping forks
-    if merge:
-        combs = combinations(all_forks, 2)
-        for a, b in combs:
-            if forks_overlap(MA, a, b) and forkG.has_edge(a, b): 
-                uf.union(a, b)    
-            #endfor
-        #endif
-    #endif
-    
-    fork_groups = []
-    
-    for forks in uf.get_sets().values():
-        # compute glue nodes
-        glue_nodes = set()
-        if len(forks) < 2:
-            glue_nodes.add(forks[0])
-        else:
-            for fa, fb in combinations(forks, 2):
-                glue_nodes = glue_nodes | set(nx.shortest_path(MA, fa, fb))
-                
-        fork_groups.append(ForkGroup(forks=forks, glue_nodes=glue_nodes))
-    #endif
-    
-    if debug_draw:
-        for i, group in enumerate(fork_groups):
-            clr = plut.default_color(i)
-            for n in group.forks: #junction.glue_nodes:
-                plut.fill_circle(disks[n].center, disks[n].r, clr, alpha=0.3)
-                # uncomment to figure node numbers
-                if cfg.plot_fork_ids:
-                    plt.text(*disks[n].center + np.random.uniform(-50,50,2), '%d'%(n), fontsize=6, color='k')
-            for f in group.forks:
-                plut.stroke_circle(disks[f].center, disks[f].r, clr, linewidth=2.)
-    # End naive
-    return fork_groups, set(all_forks)
-#end
-   
-def fork_group_concavities(Sd, group):
-    fskel = Sd.fskel
-    if type(group)==ForkGroup:
-        forks = group.forks
-    else:
-        forks = [group]
-        
-    concavities = set()
-    
-    for fork in forks:
-        concavities |= fskel.fork_concavities[fork]
-        
-    return concavities
-#endf
+## fork incident branches and concavities 
 
 def fork_concavities(Sd, fork):
-    return fork_group_concavities(Sd, fork)
+    return Sd.fskel.fork_concavities[fork]
 #endf
  
-def fork_group_incident_branches(Sd, group, skip_glue=False, branches = None):
+def fork_group_incident_branches(Sd, forks, skip_glue=False, branches = None):
     """Compute MA branches incident to a fork group,
         assumes glue nodes have been computed
     
     Args:
         Sd ([StrokeDecomposition]): [stroke decomposition object]
-        group ([ForkGroup or fork ID]): [fork group or fork ID]
+        group ([ForkGroup or fork ID]): list of forks
         skip_glue (bool, optional): [skip "Glue" region, connecting forks]. Defaults to False.
         branches ([list], optional): [subset of branches to consider]. Defaults to None.
     
@@ -381,16 +284,6 @@ def fork_group_incident_branches(Sd, group, skip_glue=False, branches = None):
     if branches is None:
         branches = Sd.branches # Sd.flexure_branches #Sd.branches
     
-    if type(group) == ForkGroup:
-        forks = group.forks
-        #glue = group.glue_nodes
-    elif type(group) == list:
-        forks = group
-        #glue = Sd.glue_nodes
-    else:
-        forks = [group]
-        #glue = set() #Sd.glue_nodes
-
     incident = []
     visited = set()
     def is_glue_branch(branch):
@@ -403,11 +296,6 @@ def fork_group_incident_branches(Sd, group, skip_glue=False, branches = None):
                 continue
             incident.append(branch)
             visited.add(BID(branch))
-
-    # if this is a multiway junction, remove branches that are part of the glue region
-    # if skip_glue:
-    #     if len(forks) > 1:
-    #         incident = [branch for branch in incident if not fs.is_glue_branch(branch, glue)]
 
     return incident
 #endf
@@ -423,7 +311,7 @@ def fork_incident_branches(Sd, fork, branches=None):
     Returns:
         [type]: [description]
     """
-    return fork_group_incident_branches(Sd, fork, branches=branches)
+    return fork_group_incident_branches(Sd, [fork], branches=branches)
 #endf
 
 ######################################################################
@@ -875,7 +763,6 @@ def split_flow_direction(fskel, a, b, forks=[]):
     return geom.normalize(feature_bisector(fskel, a) + feature_bisector(fskel, b))
 #endf
     
-
 def split_midpoint(fskel, a, b):
     features = fskel.features
     points = fskel.MA.graph['points']
@@ -2638,18 +2525,14 @@ def get_fork_splits_and_priorities(Sd, H, splits, locally_convex, elbow_C, visit
 #endf
 
 def label_host_and_protruding_branches(Sd, c, root, other_branches, root_radius, other_radii):
+    ''' Labels branches for a branching Y-juntion interepretation'''
     fskel = Sd.fskel
     MA = fskel.MA
     vpos = MA.graph['vpos']
     disks = MA.graph['disks']
     
     features = fskel.features
-    #C = fork_concavities(Sd, root[0]) #set([c]) #
     C = set([c]) #
-    #C = [c for c in C if features[c].saliency > 0.1]
-    #C = set([c]) #
-    # consider no ligatures for all concavities in root 
-
     # Always check if we have a crossing, and never connect a branch connected by a crossing
     for i in range(2):
         if is_branch_crossing(Sd, other_branches[i]): #fs.branch_key(other_branches[i]) in Sd.crossing_connected_branch_keys:
@@ -2677,7 +2560,7 @@ def label_host_and_protruding_branches(Sd, c, root, other_branches, root_radius,
     associations = np.array(associations)
     radius_disparities = np.array([min(r,root_radius)/max(r,root_radius)
                   for r in other_radii])
-    alignments = associations * radius_disparities #[a for r, a in zip(other_radii, associations)]
+    alignments = associations * radius_disparities 
     i = np.argmax(alignments)
     return i, int(not i)
 #endf
@@ -2721,24 +2604,11 @@ def significance_histogram(Sd, fork, forkC, keys):
     
     for i in range(3):
         C = []
-        #This breaks with Times new Roman Q - > two (large) concavities fall inside
-        #one sector, and have two disjoint splits hangin in there
-        # for ab in keys:
-        #     for c in ab:
-        #         if pie.is_feature_in_sector(c, i):
-        #             histogram[i] += scores[ab] #*(1./3)
-        #             C.append(c)
-        #             has_split = True
-        # if not C:
-        #     for c in forkC:
-        #         if pie.is_feature_in_sector(c, i):
-        #             C.append(c)
         
         for c in forkC:
             if pie.is_feature_in_sector(c, i):
                 C.append(c)
     
-        #brk()
         if C:
             # Compute concavity terms
             alignment = np.array([concavity_influence(fskel, c, fork_center) for c in C])
@@ -2754,42 +2624,14 @@ def significance_histogram(Sd, fork, forkC, keys):
             histogram[i] += np.sum(salign)
             concavities[i] = c
             
-            
-
-            # bin = []
-            # testbin = 0.
-            # for branch in pie.incident_branches:
-            #     for n in branch:
-            #         # Consider only closest branch nodes
-            #         if n != fork:
-            #             if (not n in fskel.closest_forks or
-            #                 fskel.closest_forks[n] != fork):
-            #                     break
-                       
-            #         Cbranch = fskel.vertex_incident_concavities(n) & set(C) #set(C) # set([c]) #set([c]) #C) #[c])
-            #         v = 0
-            #         for c in Cbranch:
-            #             v += fskel.concavity_alignment(c, disks[n].center)*fskel.feature_saliency(c)
-            #             bin.append(v)
-                        
-            #         if len(Cbranch):
-            #             testbin += v/len(Cbranch)
-            # if len(C):
-            #     testbin /= len(C)
-            # #brk()
-            # if bin:
-            #     meanvalue = np.mean(bin)
-            #     #print('Mean: %.3f fork: %.3f'%(meanvalue, salign[I[0]]))
-            #     histogram[i] += meanvalue
-                
-        # Add split term if a split is incident to the selected concavities
-        if False: #cfg.consider_splits_in_histogram:
-            for ab in keys:
-                for c in ab:
-                    if pie.is_feature_in_sector(c, i) and c == concavities[i]:
-                        histogram[i] += scores[ab] 
-                        C.append(c)
-                        has_split = True
+        # DEPRECATED. Add split term if a split is incident to the selected concavities
+        # if False: #cfg.consider_splits_in_histogram:
+        #     for ab in keys:
+        #         for c in ab:
+        #             if pie.is_feature_in_sector(c, i) and c == concavities[i]:
+        #                 histogram[i] += scores[ab] 
+        #                 C.append(c)
+        #                 has_split = True
     
     #brk()
     return histogram, histogram_terms, concavities, pie
@@ -3234,7 +3076,7 @@ class StrokeDecomposition:
 
     def label_junctions(self, split_graph_callback=None):
         # Fork groups
-        fork_groups, all_forks = compute_fork_groups(self, debug_draw=cfg.plot_fork_ids) #, skip_forks=set(self.elbows.keys()))
+        all_forks = [n for n in self.MA.nodes() if self.MA.degree(n) > 2]
 
         # Fork graph, used to check if two forks are connected
         forkG = nx.Graph()
@@ -3268,7 +3110,7 @@ class StrokeDecomposition:
         self.max_split_length = max_split_length
         self.av_split_length = av_split_length
 
-        # Compute junctions
+        # Compute crossings
         self.junctions = []
         label_crossings(self, H, all_forks, cfg.debug_crossings)
         self.connections = H.graph['connections']
@@ -3295,10 +3137,6 @@ class StrokeDecomposition:
             elif jun.kind == 'connection':
                 self.connection_forks |= set(jun.forks)
 
-            # if jun.kind == 'T' or jun.kind=='Y' or jun.kind=='elbow' or jun.kind=='blunt':
-            #     if cfg.draw_features:
-            #         plut.stroke_circle(disks[jun.forks[0]].center, disks[jun.forks[0]].r, 'c')
-
         # Mark multitraced nodes
         self.multitraced_nodes = set()
         for jun in self.junctions:
@@ -3309,6 +3147,7 @@ class StrokeDecomposition:
         self.grouper.remove_superfluous_groups(self.crossing_glue)
     #endf
 
+    #### Drawing utils
     def draw_shape(self):
         plut.fill_stroke_shape(self.fskel.shape, np.ones(3)*(0.95), np.ones(3)*0.25, zorder=0)
 
@@ -3367,6 +3206,7 @@ class StrokeDecomposition:
 #endcls
     
 
+#### Drawing utils
 def draw_elbow(Sd, elbow, r=10):
     if not cfg.draw_features:
         return
