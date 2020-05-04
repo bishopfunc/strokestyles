@@ -43,37 +43,23 @@ import strokestyles.draw as drw
 reload(drw)
 from strokestyles.draw import *
 
+import strokestyles.config as config
+
 import autograff.symmetry.path_sym as sym
 from autograff.geom.simplify import dce
 from autograff.geom.tangent_cover import tangent_cover
 
-cfg = lambda: None
-
-# Note, the following is NOT robust to scaling. See for example cola.svg vs loop-1.svg (data/svg folder)
-# Need to find a better solution, probably a multiple of the sampling distance? although that would also vary with scale
-#cfg.tangent_sleeve_tolerance = 1./100 #1./300 #1./500 #1./500 #1./300  # As a ratio of height 3
-cfg.tangent_sleeve_tolerance = 1 #1./100 #1./300 #1./500 #1./500 #1./300  # As a ratio of height 3
+cfg = config.cfg #lambda: None
 
 # Debug flags
 cfg.plot_fork_ids = False
 cfg.debug_branch_stability = False
-cfg.debug_draw = True
 cfg.debug_fork_assignements = True
 cfg.multi_pass_draw = True
 
 cfg.fork_subset = set() # <- debug only
-cfg.concavity_influence_k = 0.5 # <- concavity influence curve spread
-
-# Debug_plot
-debug_plot = DebugPlot(True)
 
 pair = lambda a, b: frozenset([a, b])
-
-
-# Support segment: stores tangent direction and feature for one side of a concavity
-# Not really useful anymore, but leftover from a previous version.
-SupportSeg = namedtuple('SupportSeg', 'tangent feature_index side')
-
 
 # Main helper function
 def compute_feature_skeleton(shape, glyph_data):
@@ -177,7 +163,7 @@ class ForkPie:
         intersecting_branches = []
         for key, seg in spoke_segments.items():
             res, ins = geom.segment_intersection(*seg, *segment)
-            #debug_plot.fill_circle(ins, 20, 'g')
+            #plut.fill_circle(ins, 20, 'g')
             if res:
                 intersecting_branches.append(key)
         return intersecting_branches
@@ -187,7 +173,7 @@ class ForkPie:
         id = self.opposite_sectors[branch_key(branch)]
         th1, th2 = self.sectors[id]
         fill_circular_sector(self.center, self.r, th1, th2, clr, alpha=0.5)
-        stroke_circular_sector(self.center, self.r, th1, th2, 'k', linewidth=2.) #debug_plot.default_color(i))
+        stroke_circular_sector(self.center, self.r, th1, th2, 'k', linewidth=2.) #plut.default_color(i))
     #endf
 
     def draw_sector(self, id, amt, clr, alpha=1., linewidth=0.75):
@@ -195,7 +181,7 @@ class ForkPie:
             id = self.adjacent_sectors[1][branch_key(id)]
         th1, th2 = self.sectors[id]
         fill_circular_sector(self.center, amt*self.r, th1, th2, clr, alpha=alpha)
-        stroke_circular_sector(self.center, amt*self.r, th1, th2, 'k', linewidth=linewidth) #debug_plot.default_color(i))
+        stroke_circular_sector(self.center, amt*self.r, th1, th2, 'k', linewidth=linewidth) #plut.default_color(i))
     #endf
 
     def draw(self, amts=[0.5,0.5,0.5]):
@@ -258,7 +244,7 @@ def fill_circular_sector(center, r, theta1, theta2, clr, alpha=1., n=100):
     
     P = [center]
     P += [[center[0] + np.cos(th)*r, center[1] + np.sin(th)*r] for th in mod_2pi(theta1 + np.linspace(0, dth, n))]
-    debug_plot.fill_poly(np.array(P).T, clr, alpha=alpha)
+    plut.fill_poly(np.array(P).T, clr, alpha=alpha)
 #end
 
 def stroke_circular_sector(center, r, theta1, theta2, clr, n=100, linewidth=1.):
@@ -270,7 +256,7 @@ def stroke_circular_sector(center, r, theta1, theta2, clr, n=100, linewidth=1.):
     
     P = [center]
     P += [[center[0] + np.cos(th)*r, center[1] + np.sin(th)*r] for th in mod_2pi(theta1 + np.linspace(0, dth, n))]
-    debug_plot.stroke_poly(np.array(P).T, clr, linewidth=linewidth)
+    plut.stroke_poly(np.array(P).T, clr, linewidth=linewidth)
 #end
     
 def sector_angle(theta1, theta2):
@@ -647,7 +633,8 @@ class FeatureSkeleton:
         #self.assign_fork_concavities_old()
         #self.compute_ligature_regions()
 
-        if debug_plot.active:
+        if cfg.debug_draw:
+            brk()
             draw_outline_features(self, overlay=not cfg.multi_pass_draw) #cfg.multi_pass_draw)
             draw_concavity_assignment(self, merge=False, overlay=True) #not cfg.multi_pass_draw)
             #draw_all_feature_tangents(self)
@@ -856,10 +843,10 @@ class FeatureSkeleton:
                 else:
                     vmap[n] = vb
 
-            if cfg.debug_fork_assignements:
+            if cfg.debug_fork_assignements and cfg.debug_draw:
                 for n in branch:
                     if n in vmap:
-                        debug_plot.fill_circle(disks[n].center, 15 , plut.default_color(vmap[n]))
+                        plut.fill_circle(disks[n].center, 15 , plut.default_color(vmap[n]))
     
         self.closest_forks = vmap
         
@@ -1082,7 +1069,7 @@ class FeatureSkeleton:
             tl = tangent_cover(L, sleeve_tol)[0]
             tr = tangent_cover(R, sleeve_tol)[0]
             
-            if f.sign < 0.:
+            if f.sign < 0. and cfg.debug_draw:
                 draw_tangent(L[:,0], tl)
                 draw_tangent(R[:,0], tr)
             
@@ -1224,8 +1211,8 @@ def branch_features_and_anchors(fskel, branch, signs=[-1,0,1], debug_draw=True):
             #     continue
             fi = opoint.contact
             
-            if features[fi].sign < 0:
-                debug_plot.draw_line(points[p], disks[n].center, 'r', alpha=0.9)
+            if features[fi].sign < 0 and cfg.debug_draw:
+                plut.draw_line(points[p], disks[n].center, 'r', alpha=0.9)
                             
             visited.add(fi)
             left_right_features[side].append(fi)

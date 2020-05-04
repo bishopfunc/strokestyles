@@ -21,73 +21,6 @@ colors = lambda: None
 colors.blunt = geom.vec(247., 147., 30.)/255
 colors.elbow = geom.vec(255., 0., 0.)/255
 
-class DebugPlot:
-    ''' Optional plotting utility'''
-    def __init__(self, active=False):
-        self.active = active
-        pass
-    
-    def stroke_circle(self, *args, **kwargs):
-        if self.active:
-            plut.stroke_circle(*args, **kwargs)
-    
-    def fill_circle(self, *args, **kwargs):
-        if self.active:
-            plut.fill_circle(*args, **kwargs)
-    
-    def stroke_poly(self, *args, **kwargs):
-        if self.active:
-            plut.stroke_poly(*args, **kwargs)
-    
-    def fill_poly(self, *args, **kwargs):
-        if self.active:
-            plut.fill_poly(*args, **kwargs)
-    
-    def stroke_shape(self, *args, **kwargs):
-        if self.active:
-            plut.stroke_shape(*args, **kwargs)
-    
-    def fill_shape(self, *args, **kwargs):
-        if self.active:
-            plut.fill_shape(*args, **kwargs)
-            
-    def draw_line(self, *args, **kwargs):
-        if self.active:
-            plut.draw_line(*args, **kwargs)
-            
-    def stroke_rect(self, *args, **kwargs):
-        if self.active:
-            plut.stroke_rect(*args, **kwargs)
-            
-    def fill_rect(self, *args, **kwargs):
-        if self.active:
-            plut.fill_rect(*args, **kwargs)
-    
-    def draw_arrow(self, *args, **kwargs):
-        if self.active:
-            plut.draw_arrow(*args, **kwargs)
-    
-    def draw_markers(self, *args, **kwargs):
-        if self.active:
-            plut.draw_markers(*args, **kwargs)
-    
-    def draw_marker(self, *args, **kwargs):
-        if self.active:
-            plut.draw_marker(*args, **kwargs)
-            
-    #def text(self, *args, **kwargs):
-    #    if self.active:
-    #        plut.text(*args, **kwargs)
-            
-    def plot_gauss(self, *args, **kwargs):
-        if self.active:
-            plut.draw_gauss(*args, **kwargs)
-            
-    def gmm_plot(self, *args, **kwargs):
-        if self.active:
-            plut.gmm_plot(*args, **kwargs)
-    
-    
     
 class perf_timer:
     def __init__(self, name=''):
@@ -101,6 +34,118 @@ class perf_timer:
         self.elapsed = (time.perf_counter() - self.t)*1000
         if self.name:
             print('%s: elapsed time %.3f'%(self.name, self.elapsed))
+
+
+class GridPlot:
+    def __init__(self, iterator, callback, figsize=(2.3,2.3)):
+        self.iterator = iterator
+        self.callback = callback
+        self.timing = {}
+        self.ax = None
+        self.cur_name = ''
+        self.S = []
+        self.figs = {}
+        self.figsize = figsize
+        
+    def get_stats(self):
+        stats = {key: np.mean(vals) for key, vals in self.timing.items()}
+        for key, t in stats.items():
+            print(key + ' average time:' + str(t/1000.))
+        return stats
+
+    def new_figure(self, name, key):
+        self.figs[key] = plut.MultiFigure()
+        self.figs[key].begin(max_cols=5, title=name + ' ' + key, size=self.figsize, id=key)
+
+    def begin_draw(self, key):
+        if not key in self.figs:
+            self.new_figure(self.cur_name, key)
+        self.ax = self.figs[key].add_subplot()
+
+    def end_draw(self):
+        plut.setup(axis=False, axis_limits=geom.bounding_box(self.S, 30), ax=self.ax)
+        self.ax = None
+
+    def add_timing(self, id, t):
+        if not id in self.timing:
+            self.timing[id] = []
+        self.timing[id].append(t)
+
+    def run(self, save_path='', start_from="", max_count=200):
+        k = 0
+        cur_name = ''
+        count = 0
+
+        for S, name, char, glyph_data in self.iterator: 
+            self.cur_name = name
+            self.S = S
+
+            if name=='Origins':
+                print('skipping %s: %s'%(name, char))
+                continue
+            if start_from:
+                if name != start_from:
+                    continue
+                else:
+                    start_from = ''
+            if 'type' in glyph_data:
+                kind = glyph_data['type']
+            else:
+                kind = 'unknown'
+
+            def new_fig_cond():
+                if cur_name=='':
+                    return False
+                if kind == 'ttf':
+                    return name != cur_name
+                else:
+                    return k > 25
+
+            bail = False 
+
+            k += 1
+        
+            if new_fig_cond(): 
+                for key, mfig in list(self.figs.items()):
+                    if cur_name:
+                        if count >= max_count:
+                            bail = True
+                            break
+                        else:
+                            if save_path:
+                                mfig.end(os.path.join(save_path, cur_name + '_' + key + '.pdf'))
+                            else:
+                                mfig.end() 
+                    if not bail:
+                        self.figs[key] = plut.MultiFigure()
+                        self.figs[key].begin(max_cols=5, title=name + ' ' + key , size=figsize, id=key)
+                #endfor
+                        
+                k = 1
+                
+                if count:
+                    print('Finished ' + cur_name + ' group %d'%(count))
+                    self.get_stats()
+
+                if cur_name:
+                    print(cur_name)
+                
+                cur_name = name        
+            #endif
+            if bail:
+                break
+            
+            count += 1
+            print('%d Computing %s: %s'%(count, name, char))
+            if not S:
+                print('--- No shape')
+                continue
+            
+            self.callback(self, S, name, char, glyph_data)
+        #endfor (iterate)
+        return self.get_stats()
+    #endf
+#endcls
 
 
 def load_glyph(db, font_index, char, size=150, resample=True):
@@ -123,7 +168,11 @@ def load_glyph(db, font_index, char, size=150, resample=True):
         S = [P/ratio for P in S]
         S = geom.fix_shape_winding(S)
 
-        glyph_data = {'height': glyph_h, 'width': db.char_width(font_index, char), 'ratio': ratio, 'target_size': size}
+        glyph_data = {'height': glyph_h, 
+                      'width': db.char_width(font_index, char), 
+                      'ratio': ratio, 
+                      'target_size': size,
+                      'type': 'ttf'}
 
 
     except (KeyError, IOError) as err:
@@ -282,7 +331,11 @@ def load_svg(path, size, flip_y=True, union=True):
     S = [P/ratio for P in S]
     S = geom.fix_shape_winding(S)    
     
-    glyph_data = {'height': size/ratio, 'width': size, 'ratio': ratio, 'target_size': size}
+    glyph_data = {'height': size/ratio, 
+                  'width': size, 
+                  'ratio': ratio, 
+                  'target_size': size,
+                  'type': 'svg'}
     if union:
         glyph_data['original_shapes'] = Sorig
         
@@ -309,7 +362,8 @@ class FontIterator:
         self.db = ttf.FontDatabase(path)
         print('Initializing font databse:')
         self.db.list_font_names()
-    
+        self.type = 'ttf'
+
     def load_glyph(self, name, char, size=100):
         return load_glyph(self.db, name, char, size=size)
     
@@ -365,7 +419,8 @@ class SvgIterator:
     def __init__(self, path, flip_y=True):
          self.paths = [f for f in utils.files_in_dir(path) if '.svg' in f]
          self.flip_y = flip_y
-         
+         self.type = 'svg'
+        
     def iterate(self, size=100, paths=[], union=False):
         for path in self.paths:
             if paths and utils.filename_without_ext(path) not in paths:
@@ -404,6 +459,7 @@ class ShapeStructureIterator:
     def __init__(self, path, flip_y=True):
          self.paths = [f for f in utils.files_in_dir(path) if '.json' in f]
          self.flip_y = flip_y
+         self.type = 'shape_structure'
          
     def iterate(self, size=100, paths=[], union=False):
         for path in self.paths:
@@ -468,47 +524,7 @@ class FontDataSource:
                 yield name, char
 #endcls
                 
-def setup_cfg_json(cfg, json_input=None):
-    """Segmenntation scripts: Sets up configuration given a json file
-    
-    Args:
-        cfg (Namespace): contains config parameters (in/out)
-    """    
-    cfg.items = []
-    cfg.chars = ''
-    cfg.char_map = {}
 
-    if json_input is None and '.json' in cfg.input:
-        json_input = cfg.input
-    
-    if json_input is not None: #'.json' in cfg.input:
-        print('Loading json input')
-        jdata = utils.load_json(json_input )
-        # Read font list if present
-        if 'input_path' in jdata:
-            cfg.input_path = jdata['input_path']
-        if 'params' in jdata:
-            for key, val in jdata['params'].items():
-                if key in cfg.__dict__:
-                    cfg.__dict__[key] = val
-
-        if 'chars' in jdata:
-            cfg.chars = jdata['chars']
-
-        if 'items' in jdata: 
-            cfg.items = jdata['items']
-
-        if 'char_map' in jdata:
-            cfg.char_map = jdata['char_map']
-    else:
-        cfg.input_path = cfg.input
-        
-    if 'only' in cfg.__dict__ and cfg.only:
-        cfg.items = [cfg.only]
-    if 'with_chars' in cfg.__dict__ and cfg.with_chars:
-        cfg.chars = cfg.with_chars
-#endf
-    
 # Hacky path planner
 
 #Trix:

@@ -46,57 +46,44 @@ import strokestyles.common as cmn
 reload(cmn)
 from strokestyles.common import *
 
-import strokestyles.defaults as defaults
+import strokestyles.config as config
 
 import cautograff as ag # <- required for shape unions etc.
 
 glob = {} # globals for debug
 
 # Configuration
-cfg = lambda: None
-cfg.debug_draw = True
+# NB main areparamters are defined in config.py
+cfg = config.cfg #lambda: None
+
+# Debug draw
 cfg.plot_fork_ids = False
 cfg.debug_faces = False
 cfg.draw_histogram = False
 cfg.draw_features = True
 
+# intersections
 cfg.fast_intersections = True
 cfg.use_sweepline = True
 
-cfg.morpho_ball_threshold = defaults.morpho_ball_threshold #0.4 #0.1 # <- branch saliency histogram 'ball' term, under which a junction must be morphological
-cfg.branch_saliency_thresh = defaults.branch_saliency_thresh #0.5 #0.2 #0.1
-cfg.branch_saliency_lambda = defaults.branch_saliency_lambda 
-cfg.nested_branch_saliency = defaults.nested_branch_saliency
-cfg.T_junction_thresh = defaults.T_junction_thresh #0.5 #2
-cfg.blunt_tip_thresh = defaults.blunt_tip_thresh
-cfg.shortcut_weight = 2.
-cfg.gestalt_angle_tolerance = 15 #5 #5 #40 # Degrees, allowed tolerance for bisectors in corner Gestalt comp.
-cfg.max_radius_multiplier = 3 # <- maximum allowed distannce between forks to construct a split, as a multiple of max MA radius
-cfg.min_split_concavity_saliency = 1e-8 #0.00001 #0.001
-cfg.min_crossing_concavity_saliency = 0.001
-cfg.crossing_association = defaults.crossing_association #  0.25 #0.3
-cfg.max_crossing_angle = 70. # <- Maximum allowed angle between two splits to construct a crossing
-cfg.Y_junction_saliency_thresh = 0.05 # <- Minnimum saliency of a concavity to create a Y-junction
-
 cfg.use_gestalt = True
-cfg.concavity_influence_multiplicative = True # < Optionally can consider
+
 # split influence on significance histogram.
 # however no benefit that justifies added complexity
 cfg.consider_splits_in_histogram = False
 
 cfg.debug_flow = False
 cfg.debug_branch_dir = False
-#fs.cfg.straightness_tolerance = 9
-
-cfg.fork_overlap_eps = 1.
-
-cfg.locally_convex_thresh = cfg.gestalt_angle_tolerance #geom.radians(15) #np.sin(geom.radians(10)) #np.sin(geom.radians(20)) #45))
-cfg.allow_nested_elbows = False
 
 cfg.debug_crossings = False
 
-
-def compute_stroke_decomposition(fskel):
+# Main helper function
+def compute_stroke_decomposition(*args):
+    if len(args)==1:
+        fskel = args[0]
+    elif len(args)==2:
+        shape, glyph_data = args
+        fskel = fs.compute_feature_skeleton(shape, glyph_data)
     Sd = StrokeDecomposition(fskel)
     Sd.label_junctions()
     return Sd
@@ -469,28 +456,43 @@ def shrink_segment(pa, pb, amt):
     return pa + d*amt, pb - d*amt
 #endf
 
-def segments_shape_intersections(segments, shape, shrink_amt=0):
+def segments_shape_intersections(segments, shape, shrink_amt=0, debug_splits=[]):
     ''' Returns intersections (positions, indices) between a branch and a split
         do_endpoint flag also includes the segment going from eventual terminal disk to outline
     '''
-    
-    all_segments = [shrink_segment(pa, pb, shrink_amt) for pa, pb in segments]
+    scale = 1
+    all_segments = [shrink_segment(pa*scale, pb*scale, shrink_amt) for pa, pb in segments]
     
     nsegs = len(segments)
-
+    
+    #shape_segments = []
     k = nsegs
     for P in shape:
         P = P.T        
         for j, (pa, pb) in enumerate(zip(P, P[1:])):
-            all_segments.append((pa, pb))
+            all_segments.append((pa*scale, pb*scale))
             k += 1
-
+        all_segments.append((P[-1]*scale, P[0]*scale))
+        
     all_intersections = ag.segment_intersections(all_segments, cfg.use_sweepline)
     intersections = []
 
     for ins in all_intersections:
+        seg = (ins.seg[0], ins.seg[1])
+        ea = pair(-1,-1)
+        eb = pair(-1,-1)
+        if seg[0] < nsegs and debug_splits:
+            ea = pair(*debug_splits[seg[0]])
+        if seg[1] < nsegs and debug_splits:
+            eb = pair(*debug_splits[seg[1]])
+        # if 4 in pair(*seg) or 7 in pair(*seg):
+        #     brk()
+        # if debug_splits and (ea == pair(4,7) or eb == pair(4,7)):
+        #     brk()
+                
         if ((ins.seg[0] < nsegs and ins.seg[1] >= nsegs) or
             (ins.seg[1] < nsegs and ins.seg[0] >= nsegs)):
+            
             intersections.append(min(ins.seg[0], ins.seg[1])) 
             
     return intersections
@@ -723,7 +725,7 @@ def split_flow_direction(fskel, a, b, forks=[]):
     return geom.normalize(ba + bb)
 
     # Old version
-    #if np.dot(ba, bb) < -np.cos(geom.radians(5)): #$cfg.gestalt_angle_tolerance)): # -np.cos-0.95: # and forks:
+    #if np.dot(ba, bb) < -np.cos(geom.radians(5)): #$cfg.locally_convex_thresh)): # -np.cos-0.95: # and forks:
         #ba = geom.rotate_vector(ba, geom.radians(1))
 
         # #brk()
@@ -739,7 +741,7 @@ def split_flow_direction(fskel, a, b, forks=[]):
         # f = forks[np.argmin(dists)]
         # return geom.normalize(midp - disks[f].center)
 
-    # if np.dot(ba, bb) < -np.cos(geom.radians(cfg.gestalt_angle_tolerance)): # -np.cos-0.95: # and forks:
+    # if np.dot(ba, bb) < -np.cos(geom.radians(cfg.locally_convex_thresh)): # -np.cos-0.95: # and forks:
     #     #brk()
     #     forks = set()
     #     for c in [a, b]:
@@ -1454,26 +1456,33 @@ def create_split_and_concavity_graph(Sd, forks, callback=None):
         ##brk()
         #segments_branches_intersections(fskel, MA.graph['exterior_MA'], [shrink_segment(fskel.feature_point(17), fskel.feature_point(0), ds*0.5)])
         
+        debug_intersections = set()
         intersections_out, _ = segments_branches_intersections(fskel, fskel.exterior_MA, split_segments)
         for (i, pos) in intersections_out:
             a, b = combs[i]
             outside.add(pair(a,b))
+            debug_intersections .add(pair(a,b))
+        zz = pair(7,4)
+        # if zz in debug_intersections:
+        #     brk()
         
-        zz = pair(6,10)
-        #brk()
-        
-        intersections_outline = segments_shape_intersections(split_segments, preprocess_shape_fn(Sd, C_small), 0)
+        debug_intersections = set()
+        intersections_outline = segments_shape_intersections(split_segments, preprocess_shape_fn(Sd, C_small), 0, list(H.edges()))
         for i in intersections_outline:
             a, b = combs[i]
             outside.add(pair(a,b))
+            debug_intersections .add(pair(a,b))
             
         # Intersections with interior MA. special care needs to be taken for loops
         branches = Sd.branches
         key_to_branch = {fs.branch_key(branch):branch for branch in branches}
-        #brk()
+        # if zz in debug_intersections:
+        #     brk()
+
         
         print('Computing interior MA intersections')
         #brk()
+        debug_intersections = set()
         intersections_in, intersecting_branches_and_indices = segments_branches_intersections(fskel, MA, split_segments, branches=Sd.branches)
         inside = set()
         for (i, pos), (branch, k) in zip(intersections_in, intersecting_branches_and_indices):
@@ -1483,11 +1492,14 @@ def create_split_and_concavity_graph(Sd, forks, callback=None):
             split_inside_intersections[pair(a,b)].append((pos, k))
             split_intersecting_branches[pair(a,b)].append(branch)
             inside.add(pair(a,b))
-
+            debug_intersections .add(pair(a,b))
+            
         Sd.split_branch_intersections = {}
     
         # if not pair(1,15) in split_inside_intersections:
-        #brk()
+        # if zz in debug_intersections:
+        #     brk()
+
         # Check for loops
         for skey in split_inside_intersections.keys():
             intersections = split_inside_intersections[skey]
@@ -1565,7 +1577,7 @@ def create_split_and_concavity_graph(Sd, forks, callback=None):
             
         # Trying to deprecate split gestalt
         if cfg.use_gestalt:
-            if not split_gestalt(Sd, a, b) > -(np.sin( geom.radians(cfg.gestalt_angle_tolerance) ))**2:
+            if not split_gestalt(Sd, a, b) > -(np.sin( geom.radians(cfg.locally_convex_thresh) ))**2:
             #cc = local_convexity(Sd, a, b)
             #if cc < 0:
                 #pdb.set_trace()
@@ -1614,7 +1626,7 @@ def create_split_and_concavity_graph(Sd, forks, callback=None):
     
     if callback is not None:
         callback(Sd, H.edges(), 'candidate')
-
+        
     return H
 #endf
     
@@ -2641,9 +2653,13 @@ def significance_histogram(Sd, fork, forkC, keys):
 def histogram_shape_factors(x):
     x = np.array(sorted(x)[::-1])
     s = np.sum(x)
+    if s < 1e-10:
+        return 0., 0., 0.
+    
     linearity = (x[0] - x[1]) / s
     planarity = (2*(x[1]-x[2])) / s
     sphericity = (3*x[2])/s
+    
     return linearity, planarity, sphericity
 #endf
 
@@ -2829,7 +2845,7 @@ def label_other_junctions(Sd, H, all_forks):
                 # NB 34233 Hanzi. Case for fork 785. A wrong  
                 jun = label_Y_junction(Sd, fork, c, set([c]), beta3=np.min(saliency))
                 if jun is not None:
-                    draw_histo()
+                    #draw_histo()
                     Y_junction_C.add(c)
                     elbow_and_Y_C.add(c)
                     add_junction(fork, jun)
@@ -3341,6 +3357,17 @@ def debug_segment(Sd, pa, pb):
     plut.show(axis_limits=geom.bounding_box(Sd.fskel.shape, 100))
 #endf
     
+    
+def debug_segments(Sd, segs):
+    plt.cla()
+    plt.figure(figsize=(6,6))
+    Sd.fskel.draw_shape_and_skeleton()
+    for pa, pb in segs:
+        plut.draw_line(pa, pb, 'r')
+    plut.show(axis_limits=geom.bounding_box(Sd.fskel.shape, 100))
+#endf
+    
+
 def figure_salient_split(Sd, keys, a, b, filename='salient_split.pdf'):
     fskel = Sd.fskel
     plt.cla()

@@ -34,9 +34,8 @@ from autograff.graph import (graph_branches,
 from autograff.numeric import gaussian_smooth
 
 from strokestyles.common import perf_timer, brk
-import strokestyles.defaults
-import strokestyles.defaults as defaults
 
+import strokestyles.config as config
 
 pair = lambda a, b: frozenset([a,b])
 
@@ -45,18 +44,14 @@ draw_skeleton = vma.draw_skeleton
 sym.cfg.merge_only_negative = False
 #sym.cfg.r_thresh = 350
 
-cfg = lambda : None
+# NB main areparamters are defined in config.py
+cfg = config.cfg 
+
 cfg.anchor_expansion_tol = 0.0 #0.5
-cfg.corner_radius_thresh = 2 #10.
+cfg.corner_radius_thresh = 2 
 
 cfg.draw_steps = False
-cfg.smoothing = defaults.smoothing 
-cfg.vma_thresh = defaults.vma_thresh 
-cfg.num_sym_passes = 2
-cfg.max_radius_height_ratio = defaults.max_radius_height_ratio 
-cfg.feature_saliency_thresh = defaults.feature_saliency_thresh
 cfg.debug_feature_support = True
-cfg.compute_CSF_axes = False
 
 CSFLocal = namedtuple('CSFLocal', 'i pos anchors center r sign saliency is_sat support contact MA')
 
