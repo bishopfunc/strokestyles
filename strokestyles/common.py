@@ -24,6 +24,8 @@ colors.elbow = geom.vec(255., 0., 0.)/255
     
 class perf_timer:
     def __init__(self, name=''):
+        if name:
+            print("Timing: " + name)
         self.name = name
 
     def __enter__(self):
@@ -166,7 +168,7 @@ def load_glyph(db, font_index, char, size=150, resample=True):
         #pdb.set_trace()
         S, ratio = geom.rescale_and_sample_vertical(S, closed=True, height=glyph_h, dest_height=size, get_ratio=True)
         S = [P/ratio for P in S]
-        S = geom.fix_shape_winding(S)
+        S = geom.fix_shape_winding(S, True)
 
         glyph_data = {'height': glyph_h, 
                       'width': db.char_width(font_index, char), 
@@ -329,8 +331,8 @@ def load_svg(path, size, flip_y=True, union=True):
             S[i][1,:] = -P[1,:]
     #brk()   
     S = [P/ratio for P in S]
-    S = geom.fix_shape_winding(S)    
-    
+    S = geom.fix_shape_winding(S, True)    
+    #S = [P[:,::-1] for P in S]
     glyph_data = {'height': size/ratio, 
                   'width': size, 
                   'ratio': ratio, 

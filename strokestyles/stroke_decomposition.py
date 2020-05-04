@@ -64,7 +64,9 @@ cfg.draw_features = True
 
 # intersections
 cfg.fast_intersections = True
-cfg.use_sweepline = True
+cfg.use_sweepline = False # For splits Bentley Ottman might turn out to be slower than brute force
+                          # Because of a very high number of intersections for all possible split combinations
+                          # An ad hoc procedure would be much faster
 
 cfg.use_gestalt = True
 
@@ -615,7 +617,7 @@ def split_shape_intersections(Sd, a, b, without_contact=True, shape=[]):
 
 def is_split_internal(Sd, a, b, shape=[]):
     if cfg.fast_intersections:
-        return not pair(a,b) in Sd.not_internal_splits
+        return pair(a,b) in Sd.internal_splits
 
     ins = split_shape_intersections(Sd, a, b, without_contact=True, shape=shape)
     if ins:
@@ -949,7 +951,7 @@ def branch_protruding_hermite_point(Sd, branch, C=set(), debug_draw=False):
     P = branch_contour(branch_non_ligature, vpos)
     T = tangent_cover(P, fskel.get_sleeve_tolerance(), False)
     
-    if debug_draw:
+    if debug_draw and cfg.debug_draw:
         #Plig = branch_contour(branch_ligature, vpos)
         #plut.stroke_poly(Plig, 'r', closed=False)
         fs.draw_tangent(P[:,0], T[0], len=130)
@@ -979,14 +981,12 @@ def branch_protruding_direction(Sd, branch, C=set(), debug_draw=False):
     return d
 #endf
 
-def compute_split(Sd, intersecting_branches, intersections, intersection_indices, a, b):
+def compute_split(Sd, intersecting_branches, a, b):
     """Create a split if possible
     
     Args:
         Sd (object): StrokeDecomposition
         intersecting_branches (list): branches intersecting the split a,b
-        intersections (intersecti): intersection points
-        intersection_indices (list): intersection indices
         a (int): feature index
         b (int): feature index
     
@@ -1032,8 +1032,6 @@ def compute_split(Sd, intersecting_branches, intersections, intersection_indices
         visited.add(k)
     intersecting_branches = [intersecting_branches[i] for i in I]
     intersecting_ids = set([intersecting_ids[i] for i in I])
-    intersections = [intersections[i] for i in I]
-    intersection_indices = [intersection_indices[i] for i in I]
     
     # if pair(a,b) == pair(57,55):
     #     brk()
@@ -1455,7 +1453,6 @@ def create_split_and_concavity_graph(Sd, forks, callback=None):
         print('Computing exterior MA and outline intersections')
         ##brk()
         #segments_branches_intersections(fskel, MA.graph['exterior_MA'], [shrink_segment(fskel.feature_point(17), fskel.feature_point(0), ds*0.5)])
-        
         debug_intersections = set()
         intersections_out, _ = segments_branches_intersections(fskel, fskel.exterior_MA, split_segments)
         for (i, pos) in intersections_out:
@@ -1494,6 +1491,9 @@ def create_split_and_concavity_graph(Sd, forks, callback=None):
             inside.add(pair(a,b))
             debug_intersections .add(pair(a,b))
             
+        inside = inside - outside
+        Sd.internal_splits = inside
+        
         Sd.split_branch_intersections = {}
     
         # if not pair(1,15) in split_inside_intersections:
@@ -1501,7 +1501,7 @@ def create_split_and_concavity_graph(Sd, forks, callback=None):
         #     brk()
 
         # Check for loops
-        for skey in split_inside_intersections.keys():
+        for skey in inside: #split_inside_intersections.keys():
             intersections = split_inside_intersections[skey]
             branches = split_intersecting_branches[skey]
             assert(len(intersections)==len(branches))
@@ -1513,23 +1513,23 @@ def create_split_and_concavity_graph(Sd, forks, callback=None):
                 branch = key_to_branch[branch_keys[0]]
                 # Two intersections (possible loop case)
                 if len(intersections) == 2 and branch[0] == branch[-1]:
-                    intersections = sorted(intersections, key=lambda pos_k: pos_k[1])
-                    ins_indices = [pos_k[1] for pos_k in intersections]
-                    positions = [pos_k[0] for pos_k in intersections]
-                    ins_indices[-1] = len(branch)-1-ins_indices[-1] # flip second
+                    # intersections = sorted(intersections, key=lambda pos_k: pos_k[1])
+                    # ins_indices = [pos_k[1] for pos_k in intersections]
+                    # positions = [pos_k[0] for pos_k in intersections]
+                    # ins_indices[-1] = len(branch)-1-ins_indices[-1] # flip second
                     branches[-1] = branches[-1][::-1]
-                    intersection_data['positions'] = positions
-                    intersection_data['indices'] = ins_indices
+                    # intersection_data['positions'] = positions
+                    # intersection_data['indices'] = ins_indices
                     intersection_data['branches'] = branches
                 elif len(intersections) == 1: # Single interssection
-                    intersection_data['positions'] = [pos_k[0] for pos_k in intersections]
-                    intersection_data['indices'] = [pos_k[1] for pos_k in intersections]
+                    # intersection_data['positions'] = [pos_k[0] for pos_k in intersections]
+                    # intersection_data['indices'] = [pos_k[1] for pos_k in intersections]
                     intersection_data['branches'] = branches
                 else: # Invalid
                     continue
             elif len(branch_keys) == len(intersections): # Multiple intersections, may be valid
-                intersection_data['positions'] = [pos_k[0] for pos_k in intersections]
-                intersection_data['indices'] = [pos_k[1] for pos_k in intersections]
+                # intersection_data['positions'] = [pos_k[0] for pos_k in intersections]
+                # intersection_data['indices'] = [pos_k[1] for pos_k in intersections]
                 intersection_data['branches'] = branches
             else:
                 continue
@@ -1557,8 +1557,8 @@ def create_split_and_concavity_graph(Sd, forks, callback=None):
                 continue
             
             intersection_data = Sd.split_branch_intersections[key]
-            intersection_positions = intersection_data['positions']
-            intersection_indices = intersection_data['indices']
+            # intersection_positions = intersection_data['positions']
+            # intersection_indices = intersection_data['indices']
             intersecting_branches = intersection_data['branches']
         else:
             if not is_split_internal(Sd, a, b): # ins: #split_shape_intersections(fskel, a, b):
@@ -1593,7 +1593,7 @@ def create_split_and_concavity_graph(Sd, forks, callback=None):
         perceptually_valid_splits.add((a,b))
 
         # Compute the split, more rules applied here should merge all into one func.
-        split = compute_split(Sd, intersecting_branches, intersection_positions, intersection_indices, a, b)
+        split = compute_split(Sd, intersecting_branches, a, b)
         if split is None:
             discarded_edges.add((a,b))
             continue
@@ -1609,7 +1609,8 @@ def create_split_and_concavity_graph(Sd, forks, callback=None):
         
     #brk()
     Sd.splits = splits
-    Sd.not_internal_splits = not_internal
+    #Sd.not_internal_splits = not_internal
+    
 
     # discard 'mutex pairs'
     for a, b in discarded_edges:
@@ -1803,7 +1804,9 @@ def label_Y_junction(Sd, fork, c, C, beta3):
     #brk()
     #if beta3 / saliency_out['beta'] < 0.6: # 34569 hanzi . Needs to ba a blunt tip
     #    return None
-    plt.text(*disks[root_branch[0]].center, "Y", fontsize=7)
+    if cfg.debug_draw:
+        plt.text(*disks[root_branch[0]].center, "Y", fontsize=7)
+        
     return Junction(forks=[fork], 
                     kind='Y', 
                     glue_nodes=set([fork]), 
@@ -2235,7 +2238,7 @@ def label_crossings(Sd, H, all_forks, debug_draw=False):
                 nested.add(si)
                 break
           
-    if debug_draw:
+    if debug_draw and cfg.debug_draw:
         for a, b in crossing_graph.nodes():
             if pair(a,b) in nested:
                 clr = 'c'

@@ -1535,7 +1535,7 @@ class JunctionParsing:
             for a, b in flat_cuts:
                 plut.draw_line(a, b, 'r')
             for i, face in enumerate(faces):
-                o = np.random.uniform(-40,40)*0.0
+                o = np.random.uniform(-40,40)*0.5
                 plut.fill_shape([P + o for P in face], plut.default_color(i), alpha=0.5)
             #for i, poly in enumerate(connection_polygons.values()):
             #    plut.fill_poly(poly, plut.default_color(i + len(faces)))
@@ -2134,7 +2134,7 @@ def planar_faces_clip(Sd, points, cuts, connection_polygons):
     ds = Sd.fskel.ds
     shape = Sd.shape
     S = shape
-    
+    #shape = geom.fix_s
     ag_shape = []
     for P in S:
         ag_shape.append(ag.Polyline(P, True))
@@ -2152,9 +2152,18 @@ def planar_faces_clip(Sd, points, cuts, connection_polygons):
             if geom.point_in_poly(in_pt, con_poly):
                 in_con = True
                 break
+        
+        if (not in_con and geom.point_in_shape(in_pt, S)):
+            P = face.mat()
+            # HACK. Current planar map implementation does not properly distinguish
+            # exterior faces.
+            ins = clip.difference(P, shape)
+            a = abs(np.sum([abs(geom.polygon_area(Pf)) for Pf in ins]))
+            if a > 1000:
+                print(a)
+                continue
             
-        if (not in_con and geom.point_in_shape(in_pt, S)):            
-            faces.append([face.mat()])
+            faces.append([P])
     return faces
 #endf
 
