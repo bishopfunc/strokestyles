@@ -1508,7 +1508,7 @@ class JunctionParsing:
 
         # Split the shape
         flat_cuts = sum(cuts, [])
-        all_faces = planar_faces_clip(Sd, points, flat_cuts, connection_polygons)
+        all_faces = planar_faces(Sd, points, flat_cuts, connection_polygons)
         # Remove faces overlapping with connection polys and strore multitraced faces
         faces = []
         print("%d faces"%(len(all_faces)))
@@ -2129,7 +2129,7 @@ def offset_line(a, b, w):
 #endf
 
 
-def planar_faces_clip(Sd, points, cuts, connection_polygons):
+def planar_faces(Sd, points, cuts, connection_polygons):
     ''' Planar-map face creation. '''
     ds = Sd.fskel.ds
     shape = Sd.shape
@@ -2141,9 +2141,31 @@ def planar_faces_clip(Sd, points, cuts, connection_polygons):
     for a, b in cuts:
         ag_shape.append(ag.Polyline(np.array([a,b]).T, False))
     
+    m = len(S)
+    
+    holes = geom.get_holes(S)
     planar = ag.PlanarMap(ag_shape, 2)
     faces = []
-    for face in planar.result:
+    
+    # workaround because ag.PlanarMap does not currently detect holes explicitly
+    def is_hole(i):
+        Ss = S
+        pface = planar.result[i].mat()
+        inds = list(planar.face_subshape_indices(i))
+        has_hole = False
+        for si in inds:            
+            if si >= m:
+                return False
+            if not holes[si]:
+                return False
+            else:
+                has_hole = True
+        return has_hole
+    
+    for i, face in enumerate(planar.result):
+        if is_hole(i):
+            continue
+        
         in_pt = ag.polygon_interior_point(face)
         
         # Face should not be in connection polygon
@@ -2157,54 +2179,54 @@ def planar_faces_clip(Sd, points, cuts, connection_polygons):
             P = face.mat()
             # HACK. Current planar map implementation does not properly distinguish
             # exterior faces.
-            ins = clip.difference(P, shape)
-            a = abs(np.sum([abs(geom.polygon_area(Pf)) for Pf in ins]))
-            if a > 1000:
-                print(a)
-                continue
+            # ins = clip.difference(P, shape)
+            # a = abs(np.sum([abs(geom.polygon_area(Pf)) for Pf in ins]))
+            # if a > 1000:
+            #     print(a)
+            #     continue
             
             faces.append([P])
     return faces
 #endf
 
-# def planar_faces_clip(Sd, points, cuts):
-#     ''' Hacky planar-map face creation. 
-#         The current planar map implementation is not sufficiently robust, 
-#         so using Clipper to imitate the effect through boolean ops'''
-#     ds = Sd.fskel.ds
-#     shape = Sd.shape
-#     S = shape
-#     offset = cfg.planar_offset_amt #*ds
-#     S = clip.offset(S, -offset)
-#     clip_shapes = [[offset_line(a, b, offset)] for a, b in cuts]
-#     for cs in clip_shapes:
-#         S = clip.difference(S, cs)
-#     faces = [clip.offset([P], offset*2) for P in S] #[[P] for P in S] #
+def planar_faces_clip(Sd, points, cuts, connection_polygons):
+    ''' Hacky planar-map face creation. 
+        The current planar map implementation is not sufficiently robust, 
+        so using Clipper to imitate the effect through boolean ops'''
+    ds = Sd.fskel.ds
+    shape = Sd.shape
+    S = shape
+    offset = cfg.planar_offset_amt #*ds
+    S = clip.offset(S, -offset)
+    clip_shapes = [[offset_line(a, b, offset)] for a, b in cuts]
+    for cs in clip_shapes:
+        S = clip.difference(S, cs)
+    faces = [clip.offset([P], offset*2) for P in S] #[[P] for P in S] #
     
-#     # #faces = [shape_intersection(face, shape) for face in faces]
-#     faces_diff = []
-#     m = len(faces)
+    # #faces = [shape_intersection(face, shape) for face in faces]
+    faces_diff = []
+    m = len(faces)
     
-#     areas = [np.prod(geom.rect_size(geom.bounding_box(S))) for S in faces]
-#     for i in range(m):
-#         S = clip.union(faces[i], faces[i])
-#         if not S:
-#             continue
-#         for j in range(m):
-#             if i == j:
-#                 continue
-#             if areas[j] >= areas[i]:
-#                 continue
-#             if not faces[j]:
-#                 continue
-#             #pdb.set_trace()
-#             S = clip.difference(S, faces[j])
-#             #pdb.set_trace()
-#         faces_diff.append(S)
-#     faces = faces_diff
-#     faces = [clip.intersection(face, shape) for face in faces]
-#     return faces
-# #endf
+    areas = [np.prod(geom.rect_size(geom.bounding_box(S))) for S in faces]
+    for i in range(m):
+        S = clip.union(faces[i], faces[i])
+        if not S:
+            continue
+        for j in range(m):
+            if i == j:
+                continue
+            if areas[j] >= areas[i]:
+                continue
+            if not faces[j]:
+                continue
+            #pdb.set_trace()
+            S = clip.difference(S, faces[j])
+            #pdb.set_trace()
+        faces_diff.append(S)
+    faces = faces_diff
+    faces = [clip.intersection(face, shape) for face in faces]
+    return faces
+#endf
 
 
 def Y_junction_cuts(Sd, jun):
