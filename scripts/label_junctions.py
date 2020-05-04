@@ -31,64 +31,72 @@ reload(jp)
 import strokestyles.config as config
 
 # Common argument parsing
-import parse_global_args
-
-cfg = config.cfg
-
-# junction labelling data
-sd_data = FontDataSource(os.path.join(cfg.output, 'data/labelling'), 'sd')
-# output images
-img_output_dir = utils.create_dir(os.path.join(cfg.output, 'images/labelling')) 
-
-if cfg.type == 'svg':
-    src = SvgIterator(cfg.input_path, cfg.flip_y)
-    iterator = src.iterate(paths=cfg.items, union=True, size=cfg.shape_size)
-elif cfg.type == 'struct':
-    src = ShapeStructureIterator(cfg.input_path, cfg.flip_y)
-    iterator = src.iterate(paths=cfg.items, union=True, size=cfg.shape_size)
-else:
-    src = FontIterator(cfg.input_path)
-    iterator = src.iterate(fonts=cfg.items, chars=cfg.chars, char_map=cfg.char_map, size=cfg.shape_size)
-    
-    
-def junction_labelling(gp, S, name, char, glyph_data):
-    ''' Callback from GridPlot'''
-    
-    # CSFs
-    with perf_timer('Skeletonization and features') as tt:
-        MA, exterior_MA = oa.compute_skeleton_and_features(S)
-    gp.add_timing(tt.name, tt.elapsed)
-
-    # FeatureSkeleton
-    with perf_timer('Computing feature skeleton:')  as tt:
-        fskel = fs.FeatureSkeleton(S, MA, exterior_MA, glyph_data)
-    gp.add_timing(tt.name, tt.elapsed)
-    
-    # Labelling
-    with perf_timer('Junction labelling:') as tt:
-        Sd = sd.StrokeDecomposition(fskel)
-        Sd.label_junctions()
-    gp.add_timing(tt.name, tt.elapsed)
-
-    # Draw CSFs
-    gp.begin_draw('CSFs')
-    oa.draw_shape_and_skeleton(MA, draw_spokes=False, convexities=True)
-    fs.draw_forks_and_bisectors(fskel)
-    gp.end_draw()
-
-    # Draw labelling
-    gp.begin_draw('Sd')
-    Sd.draw_shape_and_skeleton(draw_forks=False)
-    Sd.grouper.draw_groups(Sd, alpha=0.5)
-    Sd.draw_junctions()
-    gp.end_draw()
-
-    # Save
-    if cfg.save_data:
-        sd_data.add_entry(Sd, name, char)
-#endf
+import global_args
+reload(global_args)
 
 def run():
+    cfg = config.cfg
+
+    # junction labelling data
+    sd_data = FontDataSource(os.path.join(cfg.output, 'data/labelling'), 'sd')
+    # output images
+    img_output_dir = utils.create_dir(os.path.join(cfg.output, 'images/labelling')) 
+
+    if cfg.type == 'svg':
+        src = SvgIterator(cfg.input_path, cfg.flip_y)
+        iterator = src.iterate(paths=cfg.items, union=True, size=cfg.shape_size)
+    elif cfg.type == 'struct':
+        src = ShapeStructureIterator(cfg.input_path, cfg.flip_y)
+        iterator = src.iterate(paths=cfg.items, union=True, size=cfg.shape_size)
+    else:
+        src = FontIterator(cfg.input_path)
+        iterator = src.iterate(fonts=cfg.items, chars=cfg.chars, char_map=cfg.char_map, size=cfg.shape_size)
+        
+    def junction_labelling(gp, S, name, char, glyph_data):
+        ''' Callback from GridPlot'''
+        
+        # # Draw CSFs
+        # gp.begin_draw('CSFs')
+        # plut.stroke_shape(S, 'k')
+        # #fs.draw_forks_and_bisectors(fskel)
+        # gp.end_draw()
+        # return
+    
+        # CSFs
+        with perf_timer('Skeletonization and features') as tt:
+            MA, exterior_MA = oa.compute_skeleton_and_features(S)
+        gp.add_timing(tt.name, tt.elapsed)
+
+        # FeatureSkeleton
+        with perf_timer('Computing feature skeleton:')  as tt:
+            fskel = fs.FeatureSkeleton(S, MA, exterior_MA, glyph_data)
+        gp.add_timing(tt.name, tt.elapsed)
+        
+        # Labelling
+        with perf_timer('Junction labelling:') as tt:
+            Sd = sd.StrokeDecomposition(fskel)
+            Sd.label_junctions()
+        gp.add_timing(tt.name, tt.elapsed)
+
+        # # Draw CSFs
+        gp.begin_draw('CSFs')
+        oa.draw_shape_and_skeleton(MA, draw_spokes=False, convexities=True)
+        fs.draw_forks_and_bisectors(fskel)
+        gp.end_draw()
+
+        # # Draw labelling
+        gp.begin_draw('Sd')
+        Sd.draw_shape_and_skeleton(draw_forks=False)
+        Sd.grouper.draw_groups(Sd, alpha=0.5)
+        Sd.draw_junctions()
+        gp.end_draw()
+
+        # Save
+        if cfg.save_data:
+            sd_data.add_entry(Sd, name, char)
+    #endf
+
+    print("Running label junctions")
     gp = GridPlot(iterator, junction_labelling)
     save_path = ''
     if cfg.save_figures:
@@ -96,6 +104,7 @@ def run():
     gp.run(save_path, cfg.start_from)
 
 if __name__ == '__main__':
+    global_args.parse()
     run()
     
 
