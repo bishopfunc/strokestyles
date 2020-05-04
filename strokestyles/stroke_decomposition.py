@@ -1513,23 +1513,13 @@ def create_split_and_concavity_graph(Sd, forks, callback=None):
                 branch = key_to_branch[branch_keys[0]]
                 # Two intersections (possible loop case)
                 if len(intersections) == 2 and branch[0] == branch[-1]:
-                    # intersections = sorted(intersections, key=lambda pos_k: pos_k[1])
-                    # ins_indices = [pos_k[1] for pos_k in intersections]
-                    # positions = [pos_k[0] for pos_k in intersections]
-                    # ins_indices[-1] = len(branch)-1-ins_indices[-1] # flip second
                     branches[-1] = branches[-1][::-1]
-                    # intersection_data['positions'] = positions
-                    # intersection_data['indices'] = ins_indices
                     intersection_data['branches'] = branches
                 elif len(intersections) == 1: # Single interssection
-                    # intersection_data['positions'] = [pos_k[0] for pos_k in intersections]
-                    # intersection_data['indices'] = [pos_k[1] for pos_k in intersections]
                     intersection_data['branches'] = branches
                 else: # Invalid
                     continue
             elif len(branch_keys) == len(intersections): # Multiple intersections, may be valid
-                # intersection_data['positions'] = [pos_k[0] for pos_k in intersections]
-                # intersection_data['indices'] = [pos_k[1] for pos_k in intersections]
                 intersection_data['branches'] = branches
             else:
                 continue
@@ -1557,8 +1547,6 @@ def create_split_and_concavity_graph(Sd, forks, callback=None):
                 continue
             
             intersection_data = Sd.split_branch_intersections[key]
-            # intersection_positions = intersection_data['positions']
-            # intersection_indices = intersection_data['indices']
             intersecting_branches = intersection_data['branches']
         else:
             if not is_split_internal(Sd, a, b): # ins: #split_shape_intersections(fskel, a, b):
