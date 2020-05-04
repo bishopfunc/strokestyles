@@ -90,21 +90,19 @@ class GridPlot:
                     continue
                 else:
                     start_from = ''
+                    
             if 'type' in glyph_data:
                 kind = glyph_data['type']
             else:
                 kind = 'unknown'
 
             def new_fig_cond():
-                if cur_name=='':
-                    return False
                 if kind == 'ttf':
                     return name != cur_name
                 else:
-                    return k > 25
+                    return k > 25 or cur_name == ''
 
             bail = False 
-
             k += 1
         
             if new_fig_cond(): 
@@ -120,7 +118,7 @@ class GridPlot:
                                 mfig.end() 
                     if not bail:
                         self.figs[key] = plut.MultiFigure()
-                        self.figs[key].begin(max_cols=5, title=name + ' ' + key , size=figsize, id=key)
+                        self.figs[key].begin(max_cols=5, title=name + ' ' + key , size=self.figsize, id=key)
                 #endfor
                         
                 k = 1
@@ -128,7 +126,7 @@ class GridPlot:
                 if count:
                     print('Finished ' + cur_name + ' group %d'%(count))
                     self.get_stats()
-
+                
                 if cur_name:
                     print(cur_name)
                 
@@ -145,6 +143,14 @@ class GridPlot:
             
             self.callback(self, S, name, char, glyph_data)
         #endfor (iterate)
+        
+        for key, mfig in self.figs.items():
+            if save_path:
+                mfig.end(os.path.join(save_path, name + '_' + key + '.pdf'))
+            else:
+                mfig.end()
+        
+        
         return self.get_stats()
     #endf
 #endcls
