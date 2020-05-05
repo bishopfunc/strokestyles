@@ -65,7 +65,6 @@ def debug_branches(MA, branch):
     plut.show(axis_limits=geom.bounding_box(shape, 100))
 #endf
 
-
 def draw_forks_and_bisectors(fskel, forks=[]):
     MA = fskel.MA
 

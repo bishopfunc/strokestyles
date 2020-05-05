@@ -1957,7 +1957,6 @@ def fork_branches_and_saliency(Sd, fork, pie=None, force_segmentation=False):
 #     stick, plate, ball = stick_plate_ball_vals(saliency) 
 #     return stick, plate, ball
 
-
 def label_morphological_junction(Sd, fork, c, CT, CY, pie, histogram_terms): 
     MA = Sd.MA
     

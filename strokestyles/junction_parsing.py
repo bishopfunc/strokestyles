@@ -2189,46 +2189,6 @@ def planar_faces(Sd, points, cuts, connection_polygons):
     return faces
 #endf
 
-def planar_faces_clip(Sd, points, cuts, connection_polygons):
-    ''' Hacky planar-map face creation. 
-        The current planar map implementation is not sufficiently robust, 
-        so using Clipper to imitate the effect through boolean ops'''
-    ds = Sd.fskel.ds
-    shape = Sd.shape
-    S = shape
-    offset = cfg.planar_offset_amt #*ds
-    S = clip.offset(S, -offset)
-    clip_shapes = [[offset_line(a, b, offset)] for a, b in cuts]
-    for cs in clip_shapes:
-        S = clip.difference(S, cs)
-    faces = [clip.offset([P], offset*2) for P in S] #[[P] for P in S] #
-    
-    # #faces = [shape_intersection(face, shape) for face in faces]
-    faces_diff = []
-    m = len(faces)
-    
-    areas = [np.prod(geom.rect_size(geom.bounding_box(S))) for S in faces]
-    for i in range(m):
-        S = clip.union(faces[i], faces[i])
-        if not S:
-            continue
-        for j in range(m):
-            if i == j:
-                continue
-            if areas[j] >= areas[i]:
-                continue
-            if not faces[j]:
-                continue
-            #pdb.set_trace()
-            S = clip.difference(S, faces[j])
-            #pdb.set_trace()
-        faces_diff.append(S)
-    faces = faces_diff
-    faces = [clip.intersection(face, shape) for face in faces]
-    return faces
-#endf
-
-
 def Y_junction_cuts(Sd, jun):
     fskel = Sd.fskel
     MA = Sd.MA
@@ -2246,7 +2206,7 @@ def Y_junction_cuts(Sd, jun):
 
     incident = sd.fork_incident_branches(Sd, fork, Sd.branches)
     branches = [branch for branch in incident if fs.branch_key(branch)==fs.branch_key(jun.data['root'])]
-    pts = collect_branch_symmetric_points(Sd, branches) # [jun.data['root']]) #incident)
+    pts = collect_branch_symmetric_points(Sd, branches) 
 
     hermite_pairs = fskel.feature_hermite_pairs(c)
     if cfg.debug_faces:
@@ -2258,7 +2218,6 @@ def Y_junction_cuts(Sd, jun):
         align = []
         for i in pts:
             q = points[i]
-            #plut.draw_line(p, q, 'k', alpha=0.5)
             d = np.dot(geom.normalize(q - p), -t)
             if np.isnan(d):
                 d = -1000
@@ -2421,7 +2380,7 @@ def compute_cuts_for_junction(Sd, jun):
     return []
 #endf
 
-
+### Genetic algorithm for stroke ordering
 def flip(p=0.5):
     return np.random.uniform() < p
 
