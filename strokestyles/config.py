@@ -18,10 +18,10 @@ cfg.num_sym_passes = 2
 cfg.concavity_influence_k = 0.5 # <- concavity influence curve spread
 # Note, the following is NOT robust to scaling. See for example cola.svg vs loop-1.svg (data/svg folder)
 # Need to find a better solution, probably a multiple of the sampling distance? although that would also vary with scale
-cfg.tangent_sleeve_tolerance = 1 
+cfg.tangent_sleeve_tolerance = 0.5
 
 # Stroke decomposition
-cfg.morpho_ball_threshold = 0.2     # <- branch saliency histogram 'ball' term, under which a junction must be morphological
+cfg.morpho_ball_threshold = 0.2 #0.2     # <- branch saliency histogram 'ball' term, under which a junction must be morphological
 cfg.branch_saliency_thresh = 0.5
 cfg.branch_saliency_lambda = 0.5 
 cfg.nested_branch_saliency = False  # <- If true, saliency takes into consideration separation of T-junctions

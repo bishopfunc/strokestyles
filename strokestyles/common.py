@@ -108,7 +108,7 @@ class GridPlot:
             if new_fig_cond(): 
                 for key, mfig in list(self.figs.items()):
                     if cur_name:
-                        if count >= max_count:
+                        if kind != 'ttf' and count >= max_count:
                             bail = True
                             break
                         else:

@@ -2089,6 +2089,7 @@ def splits_association(Sd, H, forkG, si, sj, offset_shape):
     if (abs(geom.angle_between(dl, dr)) > geom.radians(cfg.max_crossing_angle)):
         return not_associated
     
+    #brk()
     # When a split separates a non-salient branch use the flow direction instead of the tangents
     sali = branch_saliency(Sd, split_i.protruding)
     salj = branch_saliency(Sd, split_j.protruding)
@@ -2803,7 +2804,9 @@ def label_other_junctions(Sd, H, all_forks):
         #saliency = [branch_saliency(Sd, branch) for branch in pie.incident_branches]                
         saliency = [branch_saliency_segmentation(Sd, branch)[0] for branch in pie.incident_branches]                
         CB, CF, morpho_ball = histogram_shape_factors(saliency)
-
+        
+        brk()
+        
         # Force any junction starting at the "tip" of a morphological junction to also be a morphological junction        
         if fork in Sd.morphological_tips:
             morpho_ball = 0.

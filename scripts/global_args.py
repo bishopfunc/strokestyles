@@ -6,7 +6,7 @@ cfg = config.cfg
 
 args = argparse.ArgumentParser(description='''Run all for paramter tuning''')
 # hanzi_test_params_refined
-args.add_argument('-i', '--input', type=str, default='./hanzi.json', 
+args.add_argument('-i', '--input', type=str, default='./fonts_lang.json', 
                  help='''Determines the input directory for ttf or svg parsing, 
                  if a json file is specified instead the directory will be parsed from the json file using the `input path` entry (this works only with fonts)''')
 args.add_argument('-o', '--output', type=str, default='../output/default', 

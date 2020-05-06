@@ -14,6 +14,10 @@ import autograff.geom as geom
 import autograff.utils as utils
 reload(utils)
 
+
+import strokestyles.config as config
+reload(config)
+
 import strokestyles.common as cmn
 reload(cmn)
 from strokestyles.common import *
@@ -27,8 +31,6 @@ import strokestyles.stroke_decomposition as sd
 reload(sd)
 import strokestyles.junction_parsing as jp
 reload(jp)
-
-import strokestyles.config as config
 
 # Common argument parsing
 import global_args

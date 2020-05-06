@@ -2130,7 +2130,7 @@ def offset_line(a, b, w):
 
 
 def planar_faces(Sd, points, cuts, connection_polygons):
-    ''' Planar-map face creation. '''
+    ''' Planar-map face creation. NOTE this currently does not handle letters like a perfect O'''
     ds = Sd.fskel.ds
     shape = Sd.shape
     S = shape
@@ -2163,10 +2163,13 @@ def planar_faces(Sd, points, cuts, connection_polygons):
         return has_hole
     
     for i, face in enumerate(planar.result):
+        Pf = face.mat()
+        #brk()
         if is_hole(i):
             continue
         
-        in_pt = ag.polygon_interior_point(face)
+        #in_pt = ag.polygon_interior_point(face)
+        in_pt = geom.get_interior_point(Pf)
         
         # Face should not be in connection polygon
         in_con = False
@@ -2175,17 +2178,20 @@ def planar_faces(Sd, points, cuts, connection_polygons):
                 in_con = True
                 break
         
-        if (not in_con and geom.point_in_shape(in_pt, S)):
-            P = face.mat()
-            # HACK. Current planar map implementation does not properly distinguish
-            # exterior faces.
-            # ins = clip.difference(P, shape)
-            # a = abs(np.sum([abs(geom.polygon_area(Pf)) for Pf in ins]))
-            # if a > 1000:
-            #     print(a)
-            #     continue
+        # This should take care of holes
+        faces.append(clip.intersection(Pf, shape))
+        
+        # if (not in_con and geom.point_in_shape(in_pt, S)):
+        #     #P = face.mat()
+        #     # HACK. Current planar map implementation does not properly distinguish
+        #     # exterior faces.
+        #     # ins = clip.difference(P, shape)
+        #     # a = abs(np.sum([abs(geom.polygon_area(Pf)) for Pf in ins]))
+        #     # if a > 1000:
+        #     #     print(a)
+        #     #     continue
             
-            faces.append([P])
+        #     faces.append([Pf])
     return faces
 #endf
 

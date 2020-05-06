@@ -112,7 +112,7 @@ def run():
                 
         # Simplified 
         gp.begin_draw('Paramteric Strokes')
-        plut.fill_shape(Sd.shape, 'r')
+        plut.stroke_shape(Sd.shape, 'k', linewidth=0.5)
         with perf_timer('Simplification: ') as tt:
             Jpr = copy.deepcopy(Jp)
             #Jpr.straighten(1.)
@@ -139,7 +139,7 @@ def run():
             
         #Jpr.paths = [path.simplified(Sd, 0.1) for path in Jpr.paths]
         Jpr.rectify()
-        for path in Jpr.paths:
+        for i, path in enumerate(Jpr.paths):
             #pieces = path.piecewise_bezier(10, max_error, radius_smooth=None)
             pieces = path.piecewise_sampled(10, merge=False)
             Sb = [np.array(bp[:2,:]) for bp in pieces]
@@ -148,8 +148,8 @@ def run():
             P = np.hstack([L, R[:,::-1]])
             Sbs = clip.union(P, P)
             Sbs = [P]
-            plut.fill_shape(Sbs, 'k', alpha=0.5)
-            plut.stroke_poly(np.hstack(Sb), [1.,0.5,0.], closed=False, linewidth=1.)
+            plut.fill_shape(Sbs, plut.default_color(i), alpha=0.5)
+            plut.stroke_poly(np.hstack(Sb), 'k', closed=False, linewidth=1.)
         plt.title(name + ' ' + char)
         gp.end_draw()
     #endf
@@ -167,7 +167,3 @@ if __name__ == '__main__':
     global_args.parse()
     run()
     
-# %%
-
-
-# %%

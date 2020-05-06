@@ -1,5 +1,5 @@
 {
-"input_path": "./../../data/fonts-default", 
+"input_path": "./../data/fonts", 
 "params":{
     "type":"ttf"
 },
@@ -16,7 +16,12 @@
     "Doctor Fibes":"ABCDEFGHIJKLMNOPQRSTUVXYZW",
     "Neo-Navy":"ABCDEFGHIJKLMNOPQRSTUVXYZW",
     "REVERENT":"ABCDEFGHIJKLMNOPQRSTUVXYZW",
-    "Russian":"ABCDEFGHIJKLMNOPQRSTUVXYZW"
+    "Russian":"ABCDEFGHIJKLMNOPQRSTUVXYZW",
+    "Bengali":"অআইউঊঋঌঐঠডঢণতথদধন",
+    "Arabic":"غظضذخثتشرقصفعسنملكيطحزجب",
+    "Naskh":"غظضذخثتشرقصفعسنملكيطحزجب",
+    "Rasa":"অআইউঊঋঌঐঠডঢণতথদধন",
+    "Kadwa":"অআইউঊঋঌঐঠডঢণতথদধন"
 } 
 }
 

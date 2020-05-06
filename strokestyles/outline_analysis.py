@@ -365,6 +365,17 @@ def merge_forks(MA, thresh=0.20):
     #endf
 #endf        
         
+def cleanup_MA(MA, ds):
+    discard = set()
+    disks = MA.graph['disks']
+    for n in MA.nodes():
+        if MA.degree(n)==0 and disks[n].r < ds*2:
+            discard.add(n)
+            
+    for n in discard:
+        MA.remove_node(n)
+    return MA
+
 def compute_skeleton_and_features(shape, fork_merge_thresh=0.0, size=None, exterior=False, debug_draw=False, prune_steps=0, get_full_MA=False, compute_sym_features=True):
     if size is None:
         box = geom.bounding_box(shape)
@@ -386,7 +397,9 @@ def compute_skeleton_and_features(shape, fork_merge_thresh=0.0, size=None, exter
     
     with perf_timer('Computing voronoi skeleton') as tt:
         E, MA = vma.voronoi_skeleton(shape_smoothed, thresh=cfg.vma_thresh, closed=True, internal_flag=1)
-
+    
+    cleanup_MA(MA, ds)
+    
     #brk()
     if compute_sym_features:
         with perf_timer('Computing concavities and convexities')  as tt:
@@ -401,6 +414,9 @@ def compute_skeleton_and_features(shape, fork_merge_thresh=0.0, size=None, exter
    
     
     _, exterior_MA = vma.voronoi_skeleton(shape, thresh=cfg.vma_thresh, closed=True, internal_flag=2)
+    
+    cleanup_MA(exterior_MA, ds)
+    
     #MA.graph['exterior_MA'] = exterior_MA
     #exterior_MA.graph['shape'] = shape
     MA.graph['shape'] = shape
