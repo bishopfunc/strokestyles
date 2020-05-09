@@ -86,6 +86,12 @@ def run():
         fs.draw_forks_and_bisectors(fskel)
         gp.end_draw()
 
+        # Draw splits
+        gp.begin_draw('splits')
+        Sd.draw_shape_and_skeleton(draw_forks=False)
+        sd.plot_edges(Sd.fskel, Sd.selected_splits)
+        gp.end_draw()
+
         # # Draw labelling
         gp.begin_draw('Sd')
         Sd.draw_shape_and_skeleton(draw_forks=False)
@@ -108,6 +114,6 @@ def run():
 if __name__ == '__main__':
     global_args.parse()
     run()
-    
+
 
 # %%

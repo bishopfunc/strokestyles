@@ -15,7 +15,9 @@ cfg.compute_CSF_axes = False
 cfg.num_sym_passes = 2
 
 # Feature skeleton
-cfg.concavity_influence_k = 0.5 # <- concavity influence curve spread
+cfg.concavity_influence_k = 0.9 #0.5 # <- concavity influence curve spread
+                                     # Determines minimum influence of a concavity on a fork. 0.5 is quite low, and misdetects some Y-junctions
+                                     # 0.9 maybe better? (Setting for Adobe Bengali Bold)
 # Note, the following is NOT robust to scaling. See for example cola.svg vs loop-1.svg (data/svg folder)
 # Need to find a better solution, probably a multiple of the sampling distance? although that would also vary with scale
 cfg.tangent_sleeve_tolerance = 0.5
@@ -32,7 +34,7 @@ cfg.locally_convex_thresh = 15    # <- Degrees, allowed tolerance for bisectors 
 cfg.max_radius_multiplier = 3       # <- maximum allowed distance between forks to construct a split, as a multiple of max MA radius
 cfg.min_split_concavity_saliency = 1e-8     # REMOVE ME
 cfg.min_crossing_concavity_saliency = 0.001 # REMOVE ME
-cfg.crossing_association = 0.11 #15     # 
+cfg.crossing_association = 0.11 #0.15 # 0.11 #15     # 
 cfg.max_crossing_angle = 70.        # <- Maximum allowed angle between two splits to construct a crossing
 cfg.Y_junction_saliency_thresh = 0.05 # <- Minnimum saliency of a concavity to create a Y-junction
 cfg.allow_nested_elbows = False     # <- If true, elbows can be nested (e.g. in a letter K)

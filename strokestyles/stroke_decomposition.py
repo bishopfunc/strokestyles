@@ -74,6 +74,8 @@ cfg.use_gestalt = True
 # however no benefit that justifies added complexity
 cfg.consider_splits_in_histogram = False
 
+cfg.detect_necks = True # Optionally, detect necks when computing morphological junctions (see label_morphological_junctions call)
+
 cfg.debug_flow = False
 cfg.debug_branch_dir = False
 
@@ -322,7 +324,6 @@ def find_concavity_pair_side_hermite_pairs(fskel, a, b, f=None):
     return [ha, hb]
 #endf
 
-
 def find_concavity_pair_flow_hermite_pairs(fskel, a, b, f=None):
     if f is None:
         f = split_flow_direction(fskel, a, b)
@@ -499,7 +500,6 @@ def segments_shape_intersections(segments, shape, shrink_amt=0, debug_splits=[])
             
     return intersections
 #endf
-
 
 def shape_without_contact_region(Sd, a, b):
     ''' Returns shape without the contact region defined over (flat) indices a, b
@@ -1018,7 +1018,6 @@ def compute_split(Sd, intersecting_branches, a, b):
         debug_dir = True
     else:
         debug_dir = False
-
 
     intersecting_ids = [BID(branch) for branch in intersecting_branches]
     # Bug when same branch is added twice (see Hanzi 30928)
@@ -1597,6 +1596,9 @@ def create_split_and_concavity_graph(Sd, forks, callback=None):
         
     #brk()
     Sd.splits = splits
+    Sd.geometrically_valid_splits = geometrically_valid_splits
+    Sd.perceptually_valid_splits = perceptually_valid_splits
+
     #Sd.not_internal_splits = not_internal
     
 
@@ -1616,6 +1618,7 @@ def create_split_and_concavity_graph(Sd, forks, callback=None):
     if callback is not None:
         callback(Sd, H.edges(), 'candidate')
         
+    Sd.selected_splits = list(H.edges())
     return H
 #endf
     
@@ -1643,7 +1646,8 @@ def label_T_junction(Sd, split):
         protruding_ids = set([fs.branch_key(branch) for branch in split.branches])        
         host_branches = [branch for branch in branches if not fs.branch_key(branch) in protruding_ids]
         disqualified = []
-        
+    #endif
+
     #pdb.set_trace()
     Sd.grouper.group(split.branches) #[0]])
     Sd.grouper.group(host_branches)
@@ -1673,7 +1677,7 @@ def branch_without_fork(Sd, branch, max_len=10):
     return B
 #endf
 
-def label_elbow_or_flexure(Sd, fork, c, root_must_be, CF, CB):
+def label_elbow_or_flexure(Sd, fork, c):
     fskel = Sd.fskel
     features = fskel.features
     disks = Sd.MA.graph['disks']
@@ -1691,7 +1695,8 @@ def label_elbow_or_flexure(Sd, fork, c, root_must_be, CF, CB):
             root_branch  = branch
         else:
             other_branches.append(branch)
-    
+    #endfor
+
     if Sd.grouper.is_grouped(root_branch):
         return None
     
@@ -1703,12 +1708,9 @@ def label_elbow_or_flexure(Sd, fork, c, root_must_be, CF, CB):
     if is_branch_stable(Sd, root_branch, cfg.branch_saliency_thresh, vinv_in=vinv_in): 
         return None
     
-    
     # Test concavity alignment
-    #brk()
-    if True: #CF < CB:
-        if fskel.concavity_influence(c, disks[root_branch[-1]].center) < fskel.influence_func(np.cos(geom.radians(60))):
-            return None
+    if fskel.concavity_influence(c, disks[root_branch[-1]].center) < fskel.influence_func(np.cos(geom.radians(60))):
+        return None
 
     Sd.grouper.group([root_branch] + other_branches)
     
@@ -1723,10 +1725,7 @@ def label_elbow_or_flexure(Sd, fork, c, root_must_be, CF, CB):
                     data={'other_branches':other_branches,
                     'branches':[root_branch],
                     'disqualified':[root_branch]})
-    # if kind=='elbow':
-    #     draw_elbow(Sd, jun)
-    # else:
-    #     draw_flexure(Sd, jun)
+
     return jun
 #endf
 
@@ -1748,12 +1747,14 @@ def debug_branch_saliency(Sd, branch, vinv=1, segmentation=False):
     
     plt.title('$\\beta=%.3f, s=%.3f$'%(beta, s))
     plut.show()
-    
+#endf
+
 def compute_inv_speed_factor(fskel, c):
     ang = min(max(fskel.feature_tangent_angle(c),geom.radians(20)), geom.radians(90)) #min(fskel.feature_tangent_angle(c), np.pi/2)
     thresh = cfg.branch_saliency_thresh #branch_saliency_threshold_for_angle(ang) #1. / abs(np.sin(max(ang/2, 60))) + 0.5
     vinv_in = np.sqrt(2)*np.sin(ang/2) #min(ang, np.pi/2)/2)
     return vinv_in
+#endf
 
 def label_Y_junction(Sd, fork, c, C, beta3):
     fskel = Sd.fskel
@@ -1805,7 +1806,6 @@ def label_Y_junction(Sd, fork, c, C, beta3):
                           'other_branches':other_branches,
                           'subtype':None})
 #endf
-
 
 def interpret_Y_junctions(Sd):
     MA = Sd.MA
@@ -1950,6 +1950,7 @@ def fork_branches_and_saliency(Sd, fork, pie=None, force_segmentation=False):
     #         s = branch_saliency(Sd, branch) #fs.branch_saliency(Sd.MA, branch)
     #         saliency.append(s)
     return incident, saliency
+#endf
 
 # def branch_histogram(Sd, fork):
 #     branches, saliency = fork_branches_and_saliency(Sd, fork)
@@ -1962,20 +1963,34 @@ def label_morphological_junction(Sd, fork, c, CT, CY, pie, histogram_terms):
     
     incident, saliency = fork_branches_and_saliency(Sd, fork, pie=pie)
 
+    # Neck tweak. If the fork has a branch terminating in a T-junction,
+    # and the fork is assigned both concavities inducing the T-junction split,
+    # we consider this a neck, and discard the T-junction protruding branch
+    forkC = fork_concavities(Sd, fork)
+    if forkC and cfg.detect_necks:
+        for i, branch in enumerate(incident):
+            # Special neck case
+            key = fs.branch_key(branch[::-1])
+            if key in Sd.branch_key_to_T:
+                jun = Sd.branch_key_to_T[key]
+                if not (set(jun.C) - forkC):
+                    saliency[i] = 1e-5
+                    break
+
     CB, CF, ball = histogram_shape_factors(saliency)
 
     I = np.argsort(saliency)
     max_saliency = np.max([saliency[i] for i in I[:2]])
-
+    
     #if c is not None and (CB / (CF+1e-10))<5 and not fork in Sd.morphological_tips: 
     if c is not None and (CT / (CY+1e-10)) <= cfg.T_junction_thresh and CF > 0 and not fork in Sd.morphological_tips: 
         #brk()
-        jun = label_elbow_or_flexure(Sd, fork, c, root_must_be=incident[I[0]], CF=CF, CB=CB)
+        jun = label_elbow_or_flexure(Sd, fork, c)
         if jun is not None:
             return jun
     
     fork_branches_and_saliency(Sd, fork)
-
+    
     # Blunt tip
     if (CB/(CF + 1e-10) >= cfg.blunt_tip_thresh and 
         #not fork in flexures and 
@@ -2104,7 +2119,7 @@ def splits_association(Sd, H, forkG, si, sj, offset_shape):
     sigma_d = (geom.distance(pair_l[1][0], pair_l[0][0]) + geom.distance(pair_r[1][0], pair_r[0][0]))/2
     sigma_d = max(sigma_d, max(disks[split_i.fork ].r, disks[split_j.fork].r)*2)
     
-    sigma_d = Sd.max_radius*2 #av_split_length
+    sigma_d = Sd.max_radius*2*np.sqrt(2)
     
     alpha_l = ernst_association(*pair_l[0], *pair_l[1], sigma_d, flip_first=True)
     alpha_r = ernst_association(*pair_r[0], *pair_r[1], sigma_d, flip_first=True)
@@ -2120,6 +2135,7 @@ def is_branch_crossing(Sd, branch):
         return True
     
     return False
+#endf
 
 def label_crossings(Sd, H, all_forks, debug_draw=False):
     fskel = Sd.fskel
@@ -2156,7 +2172,8 @@ def label_crossings(Sd, H, all_forks, debug_draw=False):
     combs = list(combinations(split_indices, 2)) #list(combinations(range(len(split_indices)), 2))
     W = []
     pair_scores = []
-    
+        
+    #brk()
     # sort combinations by increasing average length
     # av_lengths = [(geom.distance(fskel.feature_point(ci0), fskel.feature_point(ci1)) + 
     #               geom.distance(fskel.feature_point(cj0), fskel.feature_point(cj1))) / 2 for (ci0, ci1), (cj0, cj1) in combs]
@@ -2181,7 +2198,6 @@ def label_crossings(Sd, H, all_forks, debug_draw=False):
     
     Sd.crossing_connected_branch_keys = set()
     
-    #brk()
     for si, sj in combs:
         #brk()
         if split_groups[si] != split_groups[sj]:
@@ -2192,11 +2208,8 @@ def label_crossings(Sd, H, all_forks, debug_draw=False):
         
         a1, a2 = splits_association(Sd, H, forkG, si, sj, offset_shape)
         w = a1*a2 # <- used for prioritization
-        
-        #if a1 >= cfg.crossing_association and a2 >= cfg.crossing_association:
-        if w >= cfg.crossing_association: #a1 >= cfg.crossing_association and a2 >= cfg.crossing_association:
-            #Zlocal.add_edge(*si)
-            #Zlocal.add_edge(*sj)
+
+        if w >= cfg.crossing_association: 
             crossing_graph.add_edge(si, sj, weight=w)
             
             pairs.append((si, sj))
@@ -2213,7 +2226,9 @@ def label_crossings(Sd, H, all_forks, debug_draw=False):
             except nx.NetworkXNoPath:
                 pdb.set_trace()
                 print('Could not create path')
-    
+        #endif
+    #endfor split combs
+
     #brk()
     # nested splits
     nested = set()
@@ -2233,7 +2248,9 @@ def label_crossings(Sd, H, all_forks, debug_draw=False):
             else:
                 clr = 'r'
             plut.draw_line(fskel.feature_point(a), fskel.feature_point(b), clr)
-            
+        #endfor
+    #endif
+
     # connected components of crossing graph
     comps = nx.connected_component_subgraphs(crossing_graph)
     pairs = []
@@ -2259,7 +2276,9 @@ def label_crossings(Sd, H, all_forks, debug_draw=False):
             weights.append(w)
             pairs.append((si, sj))
             paths.append(path)
-        
+        #endfor
+    #endfor
+
     #brk()
     # Sort by decreasing good continuation        
     I = np.argsort(weights)[::-1]
@@ -2324,7 +2343,9 @@ def label_crossings(Sd, H, all_forks, debug_draw=False):
                 # Marke the branches along path also
                 Sd.crossing_branches.add(fs.branch_key(branch))
                 Sd.crossing_branches.add(fs.branch_key(branch[::-1]))
-        #brk()        
+            #endfor
+        #endfor    
+
         branch_path = [Sd.grouper.branches[bid] for bid in branch_path_ids]                               
         Sd.grouper.group(A + branch_path + B)
         
@@ -2350,6 +2371,7 @@ def label_crossings(Sd, H, all_forks, debug_draw=False):
             split = splits[s]
             if split.protruding[1] in glue:
                 discarded.add(s)
+        #endfor
 
         # this one is actually just used to mark the forks as parsed
         # connect in stroke graph and store glue and forks
@@ -2383,9 +2405,8 @@ def label_crossings(Sd, H, all_forks, debug_draw=False):
         for b in disqualified_branches:
             Sd.disqualified_branches.add(BID(b)) #[BID(b)] = b
         Sd.junctions.append(jun)
-    #endfor
+    #endfor split pairs
 
-    #endfor sorted connections
     #brk()
     # Discard 
     discarded |= paired
@@ -2461,7 +2482,9 @@ def get_fork_splits_and_priorities(Sd, H, splits, locally_convex, elbow_C, visit
             fork_splits_all[fork] = [keys[i] for i in I] #[pair(a,b)] #keys #
         else:
             fork_splits_all[fork] = [] #pair(a,b)]
-            
+        #endif
+    #endfor
+
     # # We can optionally select forks with a given number of splits
     # if constrain_length > -1:
     #     fork_splits = {fork:keys for fork, keys in fork_splits.items() if len(keys)==constrain_length}
@@ -2487,7 +2510,8 @@ def get_fork_splits_and_priorities(Sd, H, splits, locally_convex, elbow_C, visit
                 c += 1
         if c >= MA.degree(f): #-1:
             discarded.add(f)
-            
+    #endfor
+
     # T-junctions
     forks = forks - discarded
 
@@ -2515,6 +2539,7 @@ def get_fork_splits_and_priorities(Sd, H, splits, locally_convex, elbow_C, visit
                 #score += np.max([features[c].saliency*fskel.concavity_and_fork_alignment(c, fork) for c in forkC])
                 
             fork_splits[fork] = []
+        #endif
 
         # for key in keys:
         #     split = splits[key]
@@ -2522,7 +2547,7 @@ def get_fork_splits_and_priorities(Sd, H, splits, locally_convex, elbow_C, visit
         # if keys:
         #     score = score / len(keys)
         fork_scores[fork] = score
-
+    #endfor forks
 
     return fork_splits, fork_scores
 #endf
@@ -2555,11 +2580,13 @@ def label_host_and_protruding_branches(Sd, c, root, other_branches, root_radius,
     
         a = ernst_association(pr, tr, p, t, d, flip_first=True)
         associations.append(a)
+    #endfor
 
-    #brk()
+    # old version
     #alignments = [-np.dot(t, tb)+0.5*min(r,root_radius)/max(r,root_radius) for r, t in zip(other_radii, other_tangents)]
     #alignments = [-np.dot(t, tb)+0.5*min(r,root_radius)/max(r,root_radius)
     #              for r, t in zip(other_radii, other_tangents)]
+
     associations = np.array(associations)
     radius_disparities = np.array([min(r,root_radius)/max(r,root_radius)
                   for r in other_radii])
@@ -2635,8 +2662,8 @@ def significance_histogram(Sd, fork, forkC, keys):
         #                 histogram[i] += scores[ab] 
         #                 C.append(c)
         #                 has_split = True
-    
-    #brk()
+    #endfor 
+
     return histogram, histogram_terms, concavities, pie
 #endf
 
@@ -2707,6 +2734,7 @@ def label_other_junctions(Sd, H, all_forks):
     Sd.flexures = {}
     Sd.junction_map = defaultdict(list)
     Sd.morphological_tips = set()      
+    Sd.branch_key_to_T = {}
 
     # At each iteration re-sort un-visited forks
     def sorted_forks_and_keys():
@@ -2778,7 +2806,10 @@ def label_other_junctions(Sd, H, all_forks):
                         plut.draw_arrow(p + b*150, p + b*9, plut.cmap(histogram_terms[i]['alignment'], 'turbo'), linewidth=0.75, scale=7)
                         #plut.draw_line(p, disks[fork].center, np.ones(3)*0.5, linestyle=':', linewidth=0.5)
                         plut.fill_stroke_circle(p, 25, plut.cmap(histogram_terms[i]['saliency'], 'turbo'), np.ones(3), linewidth=0.5)
-        
+                #endfor
+            #endif
+        #endf draw_histo
+
         def debug_histo():
             plt.cla()
             plut.figure(7,7)
@@ -2803,14 +2834,14 @@ def label_other_junctions(Sd, H, all_forks):
         
         #saliency = [branch_saliency(Sd, branch) for branch in pie.incident_branches]                
         saliency = [branch_saliency_segmentation(Sd, branch)[0] for branch in pie.incident_branches]                
-        CB, CF, morpho_ball = histogram_shape_factors(saliency)
-        
-        brk()
+        CB, CF, morpho_ball = histogram_shape_factors(saliency)        
+        #brk()
         
         # Force any junction starting at the "tip" of a morphological junction to also be a morphological junction        
         if fork in Sd.morphological_tips:
             morpho_ball = 0.
         
+        # brk()
         # Chack for T-junction
         if (I_chi*CT / (CY+1e-15)) > cfg.T_junction_thresh and not is_ext_fork and morpho_ball > cfg.morpho_ball_threshold: # (T_factor / Y_elbow_factor > 0.5): 
             a, b = keys[0]
@@ -2821,12 +2852,15 @@ def label_other_junctions(Sd, H, all_forks):
                 split = Sd.splits[pair(a,b)]
                 jun = label_T_junction(Sd, split)
                 remove_edge_safe(H, a, b)
-
+                # Discard locally convex concavities for split
                 locally_convex |= get_locally_convex_concavities(Sd, splits[pair(a,b)])
     
                 add_junction(fork, jun)
+                Sd.branch_key_to_T[fs.branch_key(jun.branch)] = jun
                 continue
-        
+            #endif
+        #endif T
+
         # Possible Y-junction
         significance = [histogram_terms[i]['saliency'] * histogram_terms[i]['alignment'] for i in range(3)]
         # representative concavity
@@ -2845,12 +2879,11 @@ def label_other_junctions(Sd, H, all_forks):
                     continue
                 #endif
             #endif
-        # Check for morphological junctions
+        #endif Y
 
         # Possible morphological junction if we reached this point
-        # Was IChiCT
         jun = label_morphological_junction(Sd, fork, c, I_chi*CT, CY, pie, histogram_terms) #, ball, np.max(significance))
-        #if fork not in Sd.morphological_tips: # Don't add if nested
+
         if jun.kind == 'elbow':
             elbow_and_Y_C.add(c)    
         elif jun.kind == 'blunt':
@@ -2867,11 +2900,13 @@ def label_other_junctions(Sd, H, all_forks):
             
         for b in jun.data['disqualified']:
             Sd.morphological_tips.add(b[-1])
-            #brk()
-            bids = traverse_disqualified_branches(Sd, b, Sd.branches)
-            for bid in bids:
-                Sd.disqualified_branches.add(bid)
-            Sd.disqualified_branches.add(BID(b))
+            Sd.disqualified_branches.add(BID(b))    
+            # #brk()
+            # bids = traverse_disqualified_branches(Sd, b, Sd.branches)
+            # for bid in bids:
+            #     Sd.disqualified_branches.add(bid)
+            # Sd.disqualified_branches.add(BID(b))
+        #endfor
 
         assert(jun is not None)
     #endwhile
@@ -2894,7 +2929,7 @@ class BranchGrouper:
     """Performs stroke labelling by grouping branches
        branches are organized into a graph, indexed by an tuple (id, BID),
        where id is used to handle multitraced branches and BID is the unique branch ID
-       In the paper's term this generates "stroke scaffolds"
+       In the paper's terms this generates "stroke scaffolds".
     """
     def __init__(self, Sd, branches):
         self.G = nx.Graph()
@@ -3100,7 +3135,7 @@ class StrokeDecomposition:
 
         # Build split graph (vertices are concavities)
         H = create_split_and_concavity_graph(self, all_forks, callback=split_graph_callback)
-        # Splits are indexed by concavity pairs
+        # note actual splits are indexed by concavity pairs
         self.splits = H.graph['splits']
 
         # split length and concavity radius stats
@@ -3264,12 +3299,15 @@ def draw_null_junction(Sd, jun, r=15):
     #draw_branch(Sd, jun.branch, 'y', linewidth=1.)
 #endf
 
-
-########### Debug plotting utils
 def plot_edges(fskel, E, clr='r', linewidth=0.5):
     for a, b in E:
         plut.draw_line(fskel.feature_point(a), fskel.feature_point(b), clr, linewidth=linewidth)
+        #plut.fill_circle(fskel.feature_point(a), 10, clr)
+        #plut.fill_circle(fskel.feature_point(b), 10, clr)        
 #endf
+
+########### Debug plotting utils
+# These are handy to plot state during an interactive debugging session
      
 def debug_edges(fskel, E, draw_forks=False):
     plt.cla()
@@ -3422,7 +3460,6 @@ def debug_association(Sd, pi, pj, sigma_d=None, show_bar=False, scale=100, orien
     from matplotlib.colors import Normalize
     import matplotlib.cm as cm
 
-
     plt.cla()
     plt.figure(figsize=(9,9))
     plut.stroke_shape(Sd.shape, 'k')
@@ -3455,8 +3492,6 @@ def debug_association(Sd, pi, pj, sigma_d=None, show_bar=False, scale=100, orien
 #        if w > 0.03:
 #            plut.draw_line(p, p +  t*scale*w, 'k', alpha=1)
         #plut.fill_circle(p2, 13, 'r')
-        
-        
     
     W = np.array(W)
     #W = W/np.max(W)

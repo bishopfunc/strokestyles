@@ -609,9 +609,8 @@ class FeatureSkeleton:
         # TODO sort out MA/pruned MA issues
         self.MA_non_ext = MA
         self.exterior_MA_no_ext = exterior_MA
-        # Extend MA to CSF tips, this effectively also computes potential flexures
-        #brk()
-        # Extend MA
+        # Extend MA to CSF tips, 
+        # this can results in additional forks that map to either flexures or NULL junctions
         self.MA = oa.extend_MA(MA, MA.graph['features'])
         self.exterior_MA = oa.extend_MA(exterior_MA, MA.graph['features'], sign=-1)
         

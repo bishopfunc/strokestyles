@@ -737,6 +737,9 @@ def draw_skeleton(MA, clr=np.ones(3)*0.5, alpha=1, linewidth=0.25, draw_spokes=F
     #endif
 #endf
 
+def draw_shape(shape):
+    plut.fill_stroke_shape(shape, np.ones(3)*0.95, np.ones(3)*0.25, linewidth=0.5) # alpha=0.5) #, linestyle=':')
+    
 def draw_shape_and_skeleton(MA, draw_spokes=False, draw_forks=False, convexities=False, markersize=7):
     plut.fill_stroke_shape(MA.graph['shape'], np.ones(3)*0.95, np.ones(3)*0.25, linewidth=0.5) # alpha=0.5) #, linestyle=':')
     vpos = MA.graph['vpos']

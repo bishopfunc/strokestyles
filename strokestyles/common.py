@@ -39,7 +39,7 @@ class perf_timer:
 
 
 class GridPlot:
-    def __init__(self, iterator, callback, figsize=(2.3,2.3)):
+    def __init__(self, iterator, callback, figsize=(2.3,2.3), max_cols=5):
         self.iterator = iterator
         self.callback = callback
         self.timing = {}
@@ -48,6 +48,8 @@ class GridPlot:
         self.S = []
         self.figs = {}
         self.figsize = figsize
+        self.max_cols = max_cols
+        self.glyph_data = {}
         
     def get_stats(self):
         stats = {key: np.mean(vals) for key, vals in self.timing.items()}
@@ -57,7 +59,7 @@ class GridPlot:
 
     def new_figure(self, name, key):
         self.figs[key] = plut.MultiFigure()
-        self.figs[key].begin(max_cols=5, title=name + ' ' + key, size=self.figsize, id=key)
+        self.figs[key].begin(max_cols=self.max_cols, title=name + ' ' + key, size=self.figsize, id=key)
 
     def begin_draw(self, key):
         if not key in self.figs:
@@ -65,7 +67,17 @@ class GridPlot:
         self.ax = self.figs[key].add_subplot()
 
     def end_draw(self):
-        plut.setup(axis=False, axis_limits=geom.bounding_box(self.S, 30), ax=self.ax)
+        if self.glyph_data:
+            #gbox = geom.make_rect(0, 0, self.glyph_data['height'], self.glyph_data['height'])
+            sbox = geom.bounding_box(self.S, 30)
+            cenp = geom.rect_center(sbox)
+            w = max(geom.rect_w(sbox), self.glyph_data['height'])
+            h = max(geom.rect_h(sbox), self.glyph_data['height'])
+            box = geom.make_centered_rect(cenp, [w,h])
+            
+        else:
+            box = geom.bounding_box(self.S, 30)
+        plut.setup(axis=False, ax=self.ax, axis_limits=box) #geom.bounding_box(self.S, 30), ax=self.ax)
         self.ax = None
 
     def add_timing(self, id, t):
@@ -93,9 +105,11 @@ class GridPlot:
                     
             if 'type' in glyph_data:
                 kind = glyph_data['type']
+                self.glyph_data = glyph_data
             else:
                 kind = 'unknown'
-
+                self.glyph_data = {}
+                
             def new_fig_cond():
                 if kind == 'ttf':
                     return name != cur_name
@@ -118,7 +132,7 @@ class GridPlot:
                                 mfig.end() 
                     if not bail:
                         self.figs[key] = plut.MultiFigure()
-                        self.figs[key].begin(max_cols=5, title=name + ' ' + key , size=self.figsize, id=key)
+                        self.figs[key].begin(max_cols=self.max_cols, title=name + ' ' + key , size=self.figsize, id=key)
                 #endfor
                         
                 k = 1
@@ -410,7 +424,7 @@ class FontIterator:
                         #pdb.set_trace()
                         chrs = '未来を変えろ好きな言葉のカタチを造る'
                     else:
-                        chrs='hamburgefontsABCDEFGHIJKLMNOPQRSTUVWXYZ'
+                        chrs='ABCDEFGHIJKLMNOPQRSTXYZW' #'hamburgefontsABCDEFGHIJKLMNOPQRSTUVWXYZ'
             else:
                 chrs = chars
                 

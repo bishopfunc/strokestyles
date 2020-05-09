@@ -757,6 +757,7 @@ class StrokePath:
                     r[-1] = r[-2]
             y = np.vstack([X, r])
             y = geom.uniform_sample(y, ds)
+            y = geom.smoothing_spline(y.shape[1], y, smooth_k=1000)
             if (i != len(pieces)-1 and merge):
                 y = y[:,:-1]
             sampled_pieces.append(y)
@@ -775,7 +776,8 @@ class JunctionParsing:
         # Compute junction edges
         # Parse junctions 
         self.Sd = Sd
-        self.branches = Sd.branches_for_incidence #graph_branches(Sd.MA)
+        #brk()
+        self.branches = Sd.branches #graph_branches(Sd.MA)
         glob.Sd = Sd
         self.discarded = set()
         self.junction_nodes = set()
@@ -793,7 +795,10 @@ class JunctionParsing:
         #             self.discarded.add(BID(branch))
         #endfor
         self.valid_junctions = []
+        #brk()
         for jun in Sd.junctions:
+            if jun.kind == 'T' and BID(jun.branch) in self.discarded_branches:
+                continue
             if sd.is_topological(jun) or (not set(jun.forks) & Sd.morphological_tips):
                 self.valid_junctions.append(jun)
         self.elbow_forks = set([n for n in Sd.elbows.keys()])
@@ -943,7 +948,6 @@ class JunctionParsing:
         # Create paths from stroke scaffolds
         grouper = Sd.grouper
         groups = grouper.get_groups()
-        #brk()
         self.paths = []
         self.crossing_nodes = set()
         for group in groups: #[::-1]:
@@ -1051,7 +1055,7 @@ class JunctionParsing:
                 try:
                     crossing_path = list(nx.shortest_path(G, b, a2))
                 except:
-                    print("error in shortest path")
+                    print("error in shortest path, type 'c' to exit debugger")
                     pdb.set_trace()
                     break
                 
@@ -1535,7 +1539,7 @@ class JunctionParsing:
             for a, b in flat_cuts:
                 plut.draw_line(a, b, 'r')
             for i, face in enumerate(faces):
-                o = np.random.uniform(-40,40)*0.5
+                o = np.random.uniform(-40,40)*0.0
                 plut.fill_shape([P + o for P in face], plut.default_color(i), alpha=0.5)
             #for i, poly in enumerate(connection_polygons.values()):
             #    plut.fill_poly(poly, plut.default_color(i + len(faces)))
@@ -2144,7 +2148,7 @@ def planar_faces(Sd, points, cuts, connection_polygons):
     m = len(S)
     
     holes = geom.get_holes(S)
-    planar = ag.PlanarMap(ag_shape, 2)
+    planar = ag.PlanarMap(ag_shape, 1.) # Still issues with planar map implementation. Sensitive to scaling
     faces = []
     
     # workaround because ag.PlanarMap does not currently detect holes explicitly
@@ -2180,7 +2184,7 @@ def planar_faces(Sd, points, cuts, connection_polygons):
         
         # This should take care of holes
         faces.append(clip.intersection(Pf, shape))
-        
+        #faces.append([Pf])
         # if (not in_con and geom.point_in_shape(in_pt, S)):
         #     #P = face.mat()
         #     # HACK. Current planar map implementation does not properly distinguish
@@ -2313,7 +2317,7 @@ def TY_junction_cut(Sd, jun):
         d = np.dot(geom.normalize(q - p), -tangent) #tangents[side])
         if np.isnan(d):
             d -= 1000
-        ins, _ = sd.segment_branch_intersections(fskel, protruding_branch, p, q)
+        ins, _ = sd.segment_branch_intersections(fskel, protruding_branch[1:], p, q)
         if not ins:
             #brk()
             d -= 1000
