@@ -1,3 +1,6 @@
+''' Junction analisys and segmentation
+'''
+
 from importlib import reload
 import time, math, pdb, copy, os, sys
 import numpy as np
@@ -27,7 +30,8 @@ from autograff.graph import (graph_branches,
                              remove_node_safe,
                              remove_edge_safe,
                              sort_nodes_deepest_first,
-                             traverse_directed_nodes)
+                             traverse_directed_nodes,
+                             connected_component_subgraphs)
 
 from autograff.geom.tangent_cover import tangent_cover
 import autograff.symmetry.voronoi_skeleton as vma
@@ -2162,7 +2166,7 @@ def label_crossings(Sd, H, all_forks, debug_draw=False):
     X = nx.Graph()
     for a, b in split_indices:
         X.add_edge(a, b)
-    comps = nx.connected_component_subgraphs(X)
+    comps = connected_component_subgraphs(X)
     split_groups = {}
     for i, comp in enumerate(comps):
         for a, b in comp.edges():
@@ -2252,7 +2256,7 @@ def label_crossings(Sd, H, all_forks, debug_draw=False):
     #endif
 
     # connected components of crossing graph
-    comps = nx.connected_component_subgraphs(crossing_graph)
+    comps = connected_component_subgraphs(crossing_graph)
     pairs = []
     weights = []
     paths = []
@@ -2987,13 +2991,13 @@ class BranchGrouper:
 
     def get_groups(self):
         groups = []
-        comps = nx.connected_component_subgraphs(self.G)
+        comps = connected_component_subgraphs(self.G)
         return [list(comp.nodes()) for comp in comps]
     #endf
 
     def get_group_branches(self):
         groups = []
-        comps = nx.connected_component_subgraphs(self.G)
+        comps = connected_component_subgraphs(self.G)
         for comp in comps:
             if len(comp)==1:
                 bid = list(comp.nodes())[0][1]
@@ -3008,7 +3012,7 @@ class BranchGrouper:
     #endf
 
     def remove_superfluous_groups(self, crossing_glue):
-        # comps = list(nx.connected_component_subgraphs(self.G))
+        # comps = list(connected_component_subgraphs(self.G))
         # disqualified = set()
         # for comp in comps:
         #     nodes = set(sum([self.branches[id[1]] for id in comp.nodes()],[]))
@@ -3017,7 +3021,7 @@ class BranchGrouper:
         # for id in disqualified:
         #     remove_node_safe(self.G, id)
          
-        comps = list(nx.connected_component_subgraphs(self.G))
+        comps = list(connected_component_subgraphs(self.G))
         discarded = set()
         for i, comp_i in enumerate(comps):
             for j, comp_j in enumerate(comps):
@@ -3566,7 +3570,7 @@ def figure_crossing_graph(Sd, Zlocal, Zpruned, filename='crossing_graph.pdf'):
     fskel.draw_shape_and_skeleton(False)
     plot_edges(fskel, Zlocal.edges())
     E = []
-    comps = nx.connected_component_subgraphs(Zlocal)
+    comps = connected_component_subgraphs(Zlocal)
     for comp in comps:
         cross = list(combinations([n for n in comp.nodes() if comp.degree(n)>1], 2))
         for a, b in cross:

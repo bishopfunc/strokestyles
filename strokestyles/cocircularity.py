@@ -1,4 +1,3 @@
-
 import numpy as np
 from numpy.linalg import norm
 from scipy.special import i0
@@ -8,7 +7,6 @@ def radians( x ):
     return np.pi/180*x
 #endf
 
-    
 I0 = lambda x: i0(x)
 
 def ernst_association( p1, v1, p2, v2, r0,
@@ -80,7 +78,6 @@ def interior_angle(a, b):
         th = np.pi - th
     return th
 #endf
-
 
 def cocircularity(p1, v1, p2, v2, sigma_d, sigma_psi=radians(25), angle_limit=50, get_psi=False, flip_second=False, stats={}):
     ''' Association field model from

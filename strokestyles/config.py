@@ -1,3 +1,6 @@
+''' Global strokestyles paramters
+'''
+
 import autograff.utils as utils
 
 cfg = lambda : None

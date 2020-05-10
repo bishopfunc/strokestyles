@@ -29,7 +29,7 @@ from autograff.graph import (graph_branches,
 import autograff.plut as plut
 import autograff.geom as geom
 import autograff.utils as utils
-from autograff.gauss import *
+#from autograff.gauss import *
 from autograff.algorithms import UnionFind, dtw
 
 import strokestyles.outline_analysis as oa

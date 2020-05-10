@@ -21,20 +21,6 @@ args.add_argument('--type', type=str, default='ttf',
 args.add_argument('--flip_y', type=bool, default=False,
                   help='''Flips y axis''')
 
-args.add_argument('--vma_thresh', type=float, default=cfg.vma_thresh, 
-                  help='''Voronoi medial axis regularization threshold''')
-args.add_argument('--smoothing', type=float, default=cfg.smoothing, 
-                  help='''Gaussian smoothing kernel standard deviation''')
-args.add_argument('--crossing_association', type=float, default=cfg.crossing_association, 
-                  help='''Minimum association value to detect a crossing''')
-args.add_argument('--max_radius_height_ratio', type=float, default=cfg.max_radius_height_ratio, 
-                  help='''Maximum feature radius as a ratio of bounding box height''')
-args.add_argument('--feature_saliency_thresh', type=float, default=cfg.feature_saliency_thresh, 
-                  help='''Minimum CSF saliency''')
-
-args.add_argument('--num_sym_passes', type=int, default=2, 
-                  help='''Number  of nested CSF passes''')
-
 args.add_argument('--save_figures', type=bool, default=True, 
                   help='''If true saves figures''')
 args.add_argument('--save_data', type=bool, default=True, 
@@ -45,6 +31,8 @@ args.add_argument('--max_count', type=int, default='1000000',
                  help='''Maximum number of items''')
 args.add_argument('--only_last', type=bool, default=False, 
                  help='''Only parse last item''')
+args.add_argument('--force', type=bool, default=False, 
+                 help='''Force recomputing data''')
 
 # Needed to fool VSCODE during interactive sessions
 args.add_argument("-f", "--fff", help="a dummy argument to fool ipython", default="1")

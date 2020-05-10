@@ -13,7 +13,7 @@ import autograff.plut as plut
 import autograff.geom as geom
 import autograff.utils as utils
 reload(utils)
-from autograff.skeletal_strokes import piecewise_parallel_offset
+from autograff.geom.stroke import piecewise_parallel_offset
     
 import strokestyles.common as cmn
 reload(cmn)

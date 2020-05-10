@@ -1,4 +1,6 @@
-#%%
+''' Compute interior/exterior medial axes and CSFs
+'''
+
 from __future__ import division
 from importlib import reload
 import time
@@ -34,7 +36,6 @@ from autograff.graph import (graph_branches,
 from autograff.numeric import gaussian_smooth
 
 from strokestyles.common import perf_timer, brk
-
 import strokestyles.config as config
 
 pair = lambda a, b: frozenset([a,b])
@@ -53,11 +54,13 @@ cfg.corner_radius_thresh = 2
 cfg.draw_steps = False
 cfg.debug_feature_support = True
 
+# Local CSF struct. bit redundant. CSFS in path_sym are computed for each path separately. 
+# CSFLocal indexes a flattened version of the shape.
 CSFLocal = namedtuple('CSFLocal', 'i pos anchors center r sign saliency is_sat support contact MA')
 
 #%%
 class FlatShape:
-    ''' Utility to index a flattened shape'''
+    ''' Utility to index a compound shape flatten into a single array'''
     def __init__(self, S, axis=1):
         if axis==1:
             lenf = lambda P: P.shape[1]
@@ -167,7 +170,6 @@ class FlatShape:
         I = self.wrapped_range(flat_a, flat_b, extend, extend_a, extend_b, safe)
         return self.flat[:,I]
 
-
     @property
     def size(self):
         return self.flat.shape[1]
@@ -275,8 +277,6 @@ def compute_CSFs(MA, shape, ds, size, debug_draw=False):
                                                MA=f.data['MA']))
             feature_count[i] += 1
             
-            
-
     return local_features, feature_count
 
 def power_distance(MA, p, n):
@@ -383,7 +383,6 @@ def compute_skeleton_and_features(shape, fork_merge_thresh=0.0, size=None, exter
 
     # approx arc lenth increment
     ds = np.mean(np.concatenate([geom.chord_lengths(P) for P in shape]))
-    #brk()
     
     if cfg.smoothing > 0:
         print('Smoothing')
@@ -393,14 +392,11 @@ def compute_skeleton_and_features(shape, fork_merge_thresh=0.0, size=None, exter
     else:
         shape_smoothed = shape
     
-    #shape = shape_smoothed
-    
     with perf_timer('Computing voronoi skeleton') as tt:
         E, MA = vma.voronoi_skeleton(shape_smoothed, thresh=cfg.vma_thresh, closed=True, internal_flag=1)
     
     cleanup_MA(MA, ds)
     
-    #brk()
     if compute_sym_features:
         with perf_timer('Computing concavities and convexities')  as tt:
             features, feature_count = compute_CSFs(MA, shape_smoothed, ds, size=size, debug_draw=debug_draw)
@@ -411,14 +407,11 @@ def compute_skeleton_and_features(shape, fork_merge_thresh=0.0, size=None, exter
 
     if fork_merge_thresh > 0:
         merge_forks(MA, fork_merge_thresh*ds)
-   
     
+    # Exterior MA
     _, exterior_MA = vma.voronoi_skeleton(shape, thresh=cfg.vma_thresh, closed=True, internal_flag=2)
+    cleanup_MA(exterior_MA, ds) #<- some cases producing spurious isolated nodes near corners
     
-    cleanup_MA(exterior_MA, ds)
-    
-    #MA.graph['exterior_MA'] = exterior_MA
-    #exterior_MA.graph['shape'] = shape
     MA.graph['shape'] = shape
     MA.graph['pruned'] = {}
     MA.graph['flat'] = FlatShape(shape)

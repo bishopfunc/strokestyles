@@ -1,3 +1,6 @@
+''' Given a StrokeDecomposition object compute parametric strokes and stroke areas, 
+'''
+
 from importlib import reload
 import time
 import math
@@ -24,7 +27,7 @@ from autograff.geom.simplify import dce
 import autograff.geom.clipper_wrap as clip
 from autograff.algorithms import (UnionFind)
 from autograff.geom.tangent_cover import tangent_cover
-from autograff.bezier import compute_beziers
+from autograff.geom.bezier import compute_beziers
 #from autograff.gauss import *
 from autograff.geom import spline, centripetal_parameterization
 from autograff.imaging import find_contours
@@ -36,7 +39,8 @@ from autograff.graph import (graph_branches,
                              remove_edge_safe,
                              traverse_directed_nodes,
                              sort_nodes_deepest_first,
-                             neighbor_list)
+                             neighbor_list,
+                             connected_component_subgraphs)
 
 import cautograff as ag
 
@@ -51,7 +55,7 @@ import strokestyles.draw as drw
 reload(drw)
 from strokestyles.draw import *
 
-from fitCurves.fitCurves import fitCurve
+from fitCurves.fitCurves import fitCurve 
 
 import strokestyles.config as config
 
@@ -729,7 +733,7 @@ class StrokePath:
             bezier_pieces.append(y)
         return bezier_pieces
 
-    def piecewise_sampled(self, ds, merge=True):
+    def piecewise_sampled(self, ds, merge=True, smooth_k=0): #1000
         I = [0]
         P = self.points.T
         m = P.shape[0]
@@ -757,7 +761,8 @@ class StrokePath:
                     r[-1] = r[-2]
             y = np.vstack([X, r])
             y = geom.uniform_sample(y, ds)
-            y = geom.smoothing_spline(y.shape[1], y, smooth_k=1000)
+            if smooth_k > 0:
+                y = geom.smoothing_spline(y.shape[1], y, smooth_k=1000)
             if (i != len(pieces)-1 and merge):
                 y = y[:,:-1]
             sampled_pieces.append(y)
@@ -994,7 +999,7 @@ class JunctionParsing:
             branches.append(branch)    
         
         # 
-        comps = list(nx.connected_component_subgraphs(G))
+        comps = list(connected_component_subgraphs(G))
         if not comps:
             print('path_from_group: No components')
             return None, []

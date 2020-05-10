@@ -15,7 +15,7 @@ import autograff.utils as utils
 reload(utils)
 reload(plut)
 
-from autograff.skeletal_strokes import piecewise_parallel_offset
+from autograff.geom.stroke import piecewise_parallel_offset
     
 import strokestyles.common as cmn
 reload(cmn)
@@ -37,7 +37,10 @@ import strokestyles.config as config
 import global_args
 reload(global_args)
 
-#jp.cfg.debug_faces = True
+#jp.cfg.debug_faces = True # To debug planar map
+cfg = config.cfg 
+cfg.straighten_threshold = 0.35
+cfg.stroke_sample_smooth_k = 1000
 
 def run():
     cfg = config.cfg
@@ -69,18 +72,6 @@ def run():
     def junction_parsing(gp, S, name, char, glyph_data):
         ''' Callback from GridPlot'''
         Sd = sd_data.load_entry(name, char)
-        #brk()
-        # gp.begin_draw('Holes')
-        # #S = Sd.shape
-        # plut.stroke_shape(S, 'k')
-        # holes = geom.get_holes(S)    
-        # for i, P in enumerate(S):
-        #     plut.draw_arrow(P[:,0], P[:,4], 'r', scale=4)
-        #     if holes[i]:
-        #         plut.fill_poly(P, 'r')
-        #         print(geom.polygon_area(P))
-        # gp.end_draw()
-        # return
         
         if not Sd:
             print("Invalid glyph: " + char + " " + name)
@@ -123,33 +114,21 @@ def run():
         plut.stroke_shape(Sd.shape, 'k', linewidth=0.5)
         with perf_timer('Simplification: ') as tt:
             Jpr = copy.deepcopy(Jp)
-            Jpr.straighten(0.5)
+            Jpr.straighten(cfg.straighten_threshold)
             #Jpr.paths = [path.simplified(Sd, 0.1) for path in Jpr.paths]
             Jpr.rectify()
         gp.add_timing(tt.name, tt.elapsed)
-        #Jpr.draw_segment_radii()
-        #Jpr.draw_radii()
-        #Jpr.draw_paths(linewidth=2) #simpl=0.0) #6)        
-        #Jpr.draw_corner_radii()
-        degree=3
-        centripetal_alpha=0.
-        
-        smooth_k = 100 #1000 #10000
-        #Jpr.draw_sweep_strokes(10, alpha=0.06, clr='k', degree=degree, smooth_k=smooth_k, centripetal_alpha=centripetal_alpha)
-        #Jpr.draw_sweep_strokes(30, alpha=1., linewidth=2., clr='k', degree=degree, smooth_k=smooth_k, centripetal_alpha=centripetal_alpha)
-        max_error = 200
-        # Jpr.draw_bezier_strokes(30, alpha=0.2, clr='k', max_error=max_error, radius_smooth=None)
-        # Jpr.draw_bezier_strokes(30, alpha=1., linewidth=2., clr='k', max_error=max_error)
-        strokes = Jpr.rasterize_strokes(10, smooth=0.1, clamp_end_segments=True) 
+
+        # max_error = 200
+        #strokes = Jpr.rasterize_strokes(10, smooth=0.1, clamp_end_segments=True) 
         #for stroke in strokes:
         #    plut.fill_shape(stroke, 'k', alpha=0.5)
         #    plut.stroke_shape(stroke, 'k', linewidth=0.25, alpha=0.8)
             
-        #Jpr.paths = [path.simplified(Sd, 0.1) for path in Jpr.paths]
         Jpr.rectify()
         for i, path in enumerate(Jpr.paths):
             #pieces = path.piecewise_bezier(10, max_error, radius_smooth=None)
-            pieces = path.piecewise_sampled(10, merge=False)
+            pieces = path.piecewise_sampled(10, merge=False, smooth_k=cfg.stroke_sample_smooth_k)
             Sb = [np.array(bp[:2,:]) for bp in pieces]
             Ws = [np.array(bp[2,:]) for bp in pieces] 
             L, R = piecewise_parallel_offset(Sb, Ws, 2.0)
@@ -158,10 +137,9 @@ def run():
             Sbs = [P]
             plut.fill_shape(Sbs, plut.default_color(i), alpha=0.5)
             plut.stroke_poly(np.hstack(Sb), 'k', closed=False, linewidth=1.)
-        #plt.title(name + ' ' + char)
+        
         gp.end_draw()
     #endf
-
 
     print("Running parse junctions")
     gp = GridPlot(iterator, junction_parsing, max_cols=4)
