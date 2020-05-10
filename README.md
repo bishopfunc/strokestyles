@@ -26,7 +26,7 @@ The paths in `module_paths.py` are defined relative to the `strokestyles/scripts
 
 ## Installation
 
-1. First follow the dependecy-installation and binding-compilation instructions for [cutograff](https://github.com/colormotor/cautograff 
+1. First follow the dependecy-installation and binding-compilation instructions for [cutograff](https://github.com/colormotor/cautograff)
 2. Clone/download [autograff](https://github.com/colormotor/autograff).
 3.  Then install remaining Python dependencies.
   
@@ -114,7 +114,7 @@ This will take a while. To perform the comparisons with then
 python hanzi_comparision.py -i hanzi.json
 ``` 
 Note that the [scripts/hanzi.json](https://github.com/colormotor/strokestyles/scripts/hanzi.json) configuration can be used as a reference on how to set additional segmentation-specific paramters.
- 
+
 ## Strokestyles module file structure
 The module heavily depends on the [autograff](https://github.com/colormotor/autograff) for alot of its functionality (geometry processing, utilities), including the computation of medial axes and Curvilinear Shape Features (CSFs, see [here](https://github.com/colormotor/autograff/tree/master/symmetry)).
 
