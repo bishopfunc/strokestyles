@@ -1,5 +1,5 @@
 # Strokestyles
-Font segmentation code (Python)
+Font segmentation code (Python). Details on the methods can be found in the draft version of the [strokestyles paper](https://github.com/colormotor/strokestyles/docs/graffitype-siggraph-main.pdf) (in preparation).
 
 ## Dependencies
 This project depends on the  [autograff](https://github.com/colormotor/autograff) Python module, on the Python bindings of the [cutograff](https://github.com/colormotor/cautograff) library and on a number of external Python packages.
