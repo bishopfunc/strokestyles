@@ -103,6 +103,9 @@ python label_junctions.py -i ../data/svgs -o ~/labelling --type="svg"
 ```
 Will run the junction labelling script on SVG files contained in the  `../data/svgs` directory and output results to ` ~/labelling`.
 
+#### Running interactively
+The scripts can also be run interactively in a IPython/Jupyter session, for example in an IDE such as [Spyder](https://www.spyder-ide.org) or [VSCode](https://code.visualstudio.com) with the appropriate Jupyter extensions. This can be convient for test and debug purposes. The scripts contain "code blocks" (delimited with the standard `#%%` comments) which can be executed in an interactive session. When running a script interactively, make sure that the current interpreter path is set to the script directory. 
+
 #### Running the makemeahanzi dataset test
 To run the test first download the [makemeahanzi dataset](https://github.com/skishore/makemeahanzi) and modify the [scripts/hanzi.json](https://github.com/colormotor/strokestyles/scripts/hanzi.json) so the `input_path` entry points to the `svg` directory in the dataset. Then 
 run the segmentation and stroke extraction with
