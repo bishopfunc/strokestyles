@@ -8,3 +8,4 @@ def add_mod_path(modpath):
 add_mod_path('./../../../modules/')
 add_mod_path('./../../../../cautograff/py/modules')
 add_mod_path('./../')
+add_mod_path('./../deps')
