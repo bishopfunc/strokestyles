@@ -1,12 +1,12 @@
 {
-"input_path": "./../data/fonts",
+"input_path": "./../data/fonts-default",
 "params":{
     "type":"ttf",
-    "save_figures":false
+    "save_figures":true
 },
-"items":["Bickham Script Pro 3"
+"items":["Old London"
 ], 
-"chars":"Q",
+"chars":"R",
 "char_map":{
     "Hebrew Bold":"אבגדהוזחטיכלמנסעפצקרשת",
     "Kaiti":"書法书法这句话后来演变成“饮水思源”这个成语",

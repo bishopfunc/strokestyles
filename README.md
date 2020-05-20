@@ -39,6 +39,7 @@ pip install svgpathtools
 conda install -c conda-forge networkx
 conda install -c conda-forge fonttools
 conda install -c conda-forge pyclipper
+conda install -c conda-forge pillow
 ```
 Optionally (not necessariy in the current configuration):
 ```
