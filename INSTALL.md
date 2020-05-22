@@ -22,6 +22,7 @@ To simplify setup, clone the repositories with the following directory hierarchy
 |── |── └── ...
 ```
 Where the leafs are the repositories listed above.
+After the steps in this document are completed, refer to the README files in the repositories for mopre specific instructions or some implementation details.
 
 ## Dependencies
 The project currently compiles on OSX only, and requires clang with C++14 support and Python 3. Clang should be automatically installed if also XCode is installed. The C++ binaries are compiled with [cmake](https://cmake.org) and the C++ Python bindings are generated with [swig](http://www.swig.org).
@@ -64,6 +65,8 @@ mkdir build; cd build;
 cmake ..
 make -j4
 ```
+
+There will be some warnings during the compilation procedure. These should not be worried about and are caused by statically linked external code.
 
 Note that the `-j4` option uses four cores for compilation, which is the number of cores on my machine. For a machine with 8 cores, using `-j8` instead may speed up compilation.
 
