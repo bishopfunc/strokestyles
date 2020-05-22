@@ -42,6 +42,7 @@ conda install -c conda-forge opencv
 conda install -c conda-forge boost 
 conda install -c conda-forge scipy
 conda install -c conda-forge matplotlib
+conda install -c conda-forge pillow
 pip install svgpathtools
 conda install -c conda-forge networkx
 conda install -c conda-forge fonttools
@@ -50,26 +51,12 @@ conda install -c conda-forge cmake
 conda install -c conda-forge swig
 ```
 
-### Step 3 - Adjust the cmake paths
-Cmake, uses a `CMakeLists.txt` files to define build settings. Because miniconda may be installed in either the `~/opt/miniconda3` or `~/miniconda3/` directories it might be necessary to adjust the appropriate file for the 
-[cautograff](https://github.com/colormotor/cautograff) and [strokestyles_testbed](https://github.com/colormotor/strokestyles_testbed) binaries to compile. 
-
-Open the following files:
-
-- `strokestyles_testbed/CMakeLists.txt`
-- `cautograff/py/CMakeLists.txt`
-
-and modify the `BASE_SEARCH_DIR` variable (the definition is located at the beginning of the files) so it reflects the location where minoconda is installed. For example, when minoconda is installed in `~/miniconda3` the definition should be:
-```
-set(BASE_SEARCH_DIR $ENV{HOME}/miniconda3)
-```
-
-### Step 4 - Build the `cautograff` Python bindings
+### Step 3 - Build the `cautograff` Python bindings
 In the terminal, navigate to the `cautograff/py/` directory. Then generate the bindings with 
 ```
 sh swig.sh
 ```
-This will generate the required C++ and Python files. 
+This will generate the required C++ and Python files. Note that the swig call will produce some warnings, due to the ambiguities 
 
 Then compile the dyanamic library with:
 ```
@@ -78,7 +65,12 @@ cmake ..
 make -j4
 ```
 
-### Step 5 - Build the `strokestyles_testbed` application
+Note that the `-j4` option uses four cores for compilation, which is the number of cores on my machine. For a machine with 8 cores, using `-j8` instead may speed up compilation.
+
+Also note that creating the build directory is only necessary the first time the bindings are compiled.
+Call `cmake ..` any time a `CMakeLists.txt` file is modified (e.g. when changing installation paths), and `make -j4` if only existing code has been modified.
+
+### Step 4 - Build the `strokestyles_testbed` application
 In the terminal, navigate to the `apps/strokestyles_testbed` directory.
 Then compile the application with:
 ```
@@ -86,6 +78,26 @@ mkdir build; cd build;
 cmake ..
 make -j4
 ```
+
+#### Running the application
+The binary is in the `apps/strokestyles_testbed/bin` directory. Navigate to the directory in the terminal and then:
+```
+./strokestyles_testbed
+```
+should launch the interactive app, if installation was successful.
+
+
+## Installation path caveats
+The cmake build scripts (`CMakeLists.txt` files) 
+should automatically detect default installation directories for the miniconda, anaconda or homebrew package managers. The order in which these are detected is: miniconda, anaconda and homebrew. If another ordering is preferable, it will be necessary to modify the `CMakeLists.txt` files in 
+[cautograff](https://github.com/colormotor/cautograff) and [strokestyles_testbed](https://github.com/colormotor/strokestyles_testbed), for the binaries and bindings to compile. 
+
+Open the following files:
+
+- `strokestyles_testbed/CMakeLists.txt`
+- `cautograff/py/CMakeLists.txt`
+
+and add the prefferred path at the beginning of the `BASE_DIRS` list (the definition is located at the beginning of the files) so it reflects the preferred ordering and paths.
 
 ## Installation with a custom environment
 
@@ -99,4 +111,4 @@ Now activate the environment with
 ```
 conda activate py36autograff
 ```
-This will result in all new dependecies being installed in `~/miniconda3/envs/py36autograff`. Note that the environment will be only active for the shell session where `conda activate` has been called. The environment can be deactivated with `conda deactivate`. Once the environment is active, the dependencies can be installed with the instructions in the previous section, and making sure the `BASE_SEARCH_DIR` variable is appropriately set in the `CMakeLists.txt` files.
+This will result in all new dependecies being installed in `~/miniconda3/envs/py36autograff`. Note that the environment will be only active for the shell session where `conda activate` has been called. The environment can be deactivated with `conda deactivate`. Once the environment is active, the dependencies can be installed with the instructions in the previous section, but will require making sure the environment path is defined at the beginning of the  `BASE_DIRS` list in the `CMakeLists.txt` files, as defined in the previous section.

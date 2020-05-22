@@ -2,7 +2,7 @@
 "input_path": "./../data/fonts-default",
 "params":{
     "type":"ttf",
-    "save_figures":true
+    "save_figures":false
 },
 "items":["Old London"
 ], 

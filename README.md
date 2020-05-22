@@ -1,68 +1,39 @@
 # Strokestyles
 Font segmentation code (Python). Details on the methods can be found in the draft version of the [strokestyles paper](https://github.com/colormotor/strokestyles/docs/graffitype-siggraph-main.pdf) (in preparation).
 
-## Dependencies
-This project depends on the  [autograff](https://github.com/colormotor/autograff) Python module, on the Python bindings of the [cutograff](https://github.com/colormotor/cautograff) library and on a number of external Python packages.
+## Installation and dependencies
+Follow the instructions in the [INSTALL.md](https://github.com/colormotor/strokestyles/INSTALL.md) file to install this and the other projects in the strokestyles system. 
 
-The current setup does not expect the local dependencies to be installed system wide, but relies on paths being set in runtime through a [module_paths.py](https://github.com/colormotor/strokestyles/scripts/module_paths.py) file contained in the same directory as a script being executed.  
-
-The default configuration for the [module_paths.py](https://github.com/colormotor/strokestyles/scripts/module_paths.py) file (the same holds for the interactive application [strokestyles_testbed](https://github.com/colormotor/strokestyles_testbed)), assumes the following directory hierarchy:
-```
-|── python/
-|── └── projects/
-|── |── └── strokestyles/
-|── |── |── └── ...
-|── |── modules/
-|── |── └── autograff/
-|── |── |── └── ...
-|── cautograff/
-|── └── ...
-|── apps/
-|── └── strokestyles_testbed/
-|── |── └── ...
-```
-The leafs of the tree are **this repository**, [autograff](https://github.com/colormotor/autograff), [cutograff](https://github.com/colormotor/cautograff), [strokestyles_testbed](https://github.com/colormotor/strokestyles_testbed)  respectively.
-The paths in `module_paths.py` are defined relative to the `strokestyles/scripts` directory, and can be modified if a different directory setup is preferred.
-
-## Installation
-
-1. First follow the dependecy-installation and binding-compilation instructions for [cutograff](https://github.com/colormotor/cautograff)
-2. Clone/download [autograff](https://github.com/colormotor/autograff).
-3.  Then install remaining Python dependencies.
-  
-#### External Python dependencies
-Assuming the [anaconda](https://anaconda.org) or [miniconda](https://docs.conda.io/en/latest/miniconda.html) package managers (suggested), these can be installed with:
-```
-conda install -c conda-forge scipy
-conda install -c conda-forge matplotlib
-pip install svgpathtools
-conda install -c conda-forge networkx
-conda install -c conda-forge fonttools
-conda install -c conda-forge pyclipper
-conda install -c conda-forge pillow
-```
-Optionally (not necessariy in the current configuration):
-```
-conda install -c conda-forge scikit-learn 
-```
+Specifically, this project depends on the  [autograff](https://github.com/colormotor/autograff) Python module, on the Python bindings of the [cutograff](https://github.com/colormotor/cautograff) library and on a number of external Python packages.
 
 ## Running
-The segmentation scripts are located-in and should-from the `/scripts` directory. There are three main scripts:
+The segmentation scripts are located in and should be executed from the `/scripts` directory. There are three main scripts:
 
 - `label_junctions.py`: Performs junction labelling and segmentation
 - `parse_junctions.py`: Extracts strokes from the output of junction labelling
 - `strokify.py`: Runs both scripts one after the other.
 
-The file [global_args.py](https://github.com/colormotor/strokestyles/scripts/global_args.py) defines paramters that are common to all scrips (e.g. input/output directories for segmentation data). 
+The file [global_args.py](https://github.com/colormotor/strokestyles/scripts/global_args.py) defines default paramters that are common to all scrips (e.g. input/output directories for segmentation data). 
 
 #### With JSON configuration
-The suggested method to run the scripts is using a JSON configuration file as an input, e.g.:
+The suggested method to run the scripts is using a JSON configuration file as an input, e.g. with the provided settings:
 ```
 python strokify.py -i fonts.json
 ```
-Where the entries defined in the configuration file determine the input and output directories, the input data type (SVG or TTF) and other optional paramters if desired. See the provided files [fonts.json](https://github.com/colormotor/strokestyles/scripts/fonts.json) and [fonts_debug.json](https://github.com/colormotor/strokestyles/scripts/fonts_debug.json) for reference. The `fonts.json` file will process all fonts provided in the `./data/fonts-default` directory. By default, the scripts generate their output in the `./output/default` directory, which is created if it does not exist.
+Will run segmentation and stroke reconstruction for all upper-case characters in the font files contained in the `/data/fonts-default` directory.
+Calling 
+```
+python strokify.py -i fonts_debug.json
+```
+will execute the same procedure only on the font "Old London" with the character "R".
 
-The main paramters in a JSON configuration  are:
+By default, the output data and result-images will be saved in the `/output/default` directory. 
+
+The entries defined in the configuration file determine the input and output directories, the input data type (SVG or TTF) and other optional paramters if desired. See the provided files [fonts.json](https://github.com/colormotor/strokestyles/scripts/fonts.json) and [fonts_debug.json](https://github.com/colormotor/strokestyles/scripts/fonts_debug.json) for reference. 
+
+Again, the `fonts.json` file will process all fonts provided in the `./data/fonts-default` directory. By default, the scripts generate their output in the `./output/default` directory, which is created if it does not exist.
+
+The main parameters in a JSON configuration  are:
 
 - `input_path` (string): <br>
 Determines a directory where either TTF or SVG files are located (relative to the script)
@@ -87,7 +58,7 @@ An example setup could be:
 "params":{
     "output":"~/data/segmentation_data",
     "type":"ttf",
-    "save_figures":false,
+    "save_figures":true,
     "crossing_association":0.15
 },
 "items":["Georgia", "Arial Bold"
@@ -95,7 +66,7 @@ An example setup could be:
 "chars":  "K"
 }
 ```
-This will process the fonts located in `./../data/fonts`, and output to the the non-default directory `~/data/segmentation_data`. In addition this configuration will not produce any output figure, but will plot them (which can be useful in an interactive/debug setup) and will use a good continuation threhold for crossings of $0.15$.
+This will process the fonts located in `./../data/fonts`, and output to the the non-default directory `~/data/segmentation_data` and will use a good continuation threhold for crossings of $0.15$ (see [strokestyles/config.py](https://github.com/colormotor/strokestyles/strokestyles/config.py) for the available paramters and brief descriptions of their purpose).
 
 #### Without JSON configuration
 A script can be run also without a JSON configuration, by specifying a directory and other paramters as command-line arguments. E.g. 
@@ -106,6 +77,8 @@ Will run the junction labelling script on SVG files contained in the  `../data/s
 
 #### Running interactively
 The scripts can also be run interactively in a IPython/Jupyter session, for example in an IDE such as [Spyder](https://www.spyder-ide.org) or [VSCode](https://code.visualstudio.com) with the appropriate Jupyter extensions. This can be convient for test and debug purposes. The scripts contain "code blocks" (delimited with the standard `#%%` comments) which can be executed in an interactive session. When running a script interactively, make sure that the current interpreter path is set to the script directory. 
+
+When running interactively, it is convenient to define a JSON file with the setting `"save_figures":false`, which should produce inline image outputs.
 
 #### Running the makemeahanzi dataset test
 To run the test first download the [makemeahanzi dataset](https://github.com/skishore/makemeahanzi) and modify the [scripts/hanzi.json](https://github.com/colormotor/strokestyles/scripts/hanzi.json) so the `input_path` entry points to the `svg` directory in the dataset. Then 
@@ -149,3 +122,22 @@ Groups all paramters for used for segmentation.
 Contains plotting and data processing utilities.
 
 
+The current setup does not expect the local dependencies to be installed system wide, but relies on paths being set in runtime through a [module_paths.py](https://github.com/colormotor/strokestyles/scripts/module_paths.py) file contained in the same directory as a script being executed.  
+
+The default configuration for the [module_paths.py](https://github.com/colormotor/strokestyles/scripts/module_paths.py) file (the same holds for the interactive application [strokestyles_testbed](https://github.com/colormotor/strokestyles_testbed)), assumes the following directory hierarchy:
+```
+|── python/
+|── └── projects/
+|── |── └── strokestyles/
+|── |── |── └── ...
+|── |── modules/
+|── |── └── autograff/
+|── |── |── └── ...
+|── cautograff/
+|── └── ...
+|── apps/
+|── └── strokestyles_testbed/
+|── |── └── ...
+```
+The leafs of the tree are **this repository**, [autograff](https://github.com/colormotor/autograff), [cutograff](https://github.com/colormotor/cautograff), [strokestyles_testbed](https://github.com/colormotor/strokestyles_testbed)  respectively.
+The paths in `module_paths.py` are defined relative to the `strokestyles/scripts` directory, and can be modified if a different directory setup is preferred.
