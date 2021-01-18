@@ -6,9 +6,6 @@ import pdb
 import numpy as np
 import matplotlib.pyplot as plt
 
-# Add module paths, modify module_paths.py to adjust
-import module_paths
-
 import autograff.svg as svg
 import autograff.plut as plut
 import autograff.geom as geom

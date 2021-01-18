@@ -7,9 +7,6 @@ import numpy as np
 import matplotlib.pyplot as plt
 import networkx as nx
 
-# Add module paths, modify module_paths.py to adjust 
-import module_paths
-
 import autograff.geom as geom
 import autograff.utils as utils
 import autograff.svg as svg

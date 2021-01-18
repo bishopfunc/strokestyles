@@ -2,9 +2,10 @@
 Font segmentation code (Python). Details on the methods can be found in the draft version of the [strokestyles paper](https://github.com/colormotor/strokestyles/docs/graffitype-siggraph-main.pdf) (in preparation).
 
 ## Installation and dependencies
-Follow the instructions in the [INSTALL.md](https://github.com/colormotor/strokestyles/blob/master/INSTALL.md) file to install this and the other projects in the strokestyles system. 
+Follow the instructions in the [INSTALL.md](https://github.com/autograff-devel/strokestyles/blob/master/INSTALL.md) file to install this and the other projects in the strokestyles system. 
 
-Specifically, this project depends on the  [autograff](https://github.com/colormotor/autograff) Python module, on the Python bindings of the [cutograff](https://github.com/colormotor/cautograff) library and on a number of external Python packages.
+Specifically, this project depends on the  [autograff](https://github.com/autograff-devel/autograff) Python module, on the [csfs](https://github.com/autograff-devel/csfs) Python module and on the Python bindings for the [cautograff](https://github.com/autograff-devel/cautograff) 
+C++ library.
 
 ## Running
 The segmentation scripts are located in and should be executed from the `/scripts` directory. There are three main scripts:

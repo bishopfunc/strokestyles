@@ -11,5 +11,5 @@ setup(name='strokestyles',
         author_email='drand48@gmail.com',
         license='MIT',
         packages=find_packages(),
-        install_requires = ['numpy','scipy','matplotlib', 'autograff', 'csfs'],
+        install_requires = ['numpy','scipy','matplotlib', 'autograff', 'csfs', 'cautograff'],
         zip_safe=False)
