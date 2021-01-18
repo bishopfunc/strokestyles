@@ -1,0 +1,40 @@
+{
+"input_path": "/Users/colormotor/Dropbox/fontdata/svg/test_svgs",
+"params":{
+    "type":"svg",
+    "save_figures":false,
+    "zzzfeature_saliency_thresh":1e-5,
+    "break_forks":[1734]
+},
+    "items":["intro"],
+    "items":["lig-01"], "com":"Overshooting elbow, check",
+    "items":["fixed-corner"], "com":"Similar to Macrini examples",
+    "items":["e"],
+    "items":["corner_seq"], "com":"staircase",
+    "items":["a-cursive"], "com":"Tricky blunt tip!!!",
+    "items":["arrow"], "com":"broken",
+    "items":["saliency_test"], "com":"interesting just blobby shape",
+    "items":["salam"],
+    "items":["intersect_01"],
+    "items":["lk"], "com":"Useful for remaining branches crossings",
+    "items":["A_copperplate"], "com":"Useful for remaining branches crossings",
+    "items":["salam2"], "com":"broken y",
+    "items":["la"],
+    "items":["old-london-A-1"], "com":"Useful test for crossing multitraced ambig",
+    "items":["thin-bold-K"],
+    "items":["cross-tester"], "com":"Many crossing sides",
+    "items":["curvy-01"], "com":"Many crossing sides",
+
+"chars":"",
+"char_map":{
+    "Hebrew Bold":"אבגדהוזחטיכלמנסעפצקרשת",
+    "Kaiti":"書法书法这句话后来演变成“饮水思源”这个成语",
+    "Kazuraki":"未来を変えろ好きな言葉のカタチを造る",
+    "Std B":"未来を変えろ好きな言葉のカタチを造る"
+},
+"comments":["Amador A", "Kegger B", "Japanese 3017","Apollo ASM","HeavyHeap-Regular",
+    "Bickham Script Pro 3 Bold", "HWT Geometric B","Bickham Script Pro 3 Bold",
+"Keep on Truckin'FW, Adobe Hebrew Bold מ, Sidaan G (for blunts)","SignPainter-HouseScript Semibold",
+"Orbe Pro R (non-salient split), Balloon D Extra Bold, Times New Roman Bold",
+"ABCDEFGHIJKLMNOPQRSTUVWXY"]
+}

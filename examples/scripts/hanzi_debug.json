@@ -1,0 +1,54 @@
+{
+    "input_path": "/Users/colormotor/Dropbox/data/databases/makemehanzi_kim/svg",
+    "input_path": "~/Dropbox/fontdata/makemehanzi_kim/svg",
+    "params":{
+        "output":"../output/default_hanzi",
+        "type":"svg",
+        "flip_y":true,
+        "max_count":200,
+        "shape_size":150,
+
+        "T_junction_weight":1.1,
+        "T_junction_saliency_thresh":0.0,
+        "junction_association_weight":0.25,
+        "predict_weight":1.5,
+        "concavity_cover_weight":0.5,
+        "piecewise_elbows":true,
+        "vma_thresh":0.25,
+        "smoothing":0.1,
+        "feature_saliency_thresh":3e-4,
+        "max_radius_height_ratio":0.15,
+
+        "save_figures":true,
+        "only_last":true,
+
+        "break_forks":[]
+    },
+
+    "items":["35663"],
+    "items":["24544", "35844", "34541", "24222"
+            ],
+
+    "chars":"",
+    "comments":["24544", "35844", "34541", "23997", "38179", "sal 3e-3",
+                "24020","30733","40565", "24222", "33945",
+                "24222","27918",
+                "40565, t-junction that cannot be disambiguated",
+                "35529 crossing at limit of association",
+                "35893 tricky T/elb",
+                "21414 tricky. Wrong concavity chosen for influence",
+    "35893 37276 broken",
+    "28342 tricky nested blunt-tip and T-junction",
+    "32520 planar map bug (small faces)",
+    "27529 case with tricky blunt-tip terminating in (far) T-junction",
+    "27071 case where degree 1 Xgraph splits are not sufficient",
+    "33979 branch with 0.5 < saliency < 0.6 that needs flow for crossing",
+    "33986 branch with 0.5 < saliency < 0.7 that needs flow for crossing",
+    "28544 tricky T-junction detected should be elbow but..",
+    "32468 crossing that was breaking with old nested method",
+        "23940", "32454", "35529", "38804", "31820", "30928", "35663"   ,
+     "38421, example of why we would want to adjut branch saliency while detecting morpho junctions."   ,
+     "34233, example of tricky case with a non-salient branch getting in a way of a T-junction. Would require an additional case",
+     "23940, shows that ds is a good estimate of tangent offset for hanzi at least"
+    ]
+    }

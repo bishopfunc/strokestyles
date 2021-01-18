@@ -1,0 +1,78 @@
+{
+    "input_path": "~/Dropbox/fontdata/fonts",
+    "params":{
+        "type":"ttf",
+        "save_figures":false,
+        "vma_thresh":1,
+        "smoothing":0.5,
+
+        "break_forks":[244]
+    },
+
+    "items":[["Kegger","B"], ["HWT Geometric", "B"], ["HeavyHeap-Regular", "mAa"], ["Amador", "A"],
+             ["Old London", "Z"]],
+    "items":[["SlabTallX","Y"]],
+    
+    "items":[["Friday Vibes", "ARB"]],
+    "items":[["Georgia","N"]],
+
+
+
+    "items":[["Un Yetgul", "RB"]],
+    
+    "items":[["Adobe Gothic Std B", "来を変" ]],
+    "items":[["Adobe Kaiti Std R", "法书法"]], "C":"演 tricky elbow",
+
+
+        "items":[["Kazuraki SP2N L", "来を変" ]],
+    "items":[["Adobe Hebrew Bold","מ"]],
+
+    "items":[["Kazuraki SP2N L", "を" ]],
+    "items":[["Kazuraki SP2N L", "来を変" ]],
+    "items":[["Kazuraki SP2N L", "来を変" ]],
+    "items":[["Old London", "AR"]],
+    "items":[["Apollo ASM", "R"]],
+    "items":[["Japanese 3017","AR"]],
+    "items":[["HeavyHeap-Regular", "RM"]],
+    "items":[["Kegger","B"]],
+    "items":[["Old London", "AR"]],
+    "items":[["Keep on Truckin'FW", "ARB"]],
+    "items":[["Balloon D Extra Bold", "A"]],
+    "items":[["Times New Roman Bold", "8"]],
+    "items":[["Amador", "AR"]],
+    "items":[["Orbe Pro", "R"]],
+    "items":[["Ultra Regular", "AR"]],
+    "items":[["Regensburg Regular", "FRB"]],
+    "items":[["Impact", "RQNM"]],
+    "items":[["HWT Geometric", "B"]],
+    "items":[["Manicotti Regular", "BAR"]],
+    "items":[["Moderne Fraktur", "EF"]], "c":"EF are nice examples of MA rectification",
+
+    "c":["Impact Q is an example of how considering fork for ligature can break things",
+         "Wander where is a counter-example sure there is one"],
+    "font_params":{
+    "Galahad Std":{
+        "vma_thresh":4.0
+    },
+    "Apollo ASM":{
+        "morpho_ball_threshold":0.2
+    }
+
+},
+"charsz":"ABCDEFGHIJKLMNOPQRSTUVXYZWabcdefghijklmnopqrstuvwxyz123456789",
+"chars":"R",
+"char_map":{
+    "Hebrew Bold":"אבגדהוזחטיכלמנסעפצקרשת",
+    "Kaiti":"書法书法这句话后来演变成“饮水思源”这个成语",
+    "Kazuraki":"未来を変えろ好きな言葉のカタチを造る",
+    "Std B":"未来を変えろ好きな言葉のカタチを造る"
+},
+    "comments":[
+        "Balloon D Extra Bold, B has weird extra strokes, Now also R, A",
+"HWT Geometric B",
+"Adobe Heiti Std R, 漢", "Kegger B", "Japanese 3017","Apollo ASM","HeavyHeap-Regular",
+    "Bickham Script Pro 3 Bold", "HWT Geometric B","Bickham Script Pro 3 Bold",
+"Keep on Truckin'FW, Adobe Hebrew Bold מ, Sidaan G (for blunts)","SignPainter-HouseScript Semibold",
+"Orbe Pro R (non-salient split), Balloon D Extra Bold, Times New Roman Bold",
+"ABCDEFGHIJKLMNOPQRSTUVWXY"]
+}

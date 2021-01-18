@@ -1,0 +1,388 @@
+#!/usr/bin/env python3
+from importlib import reload
+import numpy as np
+import autograff.geom as geom
+import autograff.plut as plut
+import strokestyles.stroke_decomposition as sd
+import strokestyles.feature_skeleton as fs
+import matplotlib.pyplot as plt
+import csfs.casa as casa
+
+from matplotlib.colors import ListedColormap
+reload(casa)
+reload(sd)
+reload(plut)
+
+style = lambda: None
+style.lw_thick = 2
+style.lw_medium = 1
+style.lw_thin = 0.25
+style.color_ligature = 'r'
+style.color_disk = plut.colors.cyan
+style.len_tangent = 60
+style.alternate_colors = [np.ones(3)*0.5, np.ones(3)*0.3]
+
+style.marker_radius = 7
+style.tangent_len = 70
+style.lw_ligature = 1.5
+style.bmp_clr_src = np.array([0, 0.75, 1.0])  # [1, 0, 1]) #0.165,0.427,1.0])
+style.bmp_clr_dst = np.array([0.0, 0.0, 0.0])
+style.bmp_clr_conc = np.array([1, 0.75, 0])
+style.bmp_clr_cins = np.array([1., 0., 1.])
+
+def draw_branch(Sd, branch, color, linewidth=1., linestyle='-', alpha=1.):
+    vpos = Sd.MA.graph['vpos']
+    P = branch_contour(branch, vpos).T
+    plut.stroke_poly(P, color, linewidth=linewidth, linestyle=linestyle, closed=False, alpha=alpha)
+#endf
+
+def draw_image(im, clr=np.zeros(3), alpha=1):
+    im = (np.array(im) > 0).astype(float)
+    print(np.max(im))
+    #im = np.ma.masked_where(im < 0.2, im)
+    cmap = ListedColormap([np.ones(3), clr])
+    plt.imshow(im, cmap=cmap, interpolation='none') #, alpha=alpha)
+
+def junction_plot(Sd, kind, *args):
+    kind = kind.lower()
+
+    disks = Sd.MA.graph['disks']
+    fork = args[0]
+
+    sz = disks[fork].r*5
+    rect = geom.make_centered_rect(disks[fork].center, [sz,sz])
+    ioffset = 4
+
+    plt.clf()
+    plut.figure(2,2)
+    if 'ma' in kind:
+
+        casa.draw_shape_and_skeleton(Sd.MA, draw_features=False)
+        #Sd.paths.draw_paths(alpha=0.5, smooth=1)
+        plut.show(axis_limits=rect)
+    elif 'sc' in kind:
+        casa.draw_shape_and_skeleton(Sd.MA, features=False)
+        Sd.paths.draw_scaffold(linewidth=2.5, ioffset=ioffset)
+        plut.show(axis_limits=rect)
+    elif 'y' in kind:
+        casa.draw_shape_and_skeleton(Sd.MA, features=False)
+        jun = args[1]
+        forkC = args[2]
+        lig, nonlig = sd.ligature_and_non_ligature_segments(Sd, jun.branch, forkC)
+        sd.draw_branch(Sd, lig, 'r', 3)
+        plut.fill_circle(disks[nonlig[0]].center, 6, 'k', zorder=1000)
+        for c in jun.C:
+            p = Sd.fskel.feature_point(c)
+            b = Sd.fskel.feature_bisector(c)
+            plut.fill_circle(p, 6, 'r')
+
+            plut.draw_arrow(p + b*100, p, plut.colors.cyan)
+        plut.show(axis_limits=rect)
+    elif 'o' in kind:
+        rast = args[1]
+        rast.draw_errors = True
+        res = args[2]()
+        plut.show(ydown=False)
+    elif 's' in kind:
+        casa.draw_shape_and_skeleton(Sd.MA, features=False, skel_alpha=0.3)
+        Sd.paths.draw_fake_segments()
+        Sd.paths.draw_paths(alpha=0.5, linewidth=2, smooth=1., path_smooth=None, ioffset=ioffset)
+        Sd.draw_junctions()
+        plut.show(axis_limits=rect)
+
+
+def draw_path_ligatures(Sd: sd.StrokeDecomposition, branch_i, branch_j):
+    ''' Draws the ligatures for branch_i and branch_j, together with tangents
+    and the intermediate connecting (branch) path'''
+    branches = [branch_i] + Sd.paths.branch_path(branch_i, branch_j)[1:-1] + [branch_j]
+    segs = [Sd.paths.get_branch_segment(branch) for branch in branches]
+    C = (sd.fork_concavities(Sd, branches[0][0]) |
+         sd.fork_concavities(Sd, branches[-1][0]))
+    #for i, branch in enumerate(branches):
+    #    fs.draw_branch(Sd.MA, branch, 'k', linewidth=1)
+
+    lig_i, nlig_i, pi, ti = Sd.paths.get_ligature_and_hermite_point(Sd, segs[0], C)
+    lig_j, nlig_j, pj, tj = Sd.paths.get_ligature_and_hermite_point(Sd, segs[-1], C)
+    lig_i.append(nlig_i[0])
+    lig_j.append(nlig_j[0])
+
+    for seg in segs[1:-1]:
+        plut.stroke_poly(sd.segment_to_poly(seg), 'r', closed=False, linewidth=style.lw_thick, linestyle=':')
+
+    for seg in [lig_i, lig_j]:
+        plut.stroke_poly(sd.segment_to_poly(seg), 'r', closed=False, linewidth=style.lw_thick)
+
+    fs.draw_tangent(pi, ti, plut.colors.cyan, 30, linewidth=1)
+    fs.draw_tangent(pj, tj, plut.colors.cyan, 30, linewidth=1)
+
+
+def draw_adjusted_branch_path(Sd: sd.StrokeDecomposition, branch_i, branch_j, adjust=True, CC=[]):
+    ''' Draws the (optionally: adjust) path connecting branch_i to branch_j'''
+    branches = [branch_i] + Sd.paths.branch_path(branch_i, branch_j)[1:-1] + [branch_j]
+    segs = [Sd.paths.get_branch_segment(branch) for branch in branches]
+    if not CC:
+
+        C = (sd.fork_concavities(Sd, branches[0][0]) |
+         sd.fork_concavities(Sd, branches[-1][0]))
+        CC = [C, C]
+
+    intermediate = segs[1:-1]
+    seg_i, seg_j = segs[0], segs[-1]
+    if adjust:
+        seg_i, intermediate, seg_j, _ = sd.adjust_continuous_segments(Sd, seg_i,
+                                                                      seg_j, *CC, intermediate_segments=intermediate)
+        segs = [seg_i] + intermediate + [seg_j]
+    for i, seg in enumerate(segs):
+        sd.draw_path_segment(Sd, seg, plut.default_color(i), linewidth=0, alpha=1, disk_color=np.ones(3)*0.5, disk_alpha=0.25, sample=False)
+    for i, seg in enumerate(segs):
+        sd.draw_path_segment(Sd, seg, plut.default_color(i), linewidth=style.lw_thick, alpha=1, disk_alpha=0.0, sample=False)
+
+def draw_fake_segments(Sd):
+    for i, b in enumerate(Sd.branches):
+        seg = Sd.paths.get_branch_segment(b)
+        color = Sd.paths.branch_colors[sd.BID(b)] #plut.default_color(i)
+        sd.draw_path_segment(Sd, seg, color, linewidth=style.lw_thick, alpha=1, disk_color=np.ones(3)*0.5, disk_alpha=0.15, sample=False)
+# endf
+
+def draw_segmented_segments(Sd):
+    comps = sd.connected_component_subgraphs(Sd.paths.G)
+    for i, comp in enumerate(comps):
+        segs = [Sd.paths.segments[i] for i in comp.nodes()]
+        for seg in segs:
+            color = Sd.paths.branch_colors[sd.segment_to_bid(seg)] #plut.default_color(i)
+            sd.draw_path_segment(Sd, seg, color, linewidth=style.lw_thick, alpha=1, disk_color=np.ones(3)*0.5, disk_alpha=0.15, sample=False)
+#endf
+
+def det22(mat):
+    return mat[0,0] * mat[1,1] - mat[0,1]*mat[1,0]
+
+def screen_length(l):
+    trans = plt.gca().transData.inverted()
+    scale = np.sqrt(det22(trans.get_matrix()))*200
+    return l*scale
+
+def draw_arrow(a, b, clr, pad=0):
+    d = geom.normalize(b - a)
+    a = a + d*pad
+    b = b - d*pad
+    plut.draw_arrow(a, b, clr, linewidth=1)
+
+def draw_concavity(Sd, c):
+    f = Sd.features[c]
+    plut.fill_circle(Sd.fskel.feature_point(c), style.marker_radius, 'r')
+
+def draw_bisector(Sd, c):
+    f = Sd.features[c]
+    d = Sd.fskel.feature_bisector(c)
+    p = Sd.fskel.feature_point(c)
+    draw_arrow(p + d*screen_length(style.tangent_len), p + d*10, plut.colors.cyan)
+
+def draw_tangent(p, t, clr):
+    t = geom.normalize(t)
+    draw_arrow(p, p + t*screen_length(style.tangent_len), clr)
+
+def draw_disqualified(Sd):
+    for branch in Sd.branches:
+        if sd.BID(branch) in Sd.paths.disqualified_branches:
+            sd.draw_branch(Sd, branch, 'r', linestyle=':', linewidth=style.lw_ligature)
+
+def draw_disks(P, R):
+    for p, r in zip(P, R):
+        plut.stroke_circle(p, r, plut.colors.cyan, linewidth=0.25, alpha=0.25)
+    P = np.array(P)
+    plut.stroke_poly(P.T, 'k', closed=False)
+
+def draw_split(Sd, a, b):
+    plut.draw_line(Sd.fskel.feature_point(a), Sd.fskel.feature_point(b), plut.colors.cyan, linestyle=':', linewidth=1.5)
+
+class OutputDraw:
+    def __init__(self):
+        pass
+
+    def draw_entry_pre(self, kind, Sd, output, key, box=None):
+        if kind=='flex':
+            self.draw_pre_flex(Sd, output, key, box)
+        elif kind=='blunt':
+            self.draw_pre_blunt(Sd, output, key, box)
+        else:
+            self.draw_pre(kind, Sd, output, key, box)
+
+    def draw_entry(self, kind, Sd, output, key, box=None):
+        if kind=='flex':
+            self.draw_flex(Sd, output, key, box)
+        elif kind=='blunt':
+            self.draw_blunt(Sd, output, key, box)
+        else:
+            self.draw(kind, Sd, output, key, box)
+
+    def draw_entry_paths(self, kind, Sd, output, key, box=None):
+        self.draw_paths(kind, Sd, output, key, box)
+
+    def draw_pre_flex(self, Sd, output, key, box=None):
+        output = output['junctions'][key]['flex']
+        disks = Sd.MA.graph['disks']
+
+        ligl = output['ligl']
+        ligr = output['ligr']
+        nonligl = output['nonligl']
+        nonligr = output['nonligr']
+        tips = output['tips']
+        mid_points = output['mid_points']
+        pl, tl = output['hpl']
+        pr, tr = output['hpr']
+        ttl = output['ttl']
+        ttr = output['ttr']
+        ins = output['ins']
+        jun = output['jun']
+
+        Sd.draw_shape_and_skeleton(draw_features=False)
+
+        plut.stroke_poly(sd.segment_to_poly(ligl), style.color_ligature, closed=False, linewidth=style.lw_ligature)
+        plut.stroke_poly(sd.segment_to_poly(ligr), style.color_ligature, closed=False, linewidth=style.lw_ligature)
+
+        #sd.draw_branch(Sd, jun.branch, 'r', linewidth=style.lw_ligature)
+        draw_disqualified(Sd)
+        c, = jun.C
+        draw_concavity(Sd, c)
+        draw_bisector(Sd, c)
+
+        draw_arrow(Sd.fskel.feature_point(c), disks[jun.branch[-1]].center, 'k', pad=10)
+        plut.setup(axis_limits=box, axis=False)
+
+    def draw_flex(self, Sd, output, key, box=None):
+        output = output['junctions'][key]['flex']
+        disks = Sd.MA.graph['disks']
+
+        ligl = output['ligl']
+        ligr = output['ligr']
+        nonligl = output['nonligl']
+        nonligr = output['nonligr']
+        tips = output['tips']
+        mid_points = output['mid_points']
+        pl, tl = output['hpl']
+        pr, tr = output['hpr']
+        ttl = output['ttl']
+        ttr = output['ttr']
+        ins = output['ins']
+        jun = output['jun']
+
+        Sd.draw_shape_and_skeleton(draw_features=False)
+
+        #plut.stroke_poly(sd.segment_to_poly(ligl), style.color_ligature, closed=False, linewidth=style.lw_ligature)
+        #plut.stroke_poly(sd.segment_to_poly(ligr), style.color_ligature, closed=False, linewidth=style.lw_ligature)
+
+        c, = jun.C
+        draw_concavity(Sd, c)
+        pc = Sd.fskel.feature_point(c)
+
+        for p in tips:
+            plut.fill_circle(p, style.marker_radius, plut.colors.cyan)
+            plut.draw_line(pc, p, np.ones(3)*0.25, linestyle=':')
+
+        for p in mid_points:
+            plut.fill_circle(p, style.marker_radius, 'b')
+
+        plut.draw_line(pl, ins, np.ones(3)*0.0)#, linestyle=':')
+        plut.draw_line(pr, ins, np.ones(3)*0.0)#, linestyle=':')
+
+        plut.stroke_circle(nonligl[0].p, nonligl[0].r, style.color_disk, linewidth=style.lw_thin)
+        plut.stroke_circle(nonligr[0].p, nonligr[0].r, style.color_disk, linewidth=style.lw_thin)
+
+        plut.setup(axis_limits=box, axis=False)
+
+    def draw_pre_blunt(self, Sd, output, key, box=None):
+        output = output['junctions'][key]['blunt']
+
+        Sd.draw_shape_and_skeleton(draw_features=False)
+        jun = output['jun']
+
+        draw_disqualified(Sd)
+
+        plut.setup(axis_limits=box, axis=False)
+
+    def draw_blunt(self,  Sd, output, key, box=None):
+        output = output['junctions'][key]['blunt']
+        disks = Sd.MA.graph['disks']
+        Sd.draw_shape_and_skeleton(draw_features=False)
+        jun = output['jun']
+        tips = output['tips']
+        tips = output['tips']
+        tip = output['tip']
+        pf, tf = output['hp']
+        r = output['r']
+     
+        #draw_disqualified(Sd)
+        for p in tips:
+            plut.fill_circle(p, style.marker_radius, plut.colors.cyan)
+            q = geom.project(p, pf, tip)
+            #plut.fill_circle(q, 15, 'r')
+            plut.draw_line(p, q, 'r', linestyle=':', linewidth=0.25)
+        plut.stroke_circle(tip, r, style.color_disk, linewidth=style.lw_thin)
+        plut.stroke_circle(disks[key].center, disks[key].r, style.color_disk, linewidth=style.lw_thin)
+
+        plut.draw_line(pf, tip, np.ones(3)*0.0)
+        draw_tangent(pf, tf, plut.colors.cyan)
+        draw_tangent(tip, geom.normalize(tip - pf), plut.colors.cyan)
+
+        plut.setup(axis_limits=box, axis=False)
+
+    def draw_pre(self, kind, Sd, output, key, box=None):
+        output = output['junctions'][key][kind]
+        disks = Sd.MA.graph['disks']
+        jun = output['jun']
+
+        Sd.draw_shape_and_skeleton(draw_features=False)
+
+        #pdb.set_trace()
+        if 'adjustments' in output:
+            for adj in output['adjustments']:
+                ligl = adj['ligl']
+                ligr = adj['ligr']
+                nonligl = adj['nonligl']
+                nonligr = adj['nonligr']
+                if ligl:
+                    plut.stroke_poly(sd.segment_to_poly(ligl), style.color_ligature, closed=False, linewidth=style.lw_ligature)
+                if ligr:
+                    plut.stroke_poly(sd.segment_to_poly(ligr), style.color_ligature, closed=False, linewidth=style.lw_ligature)
+                #ligp = output['prot']['lig']
+                for seg in adj['segs'][1:-1]:
+                    plut.stroke_poly(sd.segment_to_poly(seg),
+                                    style.color_ligature, closed=False, linewidth=style.lw_ligature) #, linestyle=':')
+
+        C = list(jun.C)
+        if len(C)==2:
+            draw_split(Sd, *jun.C)
+        for c in jun.C:
+            draw_concavity(Sd, c)
+
+        plut.setup(axis_limits=box, axis=False)
+
+    def draw(self, kind, Sd, output, key, box=None):
+        output = output['junctions'][key][kind]
+        disks = Sd.MA.graph['disks']
+
+        Sd.draw_shape_and_skeleton(draw_features=False)
+
+        if 'adjustments' in output:
+            for adj in output['adjustments']:
+                ligl = adj['ligl']
+                ligr = adj['ligr']
+                nonligl = adj['nonligl']
+                nonligr = adj['nonligr']
+                pl, tl = adj['hpl']
+                pr, tr = adj['hpr']
+                Pgap, Rgap = adj['Pgap'], adj['Rgap']
+                if ligl:
+                    #plut.stroke_poly(sd.segment_to_poly(ligl), style.color_ligature, closed=False, linewidth=style.lw_ligature)
+                    draw_tangent(pl, tl, plut.colors.cyan)
+                if ligr:
+                    draw_tangent(pr, tr, plut.colors.cyan)
+                draw_disks(Pgap, Rgap)
+
+        plut.setup(axis_limits=box, axis=False)
+
+    def draw_paths(self, kind,  Sd, output, key, box=None):
+        output = output['junctions'][key][kind]
+        Sd.draw_shape_and_skeleton(draw_features=False)
+        Sd.paths.draw_paths(alpha=0.5)
+        plut.setup(axis_limits=box, axis=False)
