@@ -1,0 +1,8 @@
+{
+    "cazzo":1,
+    "params":{
+        "T_junction_weight": {"id":"Tw", "vals":[1.0, 1.1]},
+        "path_sample_smooth": {"id":"sk", "vals":[500.0, 0.0]}
+    },
+    "output_dir": "/home/colormotor/data/strokestyles/hanzi_ranking"
+}

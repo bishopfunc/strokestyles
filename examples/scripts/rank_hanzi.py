@@ -27,14 +27,12 @@ import csfs.path_sym as sym
 import csfs.casa as casa
 import strokestyles.feature_skeleton as fs
 import strokestyles.stroke_decomposition as sd
-import strokestyles.junction_parsing as jp
 from strokestyles.stroke_areas import compute_stroke_areas
 reload(utils)
 reload(sym)
 reload(casa)
 reload(fs)
 reload(sd)
-reload(jp)
 
 # Common argument parsing
 import global_args
@@ -107,6 +105,7 @@ def run(grid_path):
         run_labelling(entry, path)
         if cfg.type == 'svg':
             entry_stats = run_comparison(entry, path)
+            utils.save_json(entry_stats, os.path.join(path, 'stats.json'))
             stats[name] = {}
             stats[name]['params'] = entry
             stats[name]['stats'] = entry_stats
@@ -288,7 +287,7 @@ def run_comparison(entry, path):
             if cur_name:
                 #print(cur_name)
                 if cfg.save_figures:
-                    mfig.end(os.path.join(img_output_dir, cur_name + '.pdf'))
+                    mfig.end(os.path.join(img_output_dir, cur_name + '.pdf'), show=False)
                 else:
                     mfig.end()
 
@@ -367,7 +366,7 @@ def run_comparison(entry, path):
         plut.setup(axis=False, ydown=True)
 
     if cfg.save_figures:
-        mfig.end(os.path.join(img_output_dir, cur_name + '.pdf'))
+        mfig.end(os.path.join(img_output_dir, cur_name + '.pdf'), show=False)
     else:
         mfig.end()
 
@@ -382,11 +381,10 @@ def run_comparison(entry, path):
     print('Glyph Accuracy: %.3f'%glyph_accuracy)
     print('%d perfect glyphs, %d wrong'%(num_perfect, count-num_perfect))
 
-
     return {'iou_av':iou_av, 'iou_av_stroke':iou_av_stroke, 'accuracy':accuracy, 'glyph_accuracy':glyph_accuracy}
 #endf
 
 
 if __name__ == '__main__':
     global_args.parse('hanzi.json')
-    run('./hanzi_rank_grid_learn_5.json')
+    run('./hanzi_rank_grid.json')

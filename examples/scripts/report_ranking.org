@@ -1,0 +1,105 @@
+#+TITLE: Model Ranking
+
+#+BEGIN_SRC python :session :exports results
+from importlib import reload
+import os, sys
+import autograff.utils as utils
+import numpy as np
+import json
+
+#+END_SRC
+
+#+RESULTS:
+
+#+RESULTS:
+
+#+BEGIN_SRC python :session py
+os.path.expanduser("~/data/strokestyles/hanzi_output")
+#+END_SRC
+
+#+RESULTS:
+: /home/colormotor/data/strokestyles/hanzi_output
+
+#+BEGIN_SRC python :session :results output table raw :exports results
+path = os.path.expanduser("~/data/strokestyles/hanzi_output")
+stats_file = os.path.join(path, 'stats.json')
+stats = utils.load_json(stats_file)
+
+param_map = {'T_junction_weight':'$w_T$',
+'T_junction_saliency_thresh':'$\\epsilon_{\\beta T}$',
+'path_sample_smooth':'smooth',
+'junction_model':'model',
+'null_junction_weight':'$w_null$',
+'predict_weight':'$p_w$'}
+
+if stats:
+    header = '| name |'
+    entries = list(stats.values())
+    names = list(stats.keys())
+    row_keys = []
+    for key, val in entries[0]['params'].items():
+        if key in param_map:
+            header += param_map[key] + ' | '
+            row_keys += [key]
+
+    header += ' stroke accuracy |'
+    header += ' glyph accuracy |'
+    header += ' IoU average |'
+    header += ' # correct |'
+    print(header)
+
+    accuracies = [e['stats']['accuracy'] for e in entries]
+    ious = [e['stats']['iou_av'] for e in entries]
+    glyph_accuracies = [e['stats']['glyph_accuracy'] for e in entries]
+    max_accuracy = np.argmax(accuracies)
+    max_iou = np.argmax(ious)
+    max_gaccuracy = np.argmax(glyph_accuracies)
+
+    def boldify_cell(i, maxi, v):
+        cell = ''
+        if i == maxi:
+            cell += '*'
+        cell += '%.3f'%(v)
+        if i == maxi:
+            cell += '*'
+        cell += ' |'
+        return cell
+
+    def val_cell(v):
+        if type(v) == float:
+             return '$%.3f$ |'%(v)
+        else:
+            return str(v) + ' |'
+
+    for i, e in enumerate(entries):
+        row = '|' + names[i] + ' |'
+        for key in row_keys:
+            if not key in e['params']:
+                row = ''
+                break
+            row += val_cell(e['params'][key])
+        if not row:
+            continue
+        row += boldify_cell(i, max_accuracy, e['stats']['accuracy'])
+        row += boldify_cell(i, max_gaccuracy, e['stats']['glyph_accuracy'])
+        row += boldify_cell(i, max_iou, e['stats']['iou_av'])
+        row += val_cell(int(e['stats']['glyph_accuracy']*200))
+        if row:
+            print(row)
+
+#+END_SRC
+
+#+RESULTS:
+[Errno 2]
+[Errno 2]
+[Errno 2]
+[Errno 2]
+>>>
+Unable to load json file:/Users/colormotor/data/strokestyles/hanzi_rank_grid_learn.json/stats.json
+
+#+BEGIN_SRC python :session
+stats
+#+END_SRC
+
+#+RESULTS:
+| params_Tt_0.0_Tw_1.1_m_none_nullw_1.0_p_1.5 | : | (params : (T_junction_saliency_thresh : 0.0 T_junction_weight : 1.1 junction_model : none model_path : ./training_data/datastore_histo_sort_5.json null_junction_weight : 1.0 predict_weight : 1.5) stats : (accuracy : 0.9464897260273972 glyph_accuracy : 0.655 iou_av : 0.9643017016273063 iou_av_stroke : 0.9408483389030988)) | params_Tt_0.0_Tw_1.1_m_random_forest_nullw_1.0_p_1.5 | : | (params : (T_junction_saliency_thresh : 0.0 T_junction_weight : 1.1 junction_model : random_forest model_path : ./training_data/datastore_histo_sort_5.json null_junction_weight : 1.0 predict_weight : 1.5) stats : (accuracy : 0.9658156642146257 glyph_accuracy : 0.73 iou_av : 0.9735353579666964 iou_av_stroke : 0.9592579485787688)) |

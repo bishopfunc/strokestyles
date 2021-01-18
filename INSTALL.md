@@ -1,38 +1,30 @@
-# Global installation steps  
-Compiling both the segmentation code and the interactive application requires cloning four repositories:
+# Global installation steps
+(Note the interactive app is still not part of this new project structure. The striked-out sections of this readme will be updated shortly, when the application will be ready)  
+Compiling both the segmentation code <del>and the interactive application</del> requires cloning four repositories:
 
-- <https://github.com/colormotor/strokestyles> Python segmentation code
-- <https://github.com/colormotor/cautograff> C++ geometry/stroking/stylization library
-- <https://github.com/colormotor/autograff> Various support Python utilites 
-- <https://github.com/colormotor/strokestyles_testbed> Interactive application, runs stroke editing and interactive stylization
+- <https://github.com/autograff-devel/strokestyles> Python segmentation code:
+    - `git clone https://github.com/autograff-devel/strokestyles.git`
+- <https://github.com/autograff-devel/cautograff> C++ geometry/stroking/stylization library
+    - `git clone https://github.com/autograff-devel/cautograff.git`
+- <https://github.com/autograff-devel/autograff> Various support Python utilites 
+    - `git clone https://github.com/autograff-devel/autograff.git`
+- <https://github.com/autograff-devel/csfs> Curvilinear shape features (salient curvature extrema)
+    - `git clone https://github.com/autograff-devel/csfs.git`
+- <del><https://github.com/colormotor/strokestyles_testbed> Interactive application, runs stroke editing and interactive stylization</del>
 
-To simplify setup, clone the repositories with the following directory hierarchy:
-```
-|── python/
-|── └── projects/
-|── |── └── strokestyles/
-|── |── |── └── ...
-|── |── modules/
-|── |── └── autograff/
-|── |── |── └── ...
-|── cautograff/
-|── └── ...
-|── apps/
-|── └── strokestyles_testbed/
-|── |── └── ...
-```
-Where the leafs are the repositories listed above.
 After the steps in this document are completed, refer to the README files in the repositories for mopre specific instructions or some implementation details.
 
 ## Dependencies
-The project currently compiles on OSX only, and requires clang with C++14 support and Python 3. Clang should be automatically installed if also XCode is installed. The C++ binaries are compiled with [cmake](https://cmake.org) and the C++ Python bindings are generated with [swig](http://www.swig.org).
+The project currently compiles on OSX and Linux, and requires clang with C++14 support and Python 3. On OSX, clang should be automatically installed if also XCode is installed. The C++ binaries are compiled with [cmake](https://cmake.org) and the C++ Python bindings are generated with [swig](http://www.swig.org).
 
-The simplest way to install all dependencies is the [Miniconda](https://docs.conda.io/en/latest/miniconda.html) package manager. [Anaconda](https://docs.anaconda.com/anaconda/install/) can also be used, by replacing `miniconda` with `anaconda` where it occurs in the following instructions.
+The simplest way to install all dependencies is the [Miniconda](https://docs.conda.io/en/latest/miniconda.html) package manager. [Anaconda](https://docs.anaconda.com/anaconda/install/) can also be used, by replacing `miniconda` with `anaconda` where it occurs in the following instructions. Skip step 1 if Anaconda/Miniconda is already installed.
 
-### Step 1 - install miniconda
+### Step 1 - Install miniconda
 Download the 64 bit, Python 3.7 version of the Minconda installer [here](https://docs.conda.io/en/latest/miniconda.html). Run the installer, making sure that the installation is made locally, in the user home directory. Miniconda should be installed in the `~/miniconda3/` directory or in `~/opt/miniconda3`. 
 
-### Step 2 - install the dependencies
+This will also install [PIP](https://pypi.org/project/pip/), which is required for some of the Python dependencies.
+
+### Step 2 - Install all the dependencies
 Dependencies are mainly installed from the terminal with the `conda` command. If a terminal session was already active during installation, the session must be restarted for the command to be found.
 
 The following installs all required dependencies for all the project
@@ -44,7 +36,7 @@ conda install -c conda-forge boost
 conda install -c conda-forge scipy
 conda install -c conda-forge matplotlib
 conda install -c conda-forge pillow
-pip install svgpathtools
+pip install git+https://github.com/mathandy/svgpathtools.git
 conda install -c conda-forge networkx
 conda install -c conda-forge fonttools
 conda install -c conda-forge pyclipper
@@ -68,12 +60,37 @@ make -j4
 
 There will be some warnings during the compilation procedure. These should not be worried about and are caused by statically linked external code.
 
+Finally install the resulting Python module with
+```
+cd cautograff
+pip install -e .
+```
+
 Note that the `-j4` option uses four cores for compilation, which is the number of cores on my machine. For a machine with 8 cores, using `-j8` instead may speed up compilation.
 
 Also note that creating the build directory is only necessary the first time the bindings are compiled.
 Call `cmake ..` any time a `CMakeLists.txt` file is modified (e.g. when changing installation paths), and `make -j4` if only existing code has been modified.
 
-### Step 4 - Build the `strokestyles_testbed` application
+### Step 4 - Install the Python modules
+The remaining Python modules necessary for the segmentation procedure can be easily installed with the local `pip install -e .` command. Assuming these have been cloned in the same directory, the procedure would be (in order):
+```
+cd autograff; pip install -e .; cd ..
+cd csfs; pip install -e .; cd ..
+cd strokestyles; pip install -e .; cd ..
+```
+
+### Step 5 - Test the segmentation code
+At this stage the segmentation code should be ready to run.
+For an example segmentation navigate to the `strokestyles/examples/scripts` directory, and then run:
+```
+python strokify.py -i demo.json
+```
+
+For additional details and usage instructions refer to the strokestyles repository [README](https://github.com/
+autograff-devel/strokestyles/README.md)
+
+<del>
+### Step 5 - Build the `strokestyles_testbed` application
 In the terminal, navigate to the `apps/strokestyles_testbed` directory.
 Then compile the application with:
 ```
@@ -88,7 +105,7 @@ The binary is in the `apps/strokestyles_testbed/bin` directory. Navigate to the 
 ./strokestyles_testbed
 ```
 should launch the interactive app, if installation was successful.
-
+</del>
 
 ## Installation path caveats
 The cmake build scripts (`CMakeLists.txt` files) 
