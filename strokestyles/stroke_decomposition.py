@@ -73,6 +73,10 @@ cfg.draw_features = True
 cfg.debug_plot_level = 0
 cfg.stop_at_junctions = False
 
+cfg.debug_flow = False
+cfg.debug_branch_dir = False
+cfg.debug_crossings = False
+
 def debug_plot(Sd, funcs, level, figsize=(4,4), fname='', features=False):
     cfg.debug_plot_level = level
     plt.clf()
@@ -95,40 +99,9 @@ cfg.use_sweepline = (
 cfg.use_gestalt = True
 cfg.use_proximity = True
 cfg.use_ligature_influence_point = True
-cfg.path_sample_smooth = 500 #500 #500 #1000 #500 #5000
-# cfg.curv_score_weight = 0.25
-cfg.morphological_beta = 4  # 10.
-# cfg.null_alpha = 0.25
-cfg.junction_association_weight = 0.25 #25 # 0.25  # 75
-cfg.concavity_cover_weight = 0.5  # 0.35 #75 # Higher breaks M Impact
-cfg.concavity_cover_radius_multiplier = 3
-cfg.beta_cover = 5
-cfg.T_junction_saliency_thresh = 0.0 #3
 cfg.piecewise_elbows = True
-cfg.predict_weight = 1.75
-cfg.branch_saliency_weight = 0.75
-cfg.combined_alpha_func = np.min #np.mean #min does not work, see Kazuraki test chars
-cfg.junction_model = 'random_forest'
-cfg.model_path = ''
-cfg.kernel_size = 5
-cfg.adjusted_weight = 0.1
 
-cfg.distance_falloff = 30 #20 # 15 #25
-
-cfg.T_junction_weight = 1.0 #5 #01
-cfg.null_junction_weight = 0.95 # Check Regensburg F,R, for examples where the weight is useful.
-cfg.global_junction_weight = False
-
-# split influence on significance histogram.
-# however no benefit that justifies added complexity
-cfg.consider_splits_in_histogram = False
-
-cfg.detect_necks = True  # Optionally, detect necks when computing morphological junctions (see label_morphological_junctions call)
-
-cfg.debug_flow = False
-cfg.debug_branch_dir = False
-
-cfg.debug_crossings = False
+cfg.kernel_size = 5 # Kernel size for morphological opening when computing cover score
 
 datastore = DataStore()
 datastore_gt = DataStore()
@@ -2259,8 +2232,10 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
             add_pair(s)
 
         # Create crossing
-        A = [branch for branch in splits[si].branches]
-        B = [branch for branch in splits[sj].branches]
+        # this is still an array in case we may want to use multiple branches (e.g. compound splits)
+        # in the current version the compound branches are collapsed as a preprocess
+        A = [branch for branch in [splits[si].protruding]] #branches]
+        B = [branch for branch in [splits[sj].protruding]] #branches]
 
         glue = set()
         glue_paths = []
@@ -2280,18 +2255,6 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
                 glue |= set(path)
                 branches = reorient_branch_sequence(branches, branch_i[0])
                 branch_paths.append(branches)
-
-                # path = nx.shortest_path(MA, branch_i[0], branch_j[0])
-                # glue |= set(path)
-                # # for va in split_i.intersection_verts:
-                # #     for vb in split_j.intersection_verts:
-                # #         glue_paths.append(nx.shortest_path(MA, va, vb))
-                # glue_paths.append(path)
-                # branches = []
-                # for branch in Sd.branches:
-                #     if not (set(branch) - glue):
-                #         branches.append(branch)
-                # branch_paths.append(reorient_branch_sequence(branches, branch_i[0]))
             # endfor
         # endfor
 
@@ -2300,7 +2263,7 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
             for branch in branch_path:
                 # Sd.grouper.multitrace(branch)
                 branch_path_ids.add(BID(branch))
-                # Marke the branches along path also
+                # Mark the branches along path also
                 # Sd.crossing_branches.add(fs.branch_key(branch))
                 # Sd.crossing_branches.add(fs.branch_key(branch[::-1]))
             # endfor
@@ -2328,12 +2291,6 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
         # discard any split (globally) in the way between a crossing pair
         for a, b in H.edges():
             s = pair(a, b)
-            # for path in glue_paths :
-            #     ins, _ = split_branch_intersections(fskel, path, a, b, do_endpoint=False)
-            #     if ins:
-            #         discarded.add(s)
-            #         break
-
             split = splits[s]
             if split.protruding[1] in glue:
                 discarded.add(s)
@@ -2362,9 +2319,6 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
             splits[si].C[1], splits[sj].C[0]
         )  # pair2 = [hermite_i[1], hermite_j[0]]
 
-        # discarded.add(inferred_1)
-        # discarded.add(inferred_2)
-
         C = set(list(si) + list(sj))
         jun = Junction(
             forks=list(forks),
@@ -2379,14 +2333,12 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
                 "disqualified": disqualified_branches,
                 "crossing_path": glue_paths[0],
             },
-        )  # [a, b])) #hack
+        )
         #
         crossing_output['jun'] = jun
         output['junctions'][pair(A[0][0], B[0][0])] = dict(crossing=crossing_output)
 
         crossings.append(jun)
-        for b in disqualified_branches:
-            Sd.disqualified_branches.add(BID(b))  # [BID(b)] = b
         Sd.junctions.append(jun)
 
     # endfor split pairs
@@ -2398,7 +2350,7 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
         remove_edge_safe(H, a, b)
     # endfor
 
-    # # # # Group opposite branches if only one split is present
+    # (prototype) Group opposite branches if only one split is present
     # for jun, branch_path in zip(crossings, branch_paths):
     #     sa, sb = jun.data['inferred']
     #     si, sj = jun.data['splits']
@@ -2423,8 +2375,6 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
 
     #             remove_edge_safe(H, *sa)
     #             remove_edge_safe(H, *sb)
-
-
 # endf
 
 def sort_forks_by_depth(Sd, forks):
@@ -2436,13 +2386,13 @@ def get_locally_convex_concavities(Sd, split):
     fskel = Sd.fskel
 
     a, b = split.C
-    hpair = split.hermite_pair_side # find_concavity_pair_side_hermite_pairs(fskel, a, b)
+    hpair = split.hermite_pair_side
     midp = (hpair[0][0] + hpair[1][0])/2
 
-    hpair_perp = split.hermite_pair_flow #find_concavity_pair_side_hermite_pairs(fskel, a, b)
+    hpair_perp = split.hermite_pair_flow
     d = geom.perp(geom.normalize(fskel.feature_point(a) - fskel.feature_point(b)))
     f = split.flow_dir
-    db = branch_protruding_direction(Sd, split.protruding, split.C)#!/usr/bin/env python
+    db = branch_protruding_direction(Sd, split.protruding, split.C)
     
     if np.dot(f, d) < 0:
         d = -d
@@ -2554,7 +2504,7 @@ def get_prioritized_fork_data(Sd, H, visited):
     # Prioritization based on split saliency or concavity significance + branch saliency
     scores = []
     for f in forks:
-        score = np.min(branch_saliencies[f])*cfg.branch_saliency_weight
+        score = np.min(branch_saliencies[f]) #*cfg.branch_saliency_weight
         if split_scores[f]:
             score += np.max([s for s in split_scores[f]])
         elif concavities[f]:
@@ -4123,12 +4073,10 @@ def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split,
         branch for branch in branches if BID(branch) != BID(split.protruding)
     ]
 
-    for branch in host_branches:
-        #sal = compute_inv_speed_factor(Sd.fskel, c)
-        # if sal*branch_saliency(Sd, branch) < cfg.T_junction_saliency_thresh:
-        #     return (loscore, None, {}, "no_T_sal")
-        if branch_saliency(Sd, branch) < cfg.T_junction_saliency_thresh:
-           return (loscore, None, {}, "no_T_sal")
+    # for branch in host_branches:
+    #     #sal = compute_inv_speed_factor(Sd.fskel, c)
+    #     if branch_saliency(Sd, branch) < cfg.T_junction_saliency_thresh:
+    #        return (loscore, None, {}, "no_T_sal")
 
     glue_branches = []
     disqualified = []
@@ -4428,16 +4376,16 @@ def shape_to_outline(S):
     return s
 #end
 
-def concavity_area_clip_polygon(Sd, fork, r):
-    disks = Sd.MA.graph["disks"]
-    cenp = disks[fork].center
-    Pfork = []
-    mul = cfg.concavity_cover_radius_multiplier
-    for t in np.linspace(0, np.pi * 2, 51)[:-1]:
-        Pfork.append(cenp + [np.cos(t) * r * mul, np.sin(t) * r * mul])
-    Pfork = np.array(Pfork).T
-    return Pfork
-#endf
+# def concavity_area_clip_polygon(Sd, fork, r):
+#     disks = Sd.MA.graph["disks"]
+#     cenp = disks[fork].center
+#     Pfork = []
+#     mul = cfg.concavity_cover_radius_multiplier
+#     for t in np.linspace(0, np.pi * 2, 51)[:-1]:
+#         Pfork.append(cenp + [np.cos(t) * r * mul, np.sin(t) * r * mul])
+#     Pfork = np.array(Pfork).T
+#     return Pfork
+# #endf
 
 class DiskRasterizer:
     ''' Helper class to rasterise MA disks and stroke path segments'''
@@ -4533,26 +4481,6 @@ class DiskRasterizer:
                 self.draw_path_segment(imdraw, seg, smooth)
         for seg in replacements:
             self.draw_path_segment(imdraw, seg, smooth)
-
-    # def draw_concavity_areas(self, imdraw, fork, C, r, color=255, output={}):
-    #     features = self.Sd.features
-
-    #     disks = self.Sd.MA.graph["disks"]
-
-    #     Pfork = concavity_area_clip_polygon(self.Sd, fork, r)
-
-    #     for c in C:
-    #         f = features[c]
-    #         if color > 0:
-    #             S = clip.intersection(Pfork, f.area)
-    #             clr = int(features[c].saliency*255)
-    #         else:
-    #             S = [f.area]
-    #             clr = color
-    #         for P in S:
-    #             self.draw_polygon(imdraw, P, color=clr)  # f.area)
-
-    #         # self.draw_disks(imdraw, f.MA.nodes(), disks=f.MA.graph['disks'])
 
     def score(self, imdraw1, imdraw2, metric=recall): #fbeta_score(2)):
         # im_src = np.array(imdraw1[0])
@@ -4927,7 +4855,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
     def dbg(v=True):
         rast.debug_draw = v
 
-    # hacky manual labelling for data term
+    # hacky manual labelling for data term in Hanzi
     def store(ind):
         datastore_gt.add(feature_vec, ind)
 

@@ -139,7 +139,7 @@ def run():
         # Save
         if cfg.save_data:
             sd_data.add_entry(Sd, name, char)
-    #endfq
+    #endf
     #
     # Kegger B - null, Kegger M - null, Impact M, HeavyHeap-Regular R is a mess
     #
@@ -152,5 +152,5 @@ def run():
 
 if __name__ == '__main__':
     #global_args.parse('./hanzi_debug.json')
-    global_args.parse('./fonts_debug.json')
+    global_args.parse('./fonts_test.json')
     run()

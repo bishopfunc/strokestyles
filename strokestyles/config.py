@@ -3,7 +3,7 @@
 import os
 import autograff.utils as utils
 import csfs.config as csfconfig
-
+import numpy as np
 import pdb
 
 cfg = lambda : None
@@ -12,14 +12,8 @@ cfg = lambda : None
 cfg.debug_draw = False
 cfg.verbose = False
 
-# Outline analysis
+# Reference input height, assuming a sampling interval of length 1
 cfg.shape_size = 150
-cfg.vma_thresh = 0.5 # 1
-cfg.smoothing = 0.2 # 0.5
-cfg.max_radius_height_ratio = 2.
-cfg.feature_saliency_thresh = 3e-3 #5e-3
-cfg.compute_CSF_axes = False
-cfg.num_sym_passes = 2
 
 # Feature skeleton
 cfg.concavity_influence_k = 0.9 #0.5 # <- concavity influence curve spread
@@ -31,28 +25,37 @@ cfg.concavity_influence_k = 0.9 #0.5 # <- concavity influence curve spread
 cfg.tangent_sleeve_tolerance = 0.15 # 0.15 #2
 
 # Stroke decomposition
-cfg.morpho_ball_threshold = 0.2 #0.5 #0.2     # <- branch saliency histogram 'ball' term, under which a junction must be morphological
 cfg.branch_saliency_thresh = 0.6 #7 #<- was 0.5
-cfg.branch_saliency_lambda = 0.5 
-cfg.T_junction_thresh = 0.2
-cfg.blunt_tip_thresh = 0.6 
+cfg.branch_saliency_lambda = 0.5
 cfg.shortcut_weight = 1. #1. #1 #0.5 # 1 #2.
 cfg.locally_convex_thresh = 15 #15    # <- Degrees, allowed tolerance for bisectors in corner Gestalt comp. and local convexity pruning
 cfg.max_radius_multiplier = 4       # <- maximum allowed distance between forks to construct a split, as a multiple of max MA radius
-cfg.min_split_concavity_saliency = 1e-8     # REMOVE ME
 cfg.min_crossing_concavity_saliency = 0.001 # REMOVE ME
 cfg.crossing_association = 0.12 # 0.15 #0.11 #0.15 # 0.11 #15     #
 cfg.max_crossing_angle = 70.        # <- Maximum allowed angle between two splits to construct a crossing
-cfg.Y_junction_saliency_thresh = 0.05 # <- Minnimum saliency of a concavity to create a Y-junction
+
+# Stroke path smothing
+cfg.path_sample_smooth = 500 # spline smoothing coefficient for constructing paths
+cfg.adjusted_weight = 0.1 # weight for adjusted spine positions
+
+cfg.junction_association_weight = 0.25 # Weight of the the smoothing term when detecting topological junctions
+cfg.distance_falloff = 30 # Distance falloff term for exponential chamfer distance
+
+#cfg.T_junction_saliency_thresh = 0.0 # Optional saliency threshold for T-junctions (DISABLED)
+cfg.branch_saliency_weight = 0.75 # Test deprecated
+cfg.combined_alpha_func = np.min #np.mean #min does not work, see Kazuraki test chars
+
+# Data term
+cfg.junction_model = 'random_forest'
+cfg.model_path = ''
+cfg.predict_weight = 1.75
+
+# Junction type weights (lower value reduces likelihood of match)
+cfg.T_junction_weight = 1.0
+cfg.null_junction_weight = 0.95 # Check Regensburg F,R, for examples where the weight is useful.
+
 cfg.allow_nested_elbows = False     # <- If true, elbows can be nested (e.g. in a letter K)
 cfg.nested_branch_saliency = False  # <- If true, saliency takes into consideration separation of T-junctions
-
-
-cfg.convert_null_to_elbows = True
-
-# Junction parsing
-cfg.ligature_intersection_reg = 0.2
-cfg.elbow_intersection_reg = 0.1 #01
 
 cfg.loaded = False
 
