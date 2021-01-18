@@ -127,7 +127,7 @@ class GridPlot:
                             break
                         else:
                             if save_path:
-                                mfig.end(os.path.join(save_path, cur_name + '_' + key + '.pdf'))
+                                mfig.end(os.path.join(save_path, cur_name + '_' + key + '.pdf'), show=False) #plut.is_interactive())
                             else:
                                 mfig.end() 
                     if not bail:
@@ -163,8 +163,9 @@ class GridPlot:
                 mfig.end(os.path.join(save_path, name + '_' + key + '.pdf'), show=False)
             else:
                 mfig.end(show=False)
-        
-        plt.show()
+
+        if plut.is_interactive(): # Linux does not behave well with showing many figures from cmd line
+            plt.show()
 
         return self.get_stats()
     #endf

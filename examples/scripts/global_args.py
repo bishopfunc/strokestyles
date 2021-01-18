@@ -19,7 +19,7 @@ def parse(fname=default_file):
     args.add_argument('-i', '--input', type=str, default=fname,
                      help='''Determines the input directory for ttf or svg parsing,
                      if a json file is specified instead the directory will be parsed from the json file using the `input path` entry (this works only with fonts)''')
-    args.add_argument('-o', '--output', type=str, default='../output/originals',
+    args.add_argument('-o', '--output', type=str, default='../../output/fonts',
                      help='''Determines the output directory for generted stroke database and images,
                      this will create a 'data' and 'images' directory at the specified location''')
     args.add_argument('--shape_size', type=float, default=cfg.shape_size, #200.,

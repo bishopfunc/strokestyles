@@ -1,9 +1,8 @@
 {
-"input_path": "./../data/fonts",
+"input_path": "./../../data/fonts-default",
 "params":{
     "type":"ttf",
-    "save_figures":true,
-    "start_from":"Vracter_Work"
+    "save_figures":true
 },
 "items":[
 ],
@@ -12,9 +11,10 @@
         "vma_thresh":4.0
     }
 },
-"charz":"",
-"aachars":"ABCDEFGHIJKLMNOPQRSTUVXYZWabcdefghijklmnopqrstuvwxyz123456789",
-"chars":"ABCDEFGHIJKLMNOPQRSTUVXYZW",
+    "notes":"The last entry is the one that will be used, for example swap the following to also parse lower case and numbers",
+    "chars":"ABCDEFGHIJKLMNOPQRSTUVXYZWabcdefghijklmnopqrstuvwxyz123456789",
+    "chars":"ABCDEFGHIJKLMNOPQRSTUVXYZW",
+    "chars":"A",
 "char_map":{},
 "schar_map":{
     "Hebrew Bold":"אבגדהוזחטיכלמנסעפצקרשת",

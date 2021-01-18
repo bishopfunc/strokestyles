@@ -1,4 +1,8 @@
 #%%
+'''
+Runs segmentation and comparison on different combinations of parameters for the Hanzi dataset
+Select input JSON file with parameters at end of file.
+'''
 
 from importlib import reload
 import time, copy, os, sys

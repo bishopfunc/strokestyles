@@ -32,6 +32,7 @@ reload(sym)
 reload(casa)
 reload(fs)
 reload(sd)
+reload(plut)
 
 # Common argument parsing
 import global_args
@@ -65,21 +66,12 @@ def run():
         
     def junction_labelling(gp, S, name, char, glyph_data):
         ''' Callback from GridPlot'''
-        
-        # # Draw CSFs
-        # gp.begin_draw('CSFs')
-        # plut.stroke_shape(S, 'k')
-        # #fs.draw_forks_and_bisectors(fskel)
-        # gp.end_draw()
-        # return
+
 
         config.restore_params()
         if name in cfg.font_params:
             config.params_from_entry(cfg.font_params[name])
-        
-        
-        #sd.datastore.load('./training_data/datastore_histo_sort_5.json', sd.cfg.junction_model)
-        
+
         # CSFs
         with perf_timer('Skeletonization and features') as tt:
             MA, exterior_MA, features = casa.compute_skeleton_and_features(S)
@@ -106,8 +98,9 @@ def run():
         gp.begin_draw('splits')
         Sd.draw_shape_and_skeleton(draw_forks=False)
         sd.plot_edges(Sd.fskel, Sd.selected_splits)
+        gp.end_draw()
 
-        # # Draw labelling
+        # Draw scaffolds
         gp.begin_draw('scaffold')
         Sd.draw_shape_and_skeleton(draw_forks=False, draw_spokes=False, draw_features=False, skel_alpha=0.9)
         Sd.paths.draw_scaffold(alpha=0.5, linewidth=1.5)
@@ -115,7 +108,7 @@ def run():
         #Sd.draw_junctions()
         gp.end_draw()
 
-        # # Draw labelling
+        # # Draw Strokes
         gp.begin_draw('Sd')
         plt.title(name + ' ' + char)
         Sd.draw_shape_and_skeleton(draw_forks=False, draw_spokes=False, draw_features=False, skel_alpha=0.25)
@@ -124,7 +117,8 @@ def run():
         Sd.paths.draw_paths(alpha=0.5, linewidth=1.5, path_smooth=2000)
         Sd.draw_junctions()
         gp.end_draw()
-        
+
+        # Compute and draw areas
         gp.begin_draw('Areas')
         plt.title(name + ' ' + char)
         areas = sa.compute_stroke_areas(Sd)
@@ -135,8 +129,6 @@ def run():
         gp.end_draw()
         # Save
         if cfg.save_data:
-
-            #pdb.set_trace()
             sd_data.add_entry(Sd, name, char)
     #endfq
     #
@@ -150,55 +142,6 @@ def run():
     gp.run(save_path, cfg.start_from)
 
 if __name__ == '__main__':
-    global_args.parse('./hanzi_debug.json')
-    #global_args.parse('./fonts_test.json')
+    #global_args.parse('./hanzi_debug.json')
+    global_args.parse('./fonts.json')
     run()
-
-
-
-# %%
-reload(plut)
-from palettable.colorbrewer.qualitative import Paired_12
-from palettable.tableau import ColorBlind_10, BlueRed_12
-from palettable.cartocolors.qualitative import Prism_10
-
-default_colors = plt.get_cmap('tab20').colors #+ plt.get_cmap('tab20b').colors + plt.get_cmap('tab20c').colors
-
-def print_palette(name, clrs):
-    print(f'\'{name}\':[')
-    for i, clr in enumerate(clrs):
-        if i < len(clrs)-1:
-            print(f'{clr},')
-        else:
-            print(f'{clr}')
-    print(']')
-    plut.figure(3,0.5)
-    for i, clr in enumerate(clrs):
-        plut.fill_rect(geom.make_rect(i,0,1,1), clr)
-    plut.show()
-print_palette('Tabular', default_colors) #plut.categorical['Custom']) #BlueRed_12.mpl_colors)
-
-#print(Dark2_8.mpl_colors)
-
-#%%
-def oriented_mask(pos, side, down, half_w, half_h):
-    a = pos - side*half_w
-    b = pos + side*half_w
-    c = b + down*half_h
-    d = a + down*half_h
-    return np.array([a, b, c, d]).T
-
-cenp = np.zeros(2) + [100,10]
-side = geom.direction(0.3)
-down = geom.perp(side)
-plut.figure(3,3)
-fs.draw_tangent(cenp, side)
-plut.stroke_poly(oriented_mask(cenp, side, down, 100, 30), 'k')
-plut.show()
-#%%
-
-from matplotlib.colors import ListedColormap
-
-cmap = ListedColormap([(0.9,0.2,0.), (0,0,0.2)])
-plt.imshow(np.random.uniform(0, 1, size=(256,256)), cmap=cmap)
-plt.show()

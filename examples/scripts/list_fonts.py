@@ -20,14 +20,10 @@ reload(cmn)
 from strokestyles.common import *
 import csfs.path_sym as sym
 reload(sym)
-import strokestyles.outline_analysis as oa
-reload(oa)
 import strokestyles.feature_skeleton as fs
 reload(fs)
 import strokestyles.stroke_decomposition as sd
 reload(sd)
-import strokestyles.junction_parsing as jp
-reload(jp)
 
 # Common argument parsing
 import global_args

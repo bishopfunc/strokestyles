@@ -1,5 +1,6 @@
 {
     "input_path": "~/Dropbox/fontdata/fonts",
+
     "params":{
         "type":"ttf",
         "save_figures":false,
