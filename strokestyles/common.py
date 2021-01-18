@@ -164,7 +164,7 @@ class GridPlot:
             else:
                 mfig.end(show=False)
 
-        if plut.is_interactive(): # Linux does not behave well with showing many figures from cmd line
+        if not save_path: #plut.is_interactive(): # Linux does not behave well with showing many figures from cmd line
             plt.show()
 
         return self.get_stats()

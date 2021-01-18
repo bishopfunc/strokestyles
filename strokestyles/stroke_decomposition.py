@@ -1917,53 +1917,6 @@ def debug_branch_saliency(Sd, branch, vinv=1, segmentation=False):
     plut.show()
 # endf
 
-def fork_branches_and_saliency(Sd, fork, pie=None, force_segmentation=False):
-    # Find non salient branches
-    unsalient = []
-    saliency = []
-
-    if pie is None:
-        incident = Sd.fork_incident_branches(fork)
-    else:
-        incident = pie.sector_opposite_branches
-
-    def is_t_type(jun):
-        return jun.kind == "T" or (jun.kind == "Y" and jun.data["subtype"] == "T")
-
-    branches = []
-    for branch in incident:
-        # pdb.set_trace()
-        s, is_T = branch_saliency_segmentation(
-            Sd, branch, force_segmentation=force_segmentation
-        )  # fs.branch_saliency(Sd.MA, branch)
-
-        tip_junctions = Sd.junction_types_for_fork(branch[-1])
-        # if set(['T','Y','crossing','flexure','elbow'])&tip_junctions:
-        salient_junctions = ["crossing", "flexure", "elbow", "Y"]
-        if not is_T:
-            salient_junctions.append("T")
-
-        # if set(salient_junctions)&tip_junctions:
-        #    s = max(1, s) # only allow for nested blunt tips
-        # s = min(10,s) # clamp saliency
-        saliency.append(s)
-        branches.append(branch)
-
-    # # Check case of blunnt tips cutting out a branch and making it unsalient
-    # # As examples see Sanvito Pro Light 'E' or Balloon Extra Bold 'R'
-    # unsalient = [branch for i, branch in enumerate(branches) if saliency[i] < cfg.blunt_saliency_thresh]
-    # if len(unsalient) == 3:
-    #     # workaround. 3 unsalient branches may happen near a short square protrusion ending in a t-junction
-    #     # see for example Japanese 3017 'A'
-    #     # which will wrongly be detected as a NULL junction
-    #     # so recompute saliency without connsiderinng T
-    #     saliency = []
-    #     for branch in incident:
-    #         s = branch_saliency(Sd, branch) #fs.branch_saliency(Sd.MA, branch)
-    #         saliency.append(s)
-    return incident, saliency
-# endf
-
 
 def splits_association(Sd, H, si, sj, offset_shape, debug_draw=False):
     """Computes association (good continuation) between a split pair
@@ -3148,34 +3101,15 @@ def sort_ccw(pts):
     I = np.argsort(theta)
     return [pts[i] for i in I]
 
-def disqualify_hierarchy(Sd, seg, branches, output={}):
+def disqualify_hierarchy(Sd, forks, seg, branches, output={}):
     Sd.paths.disqualify(seg, branches)
 
     for b in branches:
-        Sd.morphological_tips.add(b[-1])
-        Sd.disqualified_branches.add(BID(b))
+        if not b[0] in forks:
+            Sd.morphological_tips.add(b[0])
+        if not b[-1] in forks:
+            Sd.morphological_tips.add(b[-1])
 
-
-        # disqualified = [b]
-
-        # # HANZI 28342 won't work with this, need to always disqualify hierarchy
-        # # Other cases?
-        # # if b[-1] in Sd.junction_map:
-        # #     Sd.paths.disqualify(seg, disqualified)
-        # #     continue
-
-        # bids = traverse_disqualified_branches(Sd, b, Sd.branches)
-
-        # for bid in bids:
-        #     Sd.disqualified_branches.add(bid)
-        #     br = Sd.paths.branches[bid]
-        #     Sd.morphological_tips.add(br[0])
-        #     Sd.morphological_tips.add(br[-1])  # HACK
-        #     disqualified.append(Sd.paths.branches[bid])
-
-        # Sd.paths.disqualify(seg, disqualified)
-        # if 'disqualified' in output:
-        #     output['disqualified'] += disqualified
 
 ImScore = namedtuple("Score", "cover concave alpha")
 # loscore = ImScore(-1, 0, 0)
@@ -3475,7 +3409,7 @@ def merge_segment_pair(s1, s2):
     return s1[::-1][:-1] + s2
 
 
-def flexure(rast, fork, pie, saliency, c, forkC, splits, output={}):
+def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
     Sd = rast.Sd
     MA = Sd.MA
     disks = MA.graph["disks"]
@@ -3691,7 +3625,7 @@ def flexure(rast, fork, pie, saliency, c, forkC, splits, output={}):
         if rast.debug_draw:
             plt.cla()
             plut.figure(3, 3)
-            plt.title("strong flexure: %s" % str(score))
+            plt.title("elbow: %s" % str(score))
             Sd.draw_shape_and_skeleton()
             draw_disks(disks, nodes)  # pie.incident_branches)
             draw_path_segments(
@@ -4706,7 +4640,7 @@ def other_junction_paths(Sd, score, jun, segments, _):
         ) and not Sd.is_crossing_branch(jun.data["host_branches"][1]):
             Sd.paths.connect_segments(host_l, host_r)
             Sd.paths.singletrace_segments([host_l, host_r])
-        Sd.paths.disqualify(segments["protruding"], jun.data["disqualified"])
+        disqualify_hierarchy(Sd, jun.forks, segments["protruding"], jun.data["disqualified"])
 
     elif jun.kind == "Y":
         if jun.data["subtype"] == "multi":
@@ -4720,20 +4654,20 @@ def other_junction_paths(Sd, score, jun, segments, _):
             Sd.paths.set_segment(segments["protruding"])
             Sd.paths.connect_segments(*segments["host"])
             Sd.paths.singletrace_segments(segments["host"])
-    elif jun.kind == "flexure" or jun.kind == "elbow":
+    elif jun.kind == "elbow":
         Sd.paths.connect_segments(*segments["segs"])
         # Sd.paths.disqualify(segments['segs'][0], jun.data['disqualified'])
-        disqualify_hierarchy(Sd, segments["segs"][0], jun.data["disqualified"])
+        disqualify_hierarchy(Sd, jun.forks, segments["segs"][0], jun.data["disqualified"])
         Sd.paths.singletrace_segments(segments["segs"])
 
     elif jun.kind == "null":
         Sd.paths.connect_segments(*segments["segs"])
-        # disqualify_hierarchy(Sd, segments['segs'][0], jun.data['disqualified'])
-        Sd.paths.disqualify(segments["segs"][0], jun.data["disqualified"])
+        disqualify_hierarchy(Sd, jun.forks, segments['segs'][0], jun.data['disqualified'])
+        #Sd.paths.disqualify(segments["segs"][0], jun.data["disqualified"])
         Sd.paths.singletrace_segments(segments["segs"])
     elif jun.kind == "blunt":
         Sd.paths.set_segment(segments["seg"])
-        disqualify_hierarchy(Sd, segments["seg"], jun.data["disqualified"])
+        disqualify_hierarchy(Sd, jun.forks, segments["seg"], jun.data["disqualified"])
         Sd.paths.singletrace_segments([segments["seg"]])
 
 
@@ -4824,9 +4758,9 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
             return lambda: Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output=o)
         return lambda: (lo, None, {}, "y_no_c")
 
-    def flex(o={}):
+    def elb(o={}):
         if can_y:  # c is not None: # and split is None:
-            return lambda: flexure(rast, fork, pie, saliency, c, forkC, splits, output=o)
+            return lambda: elbow(rast, fork, pie, saliency, c, forkC, splits, output=o)
         return lambda: (lo, None, {}, "no_flex")
 
     def blunt(sal, o={}):
@@ -4855,7 +4789,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
         weights.append(cfg.T_junction_weight)
 
     # remaining junctions
-    other_keys = ['y0', 'y1', 'y2', 'flex', 'blunt', 'null', 'blunt_seg', 'null_seg']
+    other_keys = ['y0', 'y1', 'y2', 'elbow', 'blunt', 'null', 'blunt_seg', 'null_seg']
     for key in other_keys:
         output[key] = {}
         output[key]['support'] = []
@@ -4865,7 +4799,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
         y(0, output['y0']),
         y(1, output['y1']),
         y(2, output['y2']),
-        flex(output['flex']),
+        elb(output['elbow']),
         blunt(saliency, output['blunt']),
         null(saliency, output['null']),
         blunt(saliency_alt, output['blunt_seg']),
@@ -5022,14 +4956,12 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
     add_junctionf(fork, jun)
 
     if jun.kind == "elbow":
-        Sd.flexures[fork] = jun
+        Sd.elbows[fork] = jun
         pass  # elbow_and_Y_C.add(c)
     elif jun.kind == "blunt":
         Sd.blunt[fork] = jun
         Sd.null_and_blunt[fork] = jun
         Sd.blunt_tips[fork] = jun  # TODO CLEANUP!
-    elif jun.kind == "flexure":
-        Sd.flexures[fork] = jun
     elif jun.kind == "null":
         Sd.null_and_blunt[fork] = jun
         Sd.null[fork] = jun
@@ -5071,7 +5003,7 @@ def label_other_junctions(Sd, H, all_forks, step_data={}, output={}):
 
     Sd.blunt = {}
     Sd.null_and_blunt = {}
-    Sd.flexures = {}
+    Sd.elbows = {}
     Sd.junction_map = defaultdict(list)
     Sd.morphological_tips = set()
     Sd.branch_key_to_T = {}
@@ -5290,6 +5222,7 @@ class PathBuilder:
                 self.set_segment(self.segment_from_branch(branch))
 
         self.disqualified_nodes = set()
+        # All disqualified branches, by ID
         self.disqualified_branches = set()
     # endf
 
@@ -5395,7 +5328,7 @@ class PathBuilder:
 
         return segs
 
-    def reorient_segments(self, segs, branch=None, stop_at_flexure=False):
+    def reorient_segments(self, segs, branch=None, stop_at_flexure=0):
         # First segment
         seg = segs[0]
 
@@ -5405,6 +5338,15 @@ class PathBuilder:
 
         if len(segs) < 2:
             return [seg]
+
+        def stop_cond(seg):
+            if not stop_at_flexure:
+                return False
+            if seg[0].n in self.Sd.elbows:
+                return True
+            if stop_at_flexure > 1 and seg[0].n in self.Sd.null:
+                return True
+            return False
 
         # If no reference branch is given, find a direction that is consistent with
         # the following segment
@@ -5420,8 +5362,10 @@ class PathBuilder:
                 seg = s2[::-1]
             else:
                 seg = s2
-            if stop_at_flexure and (seg[0].n in self.Sd.flexures  or
-                                  seg[0].n in self.Sd.null):
+            # if stop_at_null and (seg[0].n in self.Sd.flexures  or
+            #                       seg[0].n in self.Sd.null):
+            #     break
+            if stop_cond(seg):
                 break
             oriented.append(seg)
         return oriented
@@ -5464,16 +5408,15 @@ class PathBuilder:
         for s in seg_ids:
             segs.append(copy.deepcopy(self.segments[s]))
 
-
         # Usually we terminate the hierarchy at any elbow
-        segs = self.reorient_segments(segs, branch, stop_at_flexure=False)
+        segs = self.reorient_segments(segs, branch, stop_at_flexure=1)
 
         # But in the case of loops, we need to terminate early, otherwise the stroke
         # will be repeated twice which can lead to problems.
         # (e.g. UnYetgul D, last blunt tip giving high cover)
         # A loop is esily detected once that path has been ordered, since it will begin and end with the same node
-        if segs[0][0].n == segs[-1][-1].n:
-            segs = self.reorient_segments(segs, branch, stop_at_flexure=True)
+        if segs[0][0].n != segs[-1][-1].n:
+            segs = self.reorient_segments(segs, branch, stop_at_flexure=2)
 
         disqualified = []
         nodes = self.get_nodes_for_segment_ids(seg_ids[: len(segs)], disqualified)
@@ -5629,18 +5572,19 @@ class PathBuilder:
             candidate_elbows = [
                 n
                 for n in nodes
-                if n in self.Sd.flexures and self.Sd.flexures[n].kind == "elbow"
+                if n in self.Sd.elbows
             ]
             if candidate_elbows:
                 start_node = self.sort_nodes_top_left(candidate_elbows)
             else:
+                # No elbows, use NULL junctions as candidate flexures
                 candidate_flexures = [
                     n
                     for n in nodes
-                    if n in self.Sd.flexures and self.Sd.flexures[n].kind == "flexure"
+                    if n in self.Sd.null
                 ]
                 if candidate_flexures:
-                    start_node = self.sort_nodes_top_left(candidate_elbows)
+                    start_node = self.sort_nodes_top_left(candidate_flexures)
                 else:
                     start_node = self.sort_nodes_top_left(list(nodes.keys()))
             start = nodes[start_node][0]
@@ -5660,13 +5604,22 @@ class PathBuilder:
         segs = self.reorient_segments(segs)
         return segments_to_path(segs)
 
+    def get_paths(self):
+        comps = list(connected_component_subgraphs(self.G))
+        paths = []
+        for comp in comps:
+            path = self.find_path(comp)
+            segs = self.reorient_segments([self.segments[sid] for sid in path])
+            path = segments_to_path(segs)
+            paths.append(path)
+        return path
+
     def get_piecewise_segments(self, path):
         segs = self.reorient_segments([self.segments[sid] for sid in path])
         pieces = [[segs[0]]]
         for seg in segs[1:]:
             if (
-                seg[0].n in self.Sd.flexures
-                and self.Sd.flexures[seg[0].n].kind == "elbow"
+                seg[0].n in self.Sd.elbows
             ):
                 pieces.append([seg])
             else:
@@ -5674,6 +5627,8 @@ class PathBuilder:
         return pieces
 
     def discard_glue_paths(self):
+        ''' After segmentations, some paths can remain that only cover the multitraced branches of crossings
+        These should be removed to finalise segmentation'''
         comps = list(connected_component_subgraphs(self.G))
         discarded = set()
         for comp in comps:
@@ -5867,9 +5822,7 @@ class StrokeDecomposition:
 
         self.fskel = fskel
 
-        self.flexures = {}  # fskel.flexure_nodes
-        # self.initial_flexures = fskel.flexure_nodes #<- Need to store this, since we might be adding flexures for
-        self.flexure_nodes = {}  # set(fskel.flexure_nodes.keys())
+        # self.flexures = {}  # fskel.flexure_nodes
         # self.fskel.assign_fork_concavities() #<- hack need to recompute fskel again
         self.branches = graph_branches(
             self.MA
@@ -5878,8 +5831,6 @@ class StrokeDecomposition:
         self.branches_for_incidence = self.branches
 
         self.paths = PathBuilder(self, self.branches)
-
-        self.disqualified_branches = set()
 
         self.protruding_directions = {}
 
@@ -6198,8 +6149,6 @@ def draw_blunt_tip(Sd, blunt, r=10):
     plut.fill_centered_rect(
         disks[fork].center, [w, w], colors.blunt, alpha=1.0, zorder=1000
     )
-
-
 # endf
 
 

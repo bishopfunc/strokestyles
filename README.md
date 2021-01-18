@@ -8,13 +8,12 @@ Specifically, this project depends on the  [autograff](https://github.com/autogr
 C++ library.
 
 ## Running
-The segmentation scripts are located in and should be executed from the `/scripts` directory. There are three main scripts:
+The segmentation scripts are located in and should be executed from the `examples/scripts` directory. There are two main scripts:
 
-- `label_junctions.py`: Performs junction labelling and segmentation
-- `parse_junctions.py`: Extracts strokes from the output of junction labelling
-- `strokify.py`: Runs both scripts one after the other.
+- `strokify.py`: Performs stroke segmentation
+- `rank_hazi.py`: Preforms segmentation and comparison for the [makemeahanzi dataset](https://github.com/skishore/makemeahanzi), over a grid of paramters.
 
-The file [global_args.py](https://github.com/colormotor/strokestyles/scripts/global_args.py) defines default paramters that are common to all scrips (e.g. input/output directories for segmentation data). 
+The file [global_args.py](https://github.com/autograff-devel/strokestyles/examples/scripts/global_args.py) defines default paramters that are common to all scrips (e.g. input/output directories for segmentation data). 
 
 #### With JSON configuration
 The suggested method to run the scripts is using a JSON configuration file as an input, e.g. with the provided settings:

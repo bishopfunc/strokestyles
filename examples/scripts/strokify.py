@@ -143,5 +143,5 @@ def run():
 
 if __name__ == '__main__':
     #global_args.parse('./hanzi_debug.json')
-    global_args.parse('./fonts.json')
+    global_args.parse('./fonts_debug.json')
     run()

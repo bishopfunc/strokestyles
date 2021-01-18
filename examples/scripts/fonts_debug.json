@@ -26,7 +26,6 @@
 
 
         "items":[["Kazuraki SP2N L", "来を変" ]],
-    "items":[["Adobe Hebrew Bold","מ"]],
 
     "items":[["Kazuraki SP2N L", "を" ]],
     "items":[["Kazuraki SP2N L", "来を変" ]],
@@ -48,6 +47,7 @@
     "items":[["HWT Geometric", "B"]],
     "items":[["Manicotti Regular", "BAR"]],
     "items":[["Moderne Fraktur", "EF"]], "c":"EF are nice examples of MA rectification",
+    "items":[["Adobe Hebrew Bold","מ"]],
 
     "c":["Impact Q is an example of how considering fork for ligature can break things",
          "Wander where is a counter-example sure there is one"],
