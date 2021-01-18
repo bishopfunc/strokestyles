@@ -129,7 +129,7 @@ class GridPlot:
                             if save_path:
                                 mfig.end(os.path.join(save_path, cur_name + '_' + key + '.pdf'), show=False) #plut.is_interactive())
                             else:
-                                mfig.end() 
+                                mfig.end()
                     if not bail:
                         self.figs[key] = plut.MultiFigure()
                         self.figs[key].begin(max_cols=self.max_cols, title=name + ' ' + key , size=self.figsize, id=key)

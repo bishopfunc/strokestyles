@@ -52,11 +52,11 @@ def parse(fname=default_file):
     config.setup_cfg(args_cfg)
     config.cfg.loaded = True
 
-    # If running from terminal always save figures
-    if sys.stdin.isatty():
-        print("Running from terminal, saving figures to:")
-        print(config.cfg.output)
-        config.cfg.save_figures = True
+    # # If running from terminal always save figures
+    # if sys.stdin.isatty():
+    #     print("Running from terminal, saving figures to:")
+    #     print(config.cfg.output)
+    #     #config.cfg.save_figures = True
 
 
 # %%

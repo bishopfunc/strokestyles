@@ -118,8 +118,8 @@ def run():
         Sd.draw_shape_and_skeleton(draw_forks=False, draw_spokes=False, draw_features=False, skel_alpha=0.25)
         #Sd.grouper.draw_groups(Sd, alpha=0.5)
         #Sd.paths.draw_scaffold()
-        Sd.paths.draw_paths(alpha=0.5, linewidth=1.5, path_smooth=2000)
-        Sd.draw_junctions()
+        Sd.paths.draw_paths(alpha=0.5, linewidth=1.5, path_smooth=1000)
+        #Sd.draw_junctions()
         gp.end_draw()
 
         # Compute and draw areas
@@ -145,12 +145,12 @@ def run():
     #
     print("Running label junctions")
     gp = GridPlot(iterator, junction_labelling, figsize=(2.5,2.5), max_cols=3)
-    save_path = '' 
+    save_path = ''
     if cfg.save_figures:
         save_path = img_output_dir
     gp.run(save_path, cfg.start_from)
 
 if __name__ == '__main__':
     #global_args.parse('./hanzi_debug.json')
-    global_args.parse('./fonts.json')
+    global_args.parse('./demo.json')
     run()
