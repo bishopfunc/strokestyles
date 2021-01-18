@@ -1,3 +1,4 @@
+from importlib import reload
 import matplotlib.pyplot as plt
 import autograff.plut as plut
 import autograff.geom as geom
@@ -5,7 +6,9 @@ from autograff.graph import graph_branches, branch_contour
 import networkx as nx
 import numpy as np
 import matplotlib.pyplot as plt
-from . import outline_analysis as oa 
+import csfs.casa as casa
+
+reload(plut)
 
 def draw_all_feature_tangents(fskel, clr='r', signs=[-1]):
     points = fskel.MA.graph['points']
@@ -36,16 +39,15 @@ def draw_branch(MA, branch, clr='r', linewidth=1.):
     P = branch_contour(branch, vpos)
     plut.stroke_poly(P, clr, closed=False, linewidth=linewidth)
     
-    
 
 ##############################################################################
 ## Debug-draw utils, useful for plotting while in PDB
 def debug_branches(MA, branch):
     plt.cla()
-    plt.figure(figsize=(8,8))
+    plt.figure(figsize=(4,4))
     shape = MA.graph['shape']
     plut.stroke_shape(shape, 'k')
-    oa.draw_skeleton(MA, alpha=0.5)
+    casa.draw_skeleton(MA, alpha=0.5)
 
 
     vpos = MA.graph['vpos']
@@ -67,7 +69,8 @@ def debug_branches(MA, branch):
 
 def draw_forks_and_bisectors(fskel, forks=[]):
     MA = fskel.MA
-
+    points_to_nodes = fskel.points_to_nodes
+    flat = fskel.flat_shape
     disks = MA.graph['disks']
     if not forks:
         forks = [n for n in MA.nodes() if MA.degree(n) > 2]
@@ -80,6 +83,14 @@ def draw_forks_and_bisectors(fskel, forks=[]):
         p = fskel.feature_point(i)
         b = fskel.feature_bisector(i)
         draw_tangent(p, b, 'c')
+
+        a, b = f.anchors
+        if a in points_to_nodes:
+            plut.draw_line(flat.flat[:,a], disks[points_to_nodes[a]].center, 'r')
+        if b in points_to_nodes:
+            plut.draw_line(flat.flat[:,b], disks[points_to_nodes[b]].center, 'r')
+                
+        #plut.draw_line(disks[])
 #endf
 
 def draw_forks(fskel_or_MA, forks=[], draw_ids=False):
@@ -95,9 +106,9 @@ def draw_forks(fskel_or_MA, forks=[], draw_ids=False):
     for fork in forks:
         plut.fill_circle(disks[fork].center, disks[fork].r, 'c', alpha=0.3)
         if draw_ids:
-            plt.text(*disks[fork].center+[20,20], '%d'%(fork), color='k')   
+            plt.text(*disks[fork].center+[30,30], '%d'%(fork), color='k', fontsize=6)
 
-def debug_forks(fskel_or_MA, forks=[]):
+def debug_forks(fskel_or_MA, forks=[], figsize=(6,6)):
     if type(fskel_or_MA) == nx.Graph:
         MA = fskel_or_MA
     else:
@@ -105,10 +116,10 @@ def debug_forks(fskel_or_MA, forks=[]):
 
     disks = MA.graph['disks']
     
-    plt.cla()
-    plt.figure(figsize=(8,8))
+    plt.clf()
+    plt.figure(figsize=figsize)
     plut.stroke_shape(MA.graph['shape'], 'k')
-    oa.draw_skeleton(MA)
+    casa.draw_skeleton(MA)
     draw_forks(MA, forks, True)
     plut.show(axis_limits=geom.bounding_box(MA.graph['shape'], 100))
 #endf
@@ -116,45 +127,46 @@ def debug_forks(fskel_or_MA, forks=[]):
 
 
 def debug_skeleton(MA):
-    plt.cla()
-    plt.figure(figsize=(6,6))
+    plt.clf()
+    plt.figure(figsize=(4,4))
     plut.stroke_shape(MA.graph['shape'], 'k', alpha=0.5, linestyle=':')
     vpos = MA.graph['vpos']    
     SMA = [branch_contour(branch, vpos) for branch in graph_branches(MA)]
     plut.stroke_shape(SMA, 'k', closed=False, alpha=0.7)
     plut.show(axis_limits=geom.bounding_box(MA.graph['shape'], 100))
-    #oa.draw_skeleton(fskel.MA_full, clr='m', alpha=0.2)
-    #oa.draw_skeleton(fskel.MA, 'r', alpha=1.)
+    #casa.draw_skeleton(fskel.MA_full, clr='m', alpha=0.2)
+    #casa.draw_skeleton(fskel.MA, 'r', alpha=1.)
 #endf
 
-def debug_hermite_pair(fskel, hermite_pair):
-    plt.cla()
-    plt.figure(figsize=(9,9))
+def debug_hermite_pair(fskel, hermite_pair, l=200):
+    plt.clf()
+    plt.figure(figsize=(4,4))
     fskel.draw_shape_and_skeleton()
-    draw_tangent(*hermite_pair[0], 'r')
-    draw_tangent(*hermite_pair[1], 'b')
+    draw_tangent(*hermite_pair[0], 'r', l)
+    draw_tangent(*hermite_pair[1], 'b', l)
             
     plut.show(axis_limits=geom.bounding_box(fskel.shape, 100))
 #endf
 
             
-def draw_tangent(p, v, clr='#009FE3', len=80, alpha=1., scale=5, linewidth=1.):
-    plut.draw_arrow(p, p + v*len, clr, alpha=alpha, scale=scale, linewidth=linewidth)
+def draw_tangent(p, v, clr='#009FE3', len=80, alpha=1., scale=5, linewidth=2., zorder=None):
+    plut.draw_arrow(p, p + v*len, clr, alpha=alpha, linewidth=linewidth, zorder=zorder)
+    #plut.fancy_arrow(p, p + v*len, clr, alpha=alpha, linewidth=linewidth)
     #plut.draw_line(p, p + v*len, clr, alpha=alpha, linewidth=linewidth)
     
 
-def debug_tangent(fskel, p, v):
-    plt.cla()
-    plt.figure(figsize=(6,6))
+def debug_tangent(fskel, p, v, l=200):
+    plt.clf()
+    plt.figure(figsize=(3,3))
     fskel.draw_shape_and_skeleton()
-    draw_tangent(p, v, 'r')
+    draw_tangent(p, v, 'r', l)
     plut.show(axis_limits=geom.bounding_box(fskel.shape, 100))
 #endf
 
 
 def debug_tangents(fskel, clr='r', signs=[-1]):
-    plt.cla()
-    plt.figure(figsize=(6,6))
+    plt.clf()
+    plt.figure(figsize=(3,3))
     fskel.draw_shape_and_skeleton()
     draw_all_feature_tangents(fskel, clr, signs)        
     plut.show()

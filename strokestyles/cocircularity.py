@@ -12,7 +12,8 @@ I0 = lambda x: i0(x)
 def ernst_association( p1, v1, p2, v2, r0,
     sigma_a = .27,  # tolerance to co-circularity; chosen to be optimal from doi:10.1371/journal.pcbi.1002520.g006
     sigma_b = .47,  # curvature; chosen to be optimal from doi:10.1371/journal.pcbi.1002520.g007 assuming a typo in reporting .57
-    flip_first = False
+                     flip_first = False,
+                     flip_second = False,
     ):
     ''' Association field as described in 
         Ernst et al. (2012) Optimality of Human Contour Integration
@@ -21,6 +22,8 @@ def ernst_association( p1, v1, p2, v2, r0,
         '''
     if flip_first:
         v1 = -v1
+    if flip_second:
+        v2 = -v2
 
     theta_1 = np.arctan2(v1[1], v1[0])
     theta_2 = np.arctan2(v2[1], v2[0])
@@ -50,6 +53,9 @@ def ernst_association( p1, v1, p2, v2, r0,
     #             geom.von_mises(beta/2, 1./sigma_a**2, alpha + np.pi)*geom.von_mises(beta/2, 1./sigma_b**2, np.pi))
 
     A = Ad*At
+
+    if np.isnan(A):
+        A = 0
     return A
 
 ## utils

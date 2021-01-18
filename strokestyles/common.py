@@ -18,10 +18,9 @@ from collections import defaultdict
 brk = pdb.set_trace
 
 colors = lambda: None
-colors.blunt = geom.vec(247., 147., 30.)/255
+colors.blunt = geom.vec(0., 247., 30.)/255
 colors.elbow = geom.vec(255., 0., 0.)/255
 
-    
 class perf_timer:
     def __init__(self, name=''):
         if name:
@@ -39,7 +38,7 @@ class perf_timer:
 
 
 class GridPlot:
-    def __init__(self, iterator, callback, figsize=(2.3,2.3), max_cols=5):
+    def __init__(self, iterator, callback, figsize=(2.3,2.3), max_cols=5, single_figure=False):
         self.iterator = iterator
         self.callback = callback
         self.timing = {}
@@ -50,7 +49,8 @@ class GridPlot:
         self.figsize = figsize
         self.max_cols = max_cols
         self.glyph_data = {}
-        
+        self.single_figure = single_figure
+
     def get_stats(self):
         stats = {key: np.mean(vals) for key, vals in self.timing.items()}
         for key, t in stats.items():
@@ -111,7 +111,7 @@ class GridPlot:
                 self.glyph_data = {}
                 
             def new_fig_cond():
-                if kind == 'ttf':
+                if kind == 'ttf' and not self.single_figure:
                     return name != cur_name
                 else:
                     return k > 25 or cur_name == ''
@@ -160,11 +160,12 @@ class GridPlot:
         
         for key, mfig in self.figs.items():
             if save_path:
-                mfig.end(os.path.join(save_path, name + '_' + key + '.pdf'))
+                mfig.end(os.path.join(save_path, name + '_' + key + '.pdf'), show=False)
             else:
-                mfig.end()
+                mfig.end(show=False)
         
-        
+        plt.show()
+
         return self.get_stats()
     #endf
 #endcls
@@ -381,6 +382,7 @@ def iterate_chars(font_inds, chars):
 class FontIterator:
     ''' Iterate TTF fonts in dir'''
     def __init__(self, path):
+        path = os.path.expanduser(path)
         self.db = ttf.FontDatabase(path)
         print('Initializing font databse:')
         self.db.list_font_names()
@@ -439,6 +441,7 @@ class FontIterator:
 class SvgIterator:
     ''' Iterate svg's in dir'''
     def __init__(self, path, flip_y=True):
+         path = os.path.expanduser(path)
          self.paths = [f for f in utils.files_in_dir(path) if '.svg' in f]
          self.flip_y = flip_y
          self.type = 'svg'
@@ -490,6 +493,72 @@ class ShapeStructureIterator:
                 continue
             yield load_shape_structure(path, size=size, flip_y=self.flip_y), utils.filename_without_ext(path), ' ', {'height': 900, 'width': 900, 'ratio': 1., 'target_size': 900}
 #endcls
+
+class DataStore:
+    def __init__(self, path=''):
+        self.data = dict(X=[], y=[])
+        self.clf = None
+        if path:
+            self.load(path)
+
+    def add(self, x, y):
+        if self.data['X'] and len(x) != len(self.data['X'][-1]):
+            print('wrong input size')
+            return
+        self.data['X'].append(x)
+        self.data['y'].append(y)
+
+    def learn(self, model='random_forest'):
+        from sklearn.datasets import load_iris
+        from sklearn.linear_model import LogisticRegression
+        from sklearn.ensemble import RandomForestClassifier, AdaBoostClassifier
+        from sklearn.tree import DecisionTreeClassifier
+        from sklearn.gaussian_process import GaussianProcessClassifier
+        from sklearn.gaussian_process.kernels import RBF
+        from sklearn.discriminant_analysis import QuadraticDiscriminantAnalysis
+
+        if model=='none':
+            self.clf = None
+            return
+
+        if not self.data['X']:
+            print("Can't learn, empty dataset")
+            return
+
+        X, y = np.array(self.data['X']), np.array(self.data['y'])
+        #self.clf = LogisticRegression(random_state=0).fit(X, y)
+        if model=='random_forest':
+            self.clf = RandomForestClassifier(max_depth=5, n_estimators=50, random_state=0)
+            #self.clf = RandomForestClassifier(max_depth=5, n_estimators=10)
+        elif model=='ada_boost':
+            self.clf = AdaBoostClassifier()
+        else:
+            self.clf = AdaBoostClassifier()
+        # self.clf = QuadraticDiscriminantAnalysis()
+        # self.clf = DecisionTreeClassifier()
+        # self.clf = GaussianProcessClassifier(1.0 * RBF(0.1))
+        self.clf.fit(X, y)
+
+    def predict(self, x):
+        x = np.array(x)
+        if self.clf is None:
+            return -1
+        yhat = self.clf.predict(x.reshape(1,-1))[0]
+        return yhat
+
+    def predict_proba(self, x):
+        x = np.array(x)
+        if self.clf is None:
+            return []
+        p = self.clf.predict_proba(x.reshape(1,-1))[0]
+        return p
+
+    def save(self, path):
+        utils.save_json(self.data, path)
+
+    def load(self, path, model='random_forest'):
+        self.data = utils.load_json(path)
+        self.learn(model)
 
 class FontDataSource:
     ''' Save/Load data for a font to a folder
@@ -847,9 +916,3 @@ def sort_paths(paths, reversable=True, column_major=True, key=lambda xy, p:  (hy
         else:
             result.append(transpose(path))
     return result
-
-
-
-    
-
-    
