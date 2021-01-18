@@ -14,14 +14,14 @@ import json
 #+RESULTS:
 
 #+BEGIN_SRC python :session py
-os.path.expanduser("~/data/strokestyles/hanzi_output")
+os.path.expanduser("~/data/strokestyles/hanzi_ranking")
 #+END_SRC
 
 #+RESULTS:
 : /home/colormotor/data/strokestyles/hanzi_output
 
 #+BEGIN_SRC python :session :results output table raw :exports results
-path = os.path.expanduser("~/data/strokestyles/hanzi_output")
+path = os.path.expanduser("~/data/strokestyles/hanzi_ranking")
 stats_file = os.path.join(path, 'stats.json')
 stats = utils.load_json(stats_file)
 
@@ -90,6 +90,11 @@ if stats:
 #+END_SRC
 
 #+RESULTS:
+| name                            | $\epsilon_{\beta T}$ | $w_T$   | $w_null$ | stroke accuracy | glyph accuracy | IoU average | # correct |
+| params_Tt_0.0_Tw_1.0_nullw_0.95 | $0.000$              | $1.000$ | $0.950$  |           0.962 |          0.865 |       0.977 |       173 |
+| params_Tt_0.0_Tw_1.0_nullw_1.0  | $0.000$              | $1.000$ | $1.000$  |           0.962 |          0.865 |       0.977 |       173 |
+| params_Tt_0.0_Tw_1.1_nullw_0.95 | $0.000$              | $1.100$ | $0.950$  |         *0.966* |        *0.880* |     *0.979* |       176 |
+| params_Tt_0.0_Tw_1.1_nullw_1.0  | $0.000$              | $1.100$ | $1.000$  |           0.966 |          0.880 |       0.979 |       176 |
 [Errno 2]
 [Errno 2]
 [Errno 2]
