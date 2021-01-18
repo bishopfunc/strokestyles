@@ -5612,7 +5612,7 @@ class PathBuilder:
             segs = self.reorient_segments([self.segments[sid] for sid in path])
             path = segments_to_path(segs)
             paths.append(path)
-        return path
+        return paths
 
     def get_piecewise_segments(self, path):
         segs = self.reorient_segments([self.segments[sid] for sid in path])
@@ -6167,8 +6167,6 @@ def draw_flexure(Sd, jun, radius=20):
     f = features[fi]
     plut.stroke_circle(f.center, f.r, plut.colors.magenta)
     # draw_branch(Sd, jun.branch, 'c', linewidth=0.5, linestyle=':')
-
-
 # endf
 
 

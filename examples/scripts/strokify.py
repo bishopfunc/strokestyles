@@ -25,7 +25,9 @@ import csfs.casa as casa
 import strokestyles.feature_skeleton as fs
 import strokestyles.stroke_decomposition as sd
 import strokestyles.stroke_areas as sa
+import strokestyles.glyph_export as ge
 
+reload(ge)
 reload(sa)
 reload(utils)
 reload(sym)
@@ -52,6 +54,8 @@ def run():
     sd_data = FontDataSource(os.path.join(cfg.output, 'data/labelling'), 'sd')
     # output images
     img_output_dir = utils.create_dir(os.path.join(cfg.output, 'images/labelling')) 
+    # glyph (json) directory
+    glyph_dir = utils.create_dir(os.path.join(cfg.output, 'data/glyphs'))
 
     if cfg.type == 'svg':
         src = SvgIterator(cfg.input_path, cfg.flip_y)
@@ -127,6 +131,11 @@ def run():
         for i, area in enumerate(areas):
             plut.fill_shape(area, plut.default_color(i), alpha=0.75)
         gp.end_draw()
+
+        print('Building glyph')
+        glyph, glyph_name = ge.create_glyph(Sd, areas, name, char)
+        utils.save_json(glyph, os.path.join(glyph_dir, glyph_name + '.json'))
+
         # Save
         if cfg.save_data:
             sd_data.add_entry(Sd, name, char)
