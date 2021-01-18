@@ -86,7 +86,7 @@ For an example segmentation navigate to the `strokestyles/examples/scripts` dire
 python strokify.py -i demo.json
 ```
 
-For additional details and usage instructions refer to the strokestyles repository [README](https://github.com/autograff-devel/strokestyles/README.md) 
+For additional details and usage instructions refer to the strokestyles repository [README](https://github.com/autograff-devel/strokestyles/blob/master/README.md) 
 
 <del>
 ### Step 5 - Build the `strokestyles_testbed` application

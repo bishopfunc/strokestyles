@@ -13,7 +13,7 @@ The segmentation scripts are located in and should be executed from the `example
 - `strokify.py`: Performs stroke segmentation
 - `rank_hanzi.py`: Preforms segmentation and comparison for the [makemeahanzi dataset](https://github.com/skishore/makemeahanzi), over a grid of paramters.
 
-The file [global_args.py](https://github.com/autograff-devel/strokestyles/examples/scripts/global_args.py) defines default parameters that are common to all scrips (e.g. input/output directories for segmentation data). 
+The file [global_args.py](https://github.com/autograff-devel/strokestyles/blob/master/examples/scripts/global_args.py) defines default parameters that are common to all scrips (e.g. input/output directories for segmentation data). 
 
 
 #### With JSON configuration
@@ -30,11 +30,11 @@ will execute the same procedure only on the font "Old London" with the character
 
 By default, the output data and result-images will be saved in the `/output/default` directory. 
 
-The entries defined in the configuration file determine the input and output directories, the input data type (SVG or TTF) and other optional paramters if desired. See the provided files [fonts.json](https://github.com/colormotor/strokestyles/scripts/fonts.json) and [fonts_debug.json](https://github.com/colormotor/strokestyles/scripts/fonts_debug.json) for reference. 
+The entries defined in the configuration file determine the input and output directories, the input data type (SVG or TTF) and other optional paramters if desired. See the provided files [fonts.json](https://github.com/autograff-devel/strokestyles/blob/master/examples/scripts/fonts.json) and [demo.json](https://github.com/autograff-devel/strokestyles/blob/master/examples/scripts/demo.json) for reference. 
 
 Again, the `fonts.json` file will process all fonts provided in the `./data/fonts-default` directory. By default, the scripts generate their output in the `./output/default` directory, which is created if it does not exist.
 The directory contains an `images` subdirectory, containing pdf for the segmentation results together with the intermediate steps, and a `data` subdirectory containing the segmentation data.
-The most useful segmentation output is contained in the `data/glyphs` directory. Each segmented glyph is stored as a JSON file, and the details for the format can be found in [this document](https://github.com/autograff-devel/strokestyles/SEGMENTATION_FORMAT.md).
+The most useful segmentation output is contained in the `data/glyphs` directory. Each segmented glyph is stored as a JSON file, and the details for the format can be found in [this document](https://github.com/autograff-devel/strokestyles/blob/master/SEGMENTATION_FORMAT.md).
 
 - `input_path` (string): <br>
 Determines a directory where either TTF or SVG files are located (relative to the script)
@@ -42,8 +42,8 @@ Determines a directory where either TTF or SVG files are located (relative to th
 Contains additional parameters, e.g:
   - `type` (string, default `"ttf"`): Defines the type of the input, either `"ttf"` or `"svg"`.
   - `output` (string, optional): Defines the directory where output files and image are generated (relative to script)
-  - Other optional script paramters are defined in [scripts/global_args.py](https://github.com/colormotor/strokestyles/scripts/global_args.py) 
-  - Optional segmentation-specific paramters are defined in [strokestyles/config.py](https://github.com/colormotor/strokestyles/strokestyles/config.py). 
+  - Other optional script paramters are defined in [scripts/global_args.py](https://github.com/autograff-devel/strokestyles/blob/master/examples/scripts/global_args.py) 
+  - Optional segmentation-specific paramters are defined in [strokestyles/config.py](https://github.com/autograff-devel/strokestyles/blob/master/strokestyles/config.py). 
   
 - `items` (array, default `[]`): <br>
 optionally contains a list of inputs to process. For TTF files, this is the actual font name, which may differ from the filename. For SVG files, the name corresponds is the filename without the extension. For fonts, it is possible to define an input with a subset of characters by using an array notation like `["Arial Bold", "ABC"]`.
@@ -67,14 +67,14 @@ An example setup could be:
 "chars":  "K"
 }
 ```
-This will process the fonts located in `./../../data/fonts`, and output to the the non-default directory `~/data/segmentation_data` and will use a good continuation threhold for crossings of $0.15$ (see [strokestyles/config.py](https://github.com/colormotor/strokestyles/strokestyles/config.py) for the available paramters and brief descriptions of their purpose).
+This will process the fonts located in `./../../data/fonts`, and output to the the non-default directory `~/data/segmentation_data` and will use a good continuation threhold for crossings of $0.15$ (see [strokestyles/config.py](https://github.com/autograff-devel/strokestyles/blob/master/strokestyles/config.py) for the available paramters and brief descriptions of their purpose).
 
 #### Without JSON configuration
 A script can be run also without a JSON configuration, by specifying a directory and other paramters as command-line arguments. E.g. 
 ```
-python strokify.py -i ../data/svgs -o ~/labelling --type="svg"
+python strokify.py -i ../../data/svgs -o ~/labelling --type="svg"
 ```
-Will run the junction labelling script on SVG files contained in the  `../data/svgs` directory and output results to ` ~/labelling`.
+Will run the junction labelling script on SVG files contained in the  `../../data/svgs` directory and output results to ` ~/labelling`.
 
 #### Running interactively
 The scripts can also be run interactively in a IPython/Jupyter session, for example in an IDE such as [Spyder](https://www.spyder-ide.org) or [VSCode](https://code.visualstudio.com) with the appropriate Jupyter extensions. This can be convient for test and debug purposes. The scripts contain "code blocks" (delimited with the standard `#%%` comments) which can be executed in an interactive session. When running a script interactively, make sure that the current interpreter path is set to the script directory. 
@@ -93,21 +93,19 @@ To perform the comparisons with then
 ```
 python rank_hanzi.py -i hanzi_rank_grid.json
 ``` 
-Note that the [scripts/hanzi.json](https://github.com/colormotor/strokestyles/scripts/hanzi.json) configuration can be used as a reference on how to set additional segmentation-specific paramters.
+Note that the [scripts/hanzi.json](https://github.com/autograff-devel/strokestyles/blob/master/examples/scripts/hanzi.json) configuration can be used as a reference on how to set additional segmentation-specific paramters.
 
 ## Strokestyles module file structure
-The module heavily depends on the [autograff](https://github.com/colormotor/autograff) for alot of its functionality (geometry processing, utilities), including the computation of medial axes and Curvilinear Shape Features (CSFs, see [here](https://github.com/colormotor/autograff/tree/master/symmetry)).
-
-### outline_analysis.py
-Contains functions for interior/exterior medial axis generation/processing and CSF analysis.
-Medial axes are stored as networkx graphs, with additional properties contained in the graphs dictionary.
-As an example for a medial axis `MA` the corresponding disks are stored as `MA.graph['disks']`.
+The module heavily depends on the [autograff](https://github.com/colormotor/autograff) for alot of its functionality (geometry processing, utilities), on the Curvilinear Shape Features module (CSFs, see [here](https://github.com/autograff-devel/csfs)) and on Python bindings of [C++ code](https://github.com/autograff-devel/cautograff) for intersection computations.
 
 ### feature_skeleton.py
 Contains the `FeatureSkeleton` object, which abstracts most of the steps described in section 4 of the paper. That is extended medial axes, access to CSFs and corresponding features, and mappings between CSFs and medial axis forks. Note that in the code the "extended" medial axis is considered as a default, and is assigned to a variable simply named `MA`.
 
 ### stroke_decomposition.py
 Contains the core of the segmetation procedure, which is done through the `StrokeDecomposition` object. It takes a `FeatureSkeleton` as an input identifies junctions and constructs stroke paths. 
+
+### stroke_areas.py
+Computes stroke areas, given a `StrokeDecomposition` object. 
 
 ### cocircularity.py
 Contains code for association field (good continuation) computations.
