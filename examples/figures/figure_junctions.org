@@ -1,0 +1,437 @@
+#+TITLE: Overview
+#+PROPERTY: header-args    :exports results
+
+#+BEGIN_SRC jupyter-python :session py
+from importlib import reload
+_r = reload
+import os, sys, json, copy
+import module_paths
+reload(module_paths)
+import autograff.svg as svg
+import autograff.plut as plut
+import autograff.geom as geom
+import autograff.utils as utils
+import autograff.ttf as ttf
+import time, copy, os, sys
+import pdb
+import numpy as np
+import matplotlib.pyplot as plt
+
+import csfs.casa as casa
+import strokestyles.feature_skeleton as fs
+import strokestyles.stroke_decomposition as sd
+import strokestyles.common as cmn
+import strokestyles.config as config
+import strokestyles.debug_plot as dp
+reload(config)
+_r(casa); _r(fs); _r(sd); _r(dp)
+data_path = lambda f: os.path.join("/Users/colormotor/Dropbox/fontdata/svg/junctions", f)
+#font_db = ttf.FontDatabase(data_path('fonts'))
+#font_db.list_font_names()
+
+
+def create_stroke_decomposition(input, size=150, flip_y=False, union=False):
+    if type(input) == tuple:
+        db, name, char = input
+        shape, glyph_data = cmn.load_glyph(db, name, char, size)
+    elif '.svg' in input:
+        shape, glyph_data = cmn.load_svg(input, size=size, flip_y=flip_y, union=union)
+    MA, exterior_MA, features = casa.compute_skeleton_and_features(shape)
+    fskel = fs.FeatureSkeleton(shape, MA, exterior_MA, glyph_data)
+    Sd = sd.StrokeDecomposition(fskel)
+    #
+    #pdb.set_trace()
+    return Sd
+
+entries = [dict(name='elbow.svg', fork=217, Sd=None, Sd_pre=None, kind='elbow'),
+           dict(name='blunt.svg', fork=1588, Sd=None, Sd_pre=None, kind='blunt')]
+
+mfig = plut.MultiFigure()
+mfig.begin()
+for entry in entries:
+    mfig.add_subplot()
+    plt.title(entry['name'])
+    Sd = create_stroke_decomposition(data_path(entry['name']))
+    entry['Sd_pre'] = copy.deepcopy(Sd)
+    output = {}
+    Sd.label_junctions(output=output)
+    entry['Sd'] = Sd
+    entry['output'] = output
+    Sd.draw_shape_and_skeleton(draw_features=False)
+    fs.draw_forks(Sd.fskel, draw_ids=True)
+    plut.setup()
+mfig.end()
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+#+begin_example
+Computing voronoi skeleton: elapsed time 173.700
+Computing concavities and convexities: elapsed time 792.647
+Computing voronoi skeleton: elapsed time 259.023
+Computing concavities and convexities: elapsed time 1312.558
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/numpy/core/fromnumeric.py:3372: RuntimeWarning: Mean of empty slice.
+  return _methods._mean(a, axis=axis, dtype=dtype,
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/numpy/core/_methods.py:170: RuntimeWarning: invalid value encountered in double_scalars
+  ret = ret.dtype.type(ret / rcount)
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/numpy/core/_methods.py:233: RuntimeWarning: Degrees of freedom <= 0 for slice
+  ret = _var(a, axis=axis, dtype=dtype, out=out, ddof=ddof,
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/numpy/core/_methods.py:194: RuntimeWarning: invalid value encountered in true_divide
+  arrmean = um.true_divide(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/numpy/core/_methods.py:226: RuntimeWarning: invalid value encountered in double_scalars
+  ret = ret.dtype.type(ret / rcount)
+No concavities!
+#+end_example
+[[file:./.ob-jupyter/4332e3653fcd801fef6abf7de3fa84008296e43a.png]]
+:END:
+
+#+BEGIN_SRC jupyter-python :session py
+from matplotlib.gridspec import GridSpec
+reload(plut)
+
+
+marker_radius = 7
+tangent_len = 70
+lw_ligature = 1.5
+
+def draw_arrow(a, b, clr, pad=0):
+    d = geom.normalize(b - a)
+    a = a + d*pad
+    b = b - d*pad
+    plut.draw_arrow(a, b, clr, linewidth=1)
+def draw_concavity(Sd, c):
+    f = Sd.features[c]
+    plut.fill_circle(Sd.fskel.feature_point(c), marker_radius, 'r')
+
+def draw_bisector(Sd, c):
+    f = Sd.features[c]
+    d = Sd.fskel.feature_bisector(c)
+    p = Sd.fskel.feature_point(c)
+    draw_arrow(p + d*tangent_len, p + d*10, plut.colors.cyan)
+
+def draw_tangent(p, t, clr):
+    t = geom.normalize(t)
+    draw_arrow(p, p + t*tangent_len, clr)
+
+def draw_disqualified(Sd):
+    for branch in Sd.branches:
+        if sd.BID(branch) in Sd.paths.disqualified_branches:
+            sd.draw_branch(Sd, branch, 'r', linestyle=':', linewidth=lw_ligature)
+
+def draw_pre_elbow(entry):
+    if entry['name'] in entry_boxes:
+        box = entry_boxes[entry['name']]
+    else:
+        box = None
+
+    Sd, Sd_pre = entry['Sd'], entry['Sd_pre']
+    fork = entry['fork']
+    output = entry['output']['other_junctions'][fork]['flex']
+    disks = Sd.MA.graph['disks']
+
+    ligl = output['ligl']
+    ligr = output['ligr']
+    nonligl = output['nonligl']
+    nonligr = output['nonligr']
+    tips = output['tips']
+    mid_points = output['mid_points']
+    pl, tl = output['hpl']
+    pr, tr = output['hpr']
+    ttl = output['ttl']
+    ttr = output['ttr']
+    ins = output['ins']
+    jun = output['jun']
+
+    Sd.draw_shape_and_skeleton(draw_features=False)
+
+    plut.stroke_poly(sd.segment_to_poly(ligl), dp.style.color_ligature, closed=False, linewidth=lw_ligature)
+    plut.stroke_poly(sd.segment_to_poly(ligr), dp.style.color_ligature, closed=False, linewidth=lw_ligature)
+
+    #sd.draw_branch(Sd, jun.branch, 'r', linewidth=lw_ligature)
+    draw_disqualified(Sd)
+    c, = jun.C
+    draw_concavity(Sd, c)
+    draw_bisector(Sd, c)
+
+    draw_arrow(Sd.fskel.feature_point(c), disks[jun.branch[-1]].center, 'k', pad=10)
+    plut.setup(axis_limits=box, axis=True)
+
+def draw_elbow(entry):
+    if entry['name'] in entry_boxes:
+        box = entry_boxes[entry['name']]
+    else:
+        box = None
+
+    Sd, Sd_pre = entry['Sd'], entry['Sd_pre']
+    fork = entry['fork']
+    output = entry['output']['other_junctions'][fork]['flex']
+    disks = Sd.MA.graph['disks']
+    ligl = output['ligl']
+    ligr = output['ligr']
+    nonligl = output['nonligl']
+    nonligr = output['nonligr']
+    tips = output['tips']
+    mid_points = output['mid_points']
+    pl, tl = output['hpl']
+    pr, tr = output['hpr']
+    ttl = output['ttl']
+    ttr = output['ttr']
+    ins = output['ins']
+    jun = output['jun']
+
+    Sd.draw_shape_and_skeleton(draw_features=False)
+
+    #plut.stroke_poly(sd.segment_to_poly(ligl), dp.style.color_ligature, closed=False, linewidth=lw_ligature)
+    #plut.stroke_poly(sd.segment_to_poly(ligr), dp.style.color_ligature, closed=False, linewidth=lw_ligature)
+
+    c, = jun.C
+    draw_concavity(Sd, c)
+    pc = Sd.fskel.feature_point(c)
+
+    for p in tips:
+        plut.fill_circle(p, marker_radius, plut.colors.cyan)
+        plut.draw_line(pc, p, np.ones(3)*0.25, linestyle=':')
+
+    for p in mid_points:
+        plut.fill_circle(p, marker_radius, 'b')
+
+    plut.draw_line(pl, ins, np.ones(3)*0.0)#, linestyle=':')
+    plut.draw_line(pr, ins, np.ones(3)*0.0)#, linestyle=':')
+
+
+    #draw_tangent(pl, tl, plut.colors.cyan)
+    #draw_tangent(ins, ttl, plut.colors.cyan)
+    #draw_tangent(pr, tr, 'm')
+    #draw_tangent(ins, ttr, 'm')
+    plut.stroke_circle(nonligl[0].p, nonligl[0].r, dp.style.color_disk, linewidth=dp.style.lw_thin)
+    plut.stroke_circle(nonligr[0].p, nonligr[0].r, dp.style.color_disk, linewidth=dp.style.lw_thin)
+
+    plut.setup(axis_limits=box, axis=False)
+
+def draw_paths_elbow(entry):
+    if entry['name'] in entry_boxes:
+        box = entry_boxes[entry['name']]
+    else:
+        box = None
+
+    Sd, Sd_pre = entry['Sd'], entry['Sd_pre']
+    fork = entry['fork']
+    output = entry['output']['other_junctions'][fork]['flex']
+    Sd.draw_shape_and_skeleton(draw_features=False)
+    Sd.paths.draw_paths(alpha=0.5)
+    plut.setup(axis_limits=box, axis=False)
+
+def draw_pre_blunt(entry):
+    if entry['name'] in entry_boxes:
+        box = entry_boxes[entry['name']]
+    else:
+        box = None
+
+    Sd, Sd_pre = entry['Sd'], entry['Sd_pre']
+    fork = entry['fork']
+    output = entry['output']['other_junctions'][fork]['blunt']
+
+    Sd.draw_shape_and_skeleton(draw_features=False)
+    jun = output['jun']
+
+    draw_disqualified(Sd)
+
+    plut.setup(axis_limits=box, axis=True)
+
+def draw_blunt(entry):
+    if entry['name'] in entry_boxes:
+        box = entry_boxes[entry['name']]
+    else:
+        box = None
+
+    Sd, Sd_pre = entry['Sd'], entry['Sd_pre']
+    fork = entry['fork']
+    output = entry['output']['other_junctions'][fork]['blunt']
+
+    Sd.draw_shape_and_skeleton(draw_features=False)
+    jun = output['jun']
+
+    draw_disqualified(Sd)
+
+    plut.setup(axis_limits=box, axis=True)
+
+def draw_paths_blunt(entry):
+    if entry['name'] in entry_boxes:
+        box = entry_boxes[entry['name']]
+    else:
+        box = None
+
+    Sd, Sd_pre = entry['Sd'], entry['Sd_pre']
+    fork = entry['fork']
+    output = entry['output']['other_junctions'][fork]['blunt']
+    Sd.draw_shape_and_skeleton(draw_features=False)
+    Sd.paths.draw_paths(alpha=0.5)
+    plut.setup(axis_limits=box, axis=False)
+
+def draw_pre_t(entry):
+    if entry['name'] in entry_boxes:
+        box = entry_boxes[entry['name']]
+    else:
+        box = None
+
+    Sd, Sd_pre = entry['Sd'], entry['Sd_pre']
+    fork = entry['fork']
+    output = entry['output']['other_junctions'][fork]['t']
+    disks = Sd.MA.graph['disks']
+
+    ligl = output['host']['ligl']
+    ligr = output['host']['ligr']
+    nonligl = output['host']['nonligl']
+    nonligr = output['host']['nonligr']
+    ligp = output['prot']['lig']
+
+
+    Sd.draw_shape_and_skeleton(draw_features=False)
+
+    plut.stroke_poly(sd.segment_to_poly(ligl), dp.style.color_ligature, closed=False, linewidth=lw_ligature)
+    plut.stroke_poly(sd.segment_to_poly(ligr), dp.style.color_ligature, closed=False, linewidth=lw_ligature)
+
+    #sd.draw_branch(Sd, jun.branch, 'r', linewidth=lw_ligature)
+    draw_disqualified(Sd)
+    c, = jun.C
+    draw_concavity(Sd, c)
+    draw_bisector(Sd, c)
+
+    draw_arrow(Sd.fskel.feature_point(c), disks[jun.branch[-1]].center, 'k', pad=10)
+    plut.setup(axis_limits=box, axis=True)
+
+def draw_t(entry):
+    if entry['name'] in entry_boxes:
+        box = entry_boxes[entry['name']]
+    else:
+        box = None
+
+    Sd, Sd_pre = entry['Sd'], entry['Sd_pre']
+    fork = entry['fork']
+    output = entry['output']['other_junctions'][fork]['t']
+    disks = Sd.MA.graph['disks']
+    ligl = output['ligl']
+    ligr = output['ligr']
+    nonligl = output['nonligl']
+    nonligr = output['nonligr']
+    tips = output['tips']
+    mid_points = output['mid_points']
+    pl, tl = output['hpl']
+    pr, tr = output['hpr']
+    ttl = output['ttl']
+    ttr = output['ttr']
+    ins = output['ins']
+    jun = output['jun']
+
+    Sd.draw_shape_and_skeleton(draw_features=False)
+
+    #plut.stroke_poly(sd.segment_to_poly(ligl), dp.style.color_ligature, closed=False, linewidth=lw_ligature)
+    #plut.stroke_poly(sd.segment_to_poly(ligr), dp.style.color_ligature, closed=False, linewidth=lw_ligature)
+
+    c, = jun.C
+    draw_concavity(Sd, c)
+    pc = Sd.fskel.feature_point(c)
+
+    for p in tips:
+        plut.fill_circle(p, marker_radius, plut.colors.cyan)
+        plut.draw_line(pc, p, np.ones(3)*0.25, linestyle=':')
+
+    for p in mid_points:
+        plut.fill_circle(p, marker_radius, 'b')
+
+    plut.draw_line(pl, ins, np.ones(3)*0.0)#, linestyle=':')
+    plut.draw_line(pr, ins, np.ones(3)*0.0)#, linestyle=':')
+
+
+    #draw_tangent(pl, tl, plut.colors.cyan)
+    #draw_tangent(ins, ttl, plut.colors.cyan)
+    #draw_tangent(pr, tr, 'm')
+    #draw_tangent(ins, ttr, 'm')
+    plut.stroke_circle(nonligl[0].p, nonligl[0].r, dp.style.color_disk, linewidth=dp.style.lw_thin)
+    plut.stroke_circle(nonligr[0].p, nonligr[0].r, dp.style.color_disk, linewidth=dp.style.lw_thin)
+
+    plut.setup(axis_limits=box, axis=False)
+
+def draw_paths_t(entry):
+    if entry['name'] in entry_boxes:
+        box = entry_boxes[entry['name']]
+    else:
+        box = None
+
+    Sd, Sd_pre = entry['Sd'], entry['Sd_pre']
+    fork = entry['fork']
+    output = entry['output']['other_junctions'][fork]['t']
+    Sd.draw_shape_and_skeleton(draw_features=False)
+    Sd.paths.draw_paths(alpha=0.5)
+    plut.setup(axis_limits=box, axis=False)
+
+entry_boxes = {'elbow.svg':geom.make_rect(800, 100, 320, 300),
+               'blunt.svg':geom.make_rect(800, 850, 360, 300),
+}
+
+
+#+END_SRC
+
+#+BEGIN_SRC jupyter-python :session py
+pre_funcs = {v['kind']:eval('draw_pre_' + v['kind']) for v in entries}
+funcs = {v['kind']:eval('draw_' + v['kind']) for v in entries}
+path_funcs = {v['kind']:eval('draw_paths_' + v['kind']) for v in entries}
+
+n = len(entries)
+w = 1.5
+gs = GridSpec(n, 3)
+plut.figure(3*w, n*w)
+for i, entry in enumerate(entries):
+    plt.subplot(gs[i,0])
+    pre_funcs[entry['kind']](entry)
+    plt.subplot(gs[i,1])
+    funcs[entry['kind']](entry)
+    plt.subplot(gs[i,2])
+    path_funcs[entry['kind']](entry)
+plt.show()
+#+END_SRC
+
+#+RESULTS:
+[[file:./.ob-jupyter/171005f2a6affe69e06a889a3651dc5aaa580cc8.png]]
+
+#+BEGIN_SRC jupyter-python :session py
+reload(plut)
+import matplotlib.patches as patches
+
+def det22(mat):
+    return mat[0,0] * mat[1,1] - mat[0,1]*mat[1,0]
+
+def arrow(a, b, clr, lw=1):
+    #trans =   plt.gca().transAxes.inverted()
+    trans = plt.gca().transAxes.inverted() #+ plt.gca().transData
+    #trans = (plt.gcf().transFigure + plt.gca().transAxes).inverted()
+    #print(trans.get_matrix()) #1./det22(trans.get_matrix()))#plt.gcf().dpi_scale_trans)
+    scale = np.sqrt(det22(trans.get_matrix()))*10000
+    print(scale)
+    head_width = (lw*0.3)*scale
+    head_length = (lw*0.3)*scale
+    a, b = np.array(a), np.array(b)
+    d = b - a
+    b = b - geom.normalize(d)*head_length*0.5
+    d = b - a
+    b = b - geom.normalize(d)*head_length*0.5
+
+    plut.draw_line(a, b , clr, linewidth=lw)
+    plt.arrow(a[0], a[1], d[0], d[1], lw=1, overhang=0.2, head_width=head_width, head_length=head_length, length_includes_head=True, fc='k', ec='none')
+
+for w in [2,4]:
+    plut.figure(w,w)
+
+    #print(plt.gca().get_renderer_cache()) #plt.gcf().renderer.__dict__.keys())
+    #plut.fancy_arrow([0,50], [200,90], 0.5, 'r')
+    plut.draw_arrow([0,50], [200,90], 'r')
+    plut.draw_arrow([0,50], [200,90+4], 'k')
+    plut.fill_circle([0,50], 5, 'c')
+    plut.show()
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+[[file:./.ob-jupyter/363366b7eb7a23d54ced7198bdbbd15116ec6bbd.png]]
+[[file:./.ob-jupyter/91dfb8b505d358904eb1d92d0b81bda1c7604fbd.png]]
+:END:

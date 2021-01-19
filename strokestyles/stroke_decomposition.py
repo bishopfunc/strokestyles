@@ -2336,7 +2336,10 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
         )
         #
         crossing_output['jun'] = jun
-        output['junctions'][pair(A[0][0], B[0][0])] = dict(crossing=crossing_output)
+        output['junctions'][frozenset([A[0][0],
+                                       A[0][-1],
+                                       B[0][0],
+                                       B[0][-1]])] = dict(crossing=crossing_output)
 
         crossings.append(jun)
         Sd.junctions.append(jun)
@@ -3178,7 +3181,7 @@ def blunt_tip(rast, fork, pie, saliency, c, forkC, splits, output={}):
     path = Sd.paths.path_with_replacements(segments_and_hierarchy[0][0], [seg])
     rast.draw_path_segment(im2, path, output)
 
-    alpha = hermite_association(Sd, pf, tf, tip, geom.normalize(tip - pf))
+    #alpha = hermite_association(Sd, pf, tf, tip, geom.normalize(tip - pf))
 
     if cfg.debug_plot_level == 1:
         for p in tips:
@@ -3192,7 +3195,7 @@ def blunt_tip(rast, fork, pie, saliency, c, forkC, splits, output={}):
 
     output['support'] = local_outline_segments(Sd, rast, im1, [branch], local_outline_concavities(Sd, forkC, fork)) # branches, forkC)
 
-    score = compute_score(rast, im1, im2, output['support'], alpha, weight=1)
+    score = compute_score(rast, im1, im2, output['support'], alpha=0., weight=1)
     # score = ImScore(rast.score(im1, im2, imc, fbeta_score(cfg.morphological_beta)), alpha*cfg.morpho_association_weight)
 
     if rast.debug_draw:
@@ -3269,31 +3272,11 @@ def null_junction(rast, fork, pie, saliency, c, forkC, splits, output={}):
 
     merged = merge_segment_pair(*segments)
 
-    # # For scoring
-    # if c is not None:
-    #     root_key = [fs.branch_key(br) for br in branches
-    #             if pie.is_feature_in_opposite_sector(c, br)][0]
-    #     if (fs.branch_key(branches[0]) != root_key):
-    #         c = None
-
 
     path = Sd.paths.path_with_replacements(
         segments_and_hierarchy[1][0][::-1] + segments_and_hierarchy[2][0], segments
     )
 
-
-    # for s in segments_and_hierarchy[1:]:
-    #    rast.draw_path_segments(im2, s[0]) #merge_segment_pair(*segments))
-
-    # bl = other_branches[0][1:]
-    # if len(bl) > 2:
-    #     bl = bl[1:]
-    # pl, tl = branch_protruding_hermite_point(Sd, bl, forkC, consider_fork=True)  # , forkC, consider_fork=True)
-    # br = other_branches[1][1:]
-    # if len(br) > 2:
-    #     br = br[1:]
-    # pr, tr = branch_protruding_hermite_point(Sd, br, forkC, consider_fork=True)  # , forkC, consider_fork=True)
-    #
 
     output['hpl'] = (pl, tl)
     output['hpr'] = (pr, tr)
@@ -3303,14 +3286,12 @@ def null_junction(rast, fork, pie, saliency, c, forkC, splits, output={}):
         im2 = rast.create_image()
         rast.draw_disks(im1, nodes)  # pie.incident_branches)
         rast.draw_path_segment(im2, path, output)
-
-
-        alpha = hermite_association(Sd, pl, tl, pr, tr)
+        #alpha = hermite_association(Sd, pl, tl, pr, tr)
 
         #output['support'] = local_outline_segments(Sd, rast, im1, branches, forkC)
         output['support'] = local_outline_segments(Sd, rast, im1, other_branches, local_outline_concavities(Sd, forkC, fork))
 
-        score = compute_score(rast, im1, im2, output['support'], alpha, weight=1) #0.9)
+        score = compute_score(rast, im1, im2, output['support'], 0., weight=1) #0.9)
         # score = ImScore(rast.score(im1, im2, imc, fbeta_score(cfg.morphological_beta)), alpha*cfg.morpho_association_weight) #cfg.null_alpha)
         if casa.is_casa_only_branch(Sd.MA, branches[0]):
             score = ImScore(10, 10, 0)
@@ -3376,10 +3357,18 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
     if Sd.fskel.concavity_influence(
         c, disks[root_branch[-1]].center
     ) < Sd.fskel.influence_func(np.cos(geom.radians(60))):
-        return (loscore, None, {}, "flx_align")
+        return (loscore, None, {}, "elb_align")
 
-    if casa.is_casa_only_branch(Sd.MA, root_branch):
-        return (loscore, None, {}, "flx_casa")
+    # # CASA only branch (these are actually processed early)
+    # if casa.is_casa_only_branch(Sd.MA, root_branch):
+    #     return (loscore, None, {}, "elb_casa")
+
+    # Lower saliency bound (except for root)
+    for i, sal in enumerate(saliency):
+        if i==iroot:
+            continue
+        if sal < cfg.lower_branch_saliency_bound:
+            return (loscore, None, {}, 'elb_sal')
 
     segments_and_hierarchy = [
         Sd.paths.get_branch_segment_and_hierarchy(branch, output=output) for branch in branches
@@ -3471,12 +3460,6 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
     if res:
         tip = np.mean(tips, axis=0)
 
-        # d = geom.normalize(tip - cpos)
-        # if (np.dot(ins - tip, d) > disks[root_branch[-1]].r*2):
-        #    ins = tip
-        # if geom.distance(tip, ins) > disks[root_branch[-1]].r*2:
-        #    ins = tip
-
         segments[0][0].p = ins
         segments[1][0].p = ins
 
@@ -3544,12 +3527,12 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
         mask = create_stroke_mask(ins, t2, t1, r2, r1)
         rast.draw_path_segment(im2, path_2, output, mask=mask)
 
-        alpha_l = hermite_association(
-            Sd, pl, tl, ins, geom.normalize(ins - pl)
-        )
-        alpha_r = hermite_association(
-            Sd, pr, tr, ins, geom.normalize(ins - pr)
-        )
+        # alpha_l = hermite_association(
+        #     Sd, pl, tl, ins, geom.normalize(ins - pl)
+        # )
+        # alpha_r = hermite_association(
+        #     Sd, pr, tr, ins, geom.normalize(ins - pr)
+        # )
 
         output['ttl'] = geom.normalize(ins - pl)
         output['ttr'] = geom.normalize(ins - pr)
@@ -3563,13 +3546,12 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
             plut.stroke_circle(nonligr[0].p, nonligr[0].r, dp.style.color_disk, linewidth=dp.style.lw_thin)
             
 
-        #alpha = min(alpha_l, alpha_r)
-        alpha = cfg.combined_alpha_func([alpha_l, alpha_r])
+        # alpha = cfg.combined_alpha_func([alpha_l, alpha_r])
 
         #output['support'] = local_outline_segments(Sd, rast, im1, branches, forkC)
         output['support'] = local_outline_segments(Sd, rast, im1, pie.incident_branches, local_outline_concavities(Sd, forkC, fork))
 
-        score = compute_score(rast, im1, im2, output['support'], alpha) #min(alpha_l, alpha_r))
+        score = compute_score(rast, im1, im2, output['support'], 0.) #min(alpha_l, alpha_r))
         # score = ImScore(rast.score(im1, im2, imc, fbeta_score(cfg.morphological_beta)), alpha) #min(alpha_l, alpha_r)) #0)
 
         if rast.debug_draw:
@@ -3638,6 +3620,11 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
 
     # root_branch = pie.incident_branches[i_root]
     # root_sector = pie.opposite_sectors[fs.branch_key(root_branch)]
+
+    # All branches must have saliency greater than the T/Y junction threshold
+    for sal in saliency:
+        if sal < cfg.lower_branch_saliency_bound:
+            return (loscore, None, {}, 'ny_sal')
 
     # Root must be salient
     if (branch_saliency(Sd, root_branch) < cfg.branch_saliency_thresh):
@@ -4072,6 +4059,11 @@ def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split,
     host_branches = [
         branch for branch in branches if BID(branch) != BID(split.protruding)
     ]
+
+    # Lower bound on saliency
+    for sal in saliency:
+        if sal < cfg.lower_branch_saliency_bound:
+            return (loscore, None, {}, 'nt_sal')
 
     # for branch in host_branches:
     #     #sal = compute_inv_speed_factor(Sd.fskel, c)
@@ -4775,8 +4767,8 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
 
     # Compute scores considering topological junctions as a general class.
     scores = pcover * pshape * weights
-
-    simplex_likelihoods = np.zeros(len(scores)) + 1e-10
+    scores_morpho = np.array(scores)
+    simplex_likelihoods = np.zeros(len(scores)) #+ 1e-10
 
     best = np.argmax(scores)
     # If best junction is topological, also consider smoothness term and update
@@ -4784,22 +4776,25 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
         # compute T-junction likelihoods, if any
         # This can be done by considering the likelihood of the normalised significances for each sector
         # given an "ideal" configuration. A Dirichlet distribution works well for this case.
-        jval = 1.3
+        jval = cfg.concavity_simplex_alpha
         alpha_T = [jval, jval, 1.]
         alpha_Y = [jval, 1., 1.]
         for i, split in enumerate(splits):
             d = T_junction_simplex(pie, histogram, split, forkC)
             simplex_likelihoods[i] = dirichlet.pdf(d, alpha_T)
+            output[keys][i]['concavity_simplex'] = d
         start_y = len(splits)
         d = Y_junction_simplex(pie, histogram, c)
         pY = dirichlet.pdf(d, alpha_Y)
         for i in range(3):
+            output[keys[start_y + i]]['concavity_simplex'] = d
             simplex_likelihoods[start_y + i] = pY
 
         # Non-weighted (breaks for some cases, such as Impact Q, where influence of association is excessive)
         # scores = scores*simplex_likelihoods*psmoothness
         # Weighted version
-        scores = np.exp(np.log(scores) + cfg.junction_association_weight*np.log(psmoothness) + np.log(simplex_likelihoods))
+        #scores = np.exp(np.log(scores) + cfg.junction_association_weight*np.log(psmoothness) + np.log(simplex_likelihoods))
+        scores = scores*simplex_likelihoods*(psmoothness**cfg.junction_association_weight)
         best_prev = best
         best = np.argmax(scores[:start_morpho])
 

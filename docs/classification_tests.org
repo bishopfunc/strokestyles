@@ -1,0 +1,128 @@
+#+TITLE: Classification_tests
+
+#+PROPERTY: header-args    :exports results
+
+#+BEGIN_SRC jupyter-python :session py :exports none
+from importlib import reload
+_r = reload
+import os, sys, json
+import module_paths
+reload(module_paths)
+import autograff.svg as svg
+import autograff.plut as plut
+import autograff.geom as geom
+import autograff.utils as utils
+import autograff.ttf as ttf
+import time, copy, os, sys
+import pdb
+import numpy as np
+import matplotlib.pyplot as plt
+
+import csfs.casa as casa
+import strokestyles.feature_skeleton as fs
+import strokestyles.stroke_decomposition as sd
+import strokestyles.common as cmn
+import strokestyles.config as config
+import strokestyles.debug_plot as dp
+reload(config)
+_r(casa); _r(fs); _r(sd); _r(dp)
+data_path = lambda f: os.path.join(os.path.expanduser("~/Dropbox/fontdata"), f)
+font_db = ttf.FontDatabase(data_path('fonts'))
+#font_db.list_font_names()
+
+
+def create_stroke_decomposition(input, size=150, flip_y=False, union=False):
+    if type(input) == tuple:
+        db, name, char = input
+        shape, glyph_data = cmn.load_glyph(db, name, char, size)
+    elif '.svg' in input:
+        shape, glyph_data = cmn.load_svg(input, size=size, flip_y=flip_y, union=union)
+    MA, exterior_MA, features = casa.compute_skeleton_and_features(shape)
+    fskel = fs.FeatureSkeleton(shape, MA, exterior_MA, glyph_data)
+    Sd = sd.StrokeDecomposition(fskel)
+    #
+    #pdb.set_trace()
+    return Sd
+#+END_SRC
+
+#+RESULTS:
+
+
+Bias junction identification based on ground truth.
+Testing different classifiers from scikit-learn:
+
+#+BEGIN_SRC jupyter-python :session py :results value
+from sklearn.datasets import load_iris
+from sklearn.neural_network import MLPClassifier
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.svm import SVC
+from sklearn.gaussian_process import GaussianProcessClassifier
+from sklearn.gaussian_process.kernels import RBF, Matern
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.ensemble import RandomForestClassifier, AdaBoostClassifier, GradientBoostingClassifier
+from sklearn.naive_bayes import GaussianNB
+from sklearn.discriminant_analysis import QuadraticDiscriminantAnalysis, LinearDiscriminantAnalysis
+from sklearn.linear_model import LogisticRegression
+
+classifiers = [
+    #LogisticRegression(random_state=0, penalty='elasticnet', solver='saga', l1_ratio=0.5),
+    GradientBoostingClassifier(n_estimators=100, learning_rate=1.0, max_depth=1, random_state=0),
+    KNeighborsClassifier(3),
+    SVC(kernel="linear", C=0.025),
+    SVC(gamma=2, C=1),
+    GaussianProcessClassifier(1. * Matern(1)), #RBF(1)),
+    DecisionTreeClassifier(max_depth=5),
+    RandomForestClassifier(max_depth=5, n_estimators=50), #, random_state=0), #, max_features=1),
+    MLPClassifier(alpha=1, max_iter=1000),
+    AdaBoostClassifier(),
+    GaussianNB(),
+    LinearDiscriminantAnalysis()]
+
+_r(cmn)
+data = cmn.DataStore('../../scripts/strokestyles/scripts/training_data/datastore_histo_sort_3.json')
+X, y = np.array(data.data['X']), np.array(data.data['y'])
+
+verbose = False
+tab = [['classifier', '# errors'],
+None]
+
+for clf in classifiers:
+    #print('| ' + str(clf) + ' | ')
+    if verbose:
+        print(clf)
+    clf.fit(X, y) # = LogisticRegression(random_state=0).fit(X, y)
+    errs = 0
+    for xi, yi in zip(X, y):
+        yhat = clf.predict(xi.reshape(1,-1))[0]
+        if verbose:
+            #print(xi)
+            try:
+                p = clf.predict_proba(xi.reshape(1,-1))
+                print(p)
+                eq = ' = '
+                if yi != yhat:
+                    eq = ' != '
+                print(str(yhat) + eq + str(yi))
+            except:
+                pass
+        if yi != yhat:
+            errs += 1
+    tab.append([str(clf), errs])
+tab
+    #print('%d'%(errs))
+#+END_SRC
+
+#+RESULTS:
+| classifier                                                                 | # errors |
+|----------------------------------------------------------------------------+----------|
+| GradientBoostingClassifier(learning_rate=1.0, max_depth=1, random_state=0) |        0 |
+| KNeighborsClassifier(n_neighbors=3)                                        |        2 |
+| SVC(C=0.025, kernel='linear')                                              |       22 |
+| SVC(C=1, gamma=2)                                                          |        3 |
+| GaussianProcessClassifier(kernel=1**2 * Matern(length_scale=1, nu=1.5))    |        2 |
+| DecisionTreeClassifier(max_depth=5)                                        |        0 |
+| RandomForestClassifier(max_depth=5, n_estimators=50)                       |        0 |
+| MLPClassifier(alpha=1, max_iter=1000)                                      |        2 |
+| AdaBoostClassifier()                                                       |        0 |
+| GaussianNB()                                                               |        2 |
+| LinearDiscriminantAnalysis()                                               |        3 |

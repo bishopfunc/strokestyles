@@ -181,8 +181,10 @@ def draw_tangent(p, t, clr):
     t = geom.normalize(t)
     draw_arrow(p, p + t*screen_length(style.tangent_len), clr)
 
-def draw_disqualified(Sd):
-    for branch in Sd.branches:
+def draw_disqualified(Sd, branches=[]):
+    if not branches:
+        branches = Sd.branches
+    for branch in branches:
         if sd.BID(branch) in Sd.paths.disqualified_branches:
             sd.draw_branch(Sd, branch, 'r', linestyle=':', linewidth=style.lw_ligature)
 
@@ -199,27 +201,33 @@ class OutputDraw:
     def __init__(self):
         pass
 
-    def draw_entry_pre(self, kind, Sd, output, key, box=None):
-        if kind=='flex':
-            self.draw_pre_flex(Sd, output, key, box)
+    def draw_entry_pre(self, kind, Sd, output, key, index=0):
+        if kind=='elbow':
+            self.draw_pre_elbow(Sd, output, key, index)
         elif kind=='blunt':
-            self.draw_pre_blunt(Sd, output, key, box)
+            self.draw_pre_blunt(Sd, output, key, index)
+        elif kind=='null':
+            self.draw_pre_null(Sd, output, key, index)
+        elif kind=='crossing':
+            self.draw_pre_crossing(Sd, output, key, index)
         else:
-            self.draw_pre(kind, Sd, output, key, box)
+            self.draw_pre(kind, Sd, output, key, index)
 
-    def draw_entry(self, kind, Sd, output, key, box=None):
-        if kind=='flex':
-            self.draw_flex(Sd, output, key, box)
+    def draw_entry(self, kind, Sd, output, key, index=0):
+        if kind=='elbow':
+            self.draw_elbow(Sd, output, key, index)
         elif kind=='blunt':
-            self.draw_blunt(Sd, output, key, box)
+            self.draw_blunt(Sd, output, key, index)
+        elif kind=='null':
+            self.draw_null(Sd, output, key, index)
         else:
-            self.draw(kind, Sd, output, key, box)
+            self.draw(kind, Sd, output, key, index)
 
-    def draw_entry_paths(self, kind, Sd, output, key, box=None):
-        self.draw_paths(kind, Sd, output, key, box)
+    def draw_entry_paths(self, kind, Sd, output, key, index=0):
+        self.draw_paths(kind, Sd, output, key)
 
-    def draw_pre_flex(self, Sd, output, key, box=None):
-        output = output['junctions'][key]['flex']
+    def draw_pre_elbow(self, Sd, output, key, index=0):
+        output = output['junctions'][key]['elbow']
         disks = Sd.MA.graph['disks']
 
         ligl = output['ligl']
@@ -247,10 +255,9 @@ class OutputDraw:
         draw_bisector(Sd, c)
 
         draw_arrow(Sd.fskel.feature_point(c), disks[jun.branch[-1]].center, 'k', pad=10)
-        plut.setup(axis_limits=box, axis=False)
 
-    def draw_flex(self, Sd, output, key, box=None):
-        output = output['junctions'][key]['flex']
+    def draw_elbow(self, Sd, output, key, index=0):
+        output = output['junctions'][key]['elbow']
         disks = Sd.MA.graph['disks']
 
         ligl = output['ligl']
@@ -288,19 +295,15 @@ class OutputDraw:
         plut.stroke_circle(nonligl[0].p, nonligl[0].r, style.color_disk, linewidth=style.lw_thin)
         plut.stroke_circle(nonligr[0].p, nonligr[0].r, style.color_disk, linewidth=style.lw_thin)
 
-        plut.setup(axis_limits=box, axis=False)
 
-    def draw_pre_blunt(self, Sd, output, key, box=None):
+    def draw_pre_blunt(self, Sd, output, key, index=0):
         output = output['junctions'][key]['blunt']
 
         Sd.draw_shape_and_skeleton(draw_features=False)
-        jun = output['jun']
-
         draw_disqualified(Sd)
 
-        plut.setup(axis_limits=box, axis=False)
 
-    def draw_blunt(self,  Sd, output, key, box=None):
+    def draw_blunt(self,  Sd, output, key, index=0):
         output = output['junctions'][key]['blunt']
         disks = Sd.MA.graph['disks']
         Sd.draw_shape_and_skeleton(draw_features=False)
@@ -324,9 +327,54 @@ class OutputDraw:
         draw_tangent(pf, tf, plut.colors.cyan)
         draw_tangent(tip, geom.normalize(tip - pf), plut.colors.cyan)
 
-        plut.setup(axis_limits=box, axis=False)
+    def draw_pre_null(self, Sd, output, key, index=0):
+        output = output['junctions'][key]['null']
+        jun = output['jun']
+        Sd.draw_shape_and_skeleton(draw_features=False)
+        draw_disqualified(Sd, jun.data['disqualified'])
 
-    def draw_pre(self, kind, Sd, output, key, box=None):
+    def draw_null(self, Sd, output, key, index=0):
+        output = output['junctions'][key]['null']
+        jun = output['jun']
+
+        Sd.draw_shape_and_skeleton(draw_features=False)
+        for branch in jun.data['other_branches']:
+            sd.draw_branch(Sd, branch, 'k')
+
+    def draw_pre_crossing(self, Sd, output, key, index=0):
+        output = output['junctions'][key]['crossing']
+        disks = Sd.MA.graph['disks']
+        jun = output['jun']
+
+        Sd.draw_shape_and_skeleton(draw_features=False)
+
+        def offset(P):
+            return geom.affine_mul(geom.trans_2d([10.0*index*10, 10.0*index]), P)
+
+        #pdb.set_trace()
+        if 'adjustments' in output:
+            for adj in output['adjustments']:
+                ligl = adj['ligl']
+                ligr = adj['ligr']
+                nonligl = adj['nonligl']
+                nonligr = adj['nonligr']
+                clr = plut.default_color(index) #style.color_ligature
+
+                if ligl:
+                    plut.stroke_poly(offset(sd.segment_to_poly(ligl)), clr, closed=False, linewidth=style.lw_ligature, alpha=0.75)
+                if ligr:
+                    plut.stroke_poly(offset(sd.segment_to_poly(ligr)), clr, closed=False, linewidth=style.lw_ligature, alpha=0.75)
+                #ligp = output['prot']['lig']
+                for seg in adj['segs'][1:-1]:
+                    plut.stroke_poly(sd.segment_to_poly(seg),
+                                    style.color_ligature, closed=False, linewidth=style.lw_ligature) #, linestyle=':')
+
+        for a,b in jun.data['splits']:
+            draw_split(Sd, a, b)
+        for c in jun.C:
+            draw_concavity(Sd, c)
+
+    def draw_pre(self, kind, Sd, output, key, index=0):
         output = output['junctions'][key][kind]
         disks = Sd.MA.graph['disks']
         jun = output['jun']
@@ -355,9 +403,7 @@ class OutputDraw:
         for c in jun.C:
             draw_concavity(Sd, c)
 
-        plut.setup(axis_limits=box, axis=False)
-
-    def draw(self, kind, Sd, output, key, box=None):
+    def draw(self, kind, Sd, output, key, index=0):
         output = output['junctions'][key][kind]
         disks = Sd.MA.graph['disks']
 
@@ -379,10 +425,8 @@ class OutputDraw:
                     draw_tangent(pr, tr, plut.colors.cyan)
                 draw_disks(Pgap, Rgap)
 
-        plut.setup(axis_limits=box, axis=False)
 
-    def draw_paths(self, kind,  Sd, output, key, box=None):
+    def draw_paths(self, kind,  Sd, output, key, index=0):
         output = output['junctions'][key][kind]
         Sd.draw_shape_and_skeleton(draw_features=False)
         Sd.paths.draw_paths(alpha=0.5)
-        plut.setup(axis_limits=box, axis=False)

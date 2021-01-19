@@ -1,0 +1,703 @@
+#+TITLE: Overview
+#+PROPERTY: header-args    :exports results
+
+#+BEGIN_SRC jupyter-python :session py :exports none
+from importlib import reload
+_r = reload
+import os, sys, json
+import autograff.svg as svg
+import autograff.plut as plut
+import autograff.geom as geom
+import autograff.utils as utils
+import autograff.ttf as ttf
+import time, copy, os, sys
+import pdb
+import numpy as np
+import matplotlib.pyplot as plt
+
+import csfs.casa as casa
+import strokestyles.feature_skeleton as fs
+import strokestyles.stroke_decomposition as sd
+import strokestyles.common as cmn
+import strokestyles.config as config
+import strokestyles.debug_plot as dp
+reload(config)
+_r(casa); _r(fs); _r(sd); _r(dp)
+data_path = lambda f: os.path.join(os.path.expanduser("~/Dropbox/fontdata"), f)
+font_db = ttf.FontDatabase(data_path('fonts'))
+#font_db.list_font_names()
+
+
+def create_stroke_decomposition(input, size=150, flip_y=False, union=False):
+    if type(input) == tuple:
+        db, name, char = input
+        shape, glyph_data = cmn.load_glyph(db, name, char, size)
+    elif '.svg' in input:
+        shape, glyph_data = cmn.load_svg(input, size=size, flip_y=flip_y, union=union)
+    MA, exterior_MA, features = casa.compute_skeleton_and_features(shape)
+    fskel = fs.FeatureSkeleton(shape, MA, exterior_MA, glyph_data)
+    Sd = sd.StrokeDecomposition(fskel)
+    #
+    #pdb.set_trace()
+    return Sd
+#+END_SRC
+
+#+RESULTS:
+: autograff
+
+* Modifications
+** CSFs (optional)
+Consider using the term CSF "area" to refer to the region used for saliency. The
+same area is used later for CSF identification, and this would avoid having to
+explain/justify the extended support segment.
+#+CAPTION: CSF area
+[[file:./images/csf-area.png]]
+
+The area requires an extension to the definition that we currently use, requireing the area to be a simple polygon (no self-intersections). This can be tested by checking if the segment connecting any point pair does not intersect the segments connecting the extremum to the previously considered point pair.
+** CASA branches
+Note that identifies these is mainly useful to assign concavities more robustly, and the extention serves to identify split intersections.
+
+** Branch saliency
+No need for saliency depending on concavity anymore. Keep same formula, since we
+need some form of weighting to consider branch saliency in split saliency.
+Increasing threshold to $0.7$ since we don't really need the threshold apart for discarding Y-junctions,
+and the threshold is needed to choose flow direction for good continuation.
+
+** Sectors
+Using CSF center instead of extremum, which gave problems for curved segments
+
+** Crossings
+First modification, not using angle between inferred edges, but rather the total
+angle between the tangents incident to concavities connected by the inferred
+edge. The angle should not be greater than $\pi + \epsilon$ with $\epsilon$ set to 45 degrees.
+
+Second issue was with nested splits. A more robust procedure is the following:
+1. Construct crossing graph
+2. Find all paths connecting split pairs of degree $1$ or not nested, where a
+   nested split is a split with a protruding branch completely covered by
+   another split pair.
+3. Compute the association product for each path, and sort the paths in order of decreasing value of the product.
+4. For each path (sorted), if end split ends are not along a previously processed path, create crossing.
+
+
+** Junctions
+Junctions remain more or less the same, but assume a "tubular" stroke model now.
+The model simply consists of a varying disk swept along a spine. The disk can
+change radius discontinuously only at elbows (strong flexures). This somehow
+more strongly identifies each junction, with an assumed stroke shape, and the
+identification also depends on this assumption.
+
+Image example of junction, with corresponding MA branching:
+
+*** Stroke model
+In order to identify junctions, we rely on an intermediate representations of a
+stroke that we call a /stroke path/. A stroke path consists of a sequence of
+/segments/, where each segment consists of a sequence disks. A segment always
+maps to one MA branch and each disk in a segment maps to a MA vertex. However,
+the disk centers amd radii can be adjusted and are not necessarily the same as
+the corresponding MA disk centers and radii, as we will see below.
+
+This mapping allows us to talk about segments similarly to branches: A segment
+can be incident to a given MA fork, protrude from a split, contain a ligature
+region or terminate with a disk that maps to a MA vertex of degree $1, in which
+case the segment is also denoted as "terminal". A segment that maps to a given
+MA branch is said to /trace/ that branch. Certain branches can be traced by more
+than one segment, in which case they are said to be /multiraced/. Two segments
+are said to be /adjacent/ if they share a disk that maps to the same vertex in
+MA.
+
+We organize segments as the nodes of a "stroke graph" $\mathbb{S}$, which is
+initially disconnected and consists of one segment for each MA branch. The
+stroke graph is transformed into a set of stroke paths with a series of
+operations that connect, duplicate or modify its segments. Once these operations
+are terminated, each connected component of $\mathbb{S}$ corresponds to a stroke
+path. While a stroke path serves as a scaffold for the construction of different
+kinds of strokes. To guide segmentation we assume assume a simple "tubular"
+stroke model, consisting of a disk with a variable radius that sweeps the path
+in a piecewise-smoothed manner. Smoothing removes small irregularities that can
+persist despite the adjustment operations on the MA disks and because of the
+often uneven spacing of MA disks. We smooth stroke paths using a conventional
+cubic smoothing spline method and by treating the disk radii as an additional
+smoothed coordinate.
+
+
+The order and the kind of operations that trasnform $\mathbb{S}$ into a series
+of stroke paths is determined by an inital set of preprocessing operations and a
+subsequent iterative procedure that identification a set of /junctions/. Each
+junction can perform one or more of the following operations on $\mathbb{S}$ and
+on its segments:
+- *multitrace* one or more segments, by duplicating the given segments in
+  $\mathbb{S}$.
+- *connect* a sequence of segments in $\mathbb{S}$, by adding edges to the graph between adjacent segments.
+- *disqualify* one or more segments, by removing the segments from $\mathbb{S}$.
+- *adjust* the disks along one or more connected segments.
+
+The adjustment operation can be of two types and is determined by a /transition/
+that replaces the centers and radii of a given sequence of disks:
+
+- A /smooth transition/ $(p_i, t_i, r_i), (p_j, t_j, r_j)$ replaces the disk
+  centers with positions computed along a clothoid connecting two point tangent
+  pairs $p_i, t_i$ and $p_j, t_j$, and the disk radii with a linear
+  interpolation between and initial and a final radius $r_i$ and $r_j$.
+- A /straight transition/ $(p_i, r_i), (p_j, r_j)$ replaces the given disk centers with a linear interpolation between an initial and final position $p_i, p_j$ and and initial and final radius $r_i, r_j$
+
+
+[[file:./images/junctions.png]]
+
+*** $\Psi$-Junctions:
+These occur when one stroke goes across one or more other strokes. A simple
+crossing like that in \refig{fig:multi-traced}.b consists of two $\Psi$
+-junctions that share the same forks; defining the junction this way simplifies
+the analysis of more complicated regions like the one in
+\refig{fig:structural_junctions}.a. A /crossing/ is characterized by a pair of
+splits that have opposite flow directions, are assigned to different forks, do
+not share a concavity, and have a high good-continuation value between the
+concavities at the split ends (\refig{fig:structural_junctions}.a). Note that
+these splits cross the stroke path and delimit where it enters and leaves the
+junction area; they do not specify the cuts that will delimit the edges of the
+stroke as it goes through the area. The splits for the vertical blue path in
+\refig{fig:structural_junctions}.a are the approximately horizontal splits
+indicated by the dashed blue lines.
+
+The crossing /connects/ the segments protruding from the splits with one or more
+segments that are /multitraced/ by the junction. The multitraced segments are
+those that trace the branches that fall along a /crossing path/, that is the
+shortest subset of MA connecting the forks assigned to the splits. The junction
+adjusts the disks corresponding to the ligature regions of the protruding
+segments and all the disks of the multitraced segments with a smooth transition,
+where $(p_i, t_i, r_i)$ and $(p_j, t_j, r_j)$ are given by the disk centers,
+tangents and radii at the limits of the ligature regions for the two protruding
+segments. The ligature regions are computed with respect to the concavities
+connected by the two splits.
+
+*** T-Junctions
+Part of the shape protrudes in a near-perpendicular fashion. A T-junction is
+characterized by a split that separates a protruding segment from its
+originating fork and /connects/ the other two segments. For a T-junction to
+exist, the corresponding fork must be assigned a split.
+
+The junction first adjusts the disks corresponding to the ligature region of the
+connected segments with a smooth transition computed for the limits of the
+ligature region, similarly to the crossing case. The ligature region of the
+protruding segment is adjusted with a straight transition, where $p_j, r_j$ are
+the center and radius at the limit of the ligature region and $p_i, r_j$ are the
+first intesection of a line going passing through $p_j$ and parallel to the
+corresponding tangent, and the minimum disk radius along the ligature region.
+The ligature regions are computed with respect to the concavities of the
+junction's split.
+
+*** Y-junctions
+Part of the shape branches out into two parts. A Y-junction is characterized by
+a salient concavity between two segments incident to a fork. We call this the
+/representative/ concavity and call the segment (and branch) opposite this
+concavity the /root/. For a Y-junction to exist the root must be salient.
+
+We allow three types of Y-junctions. The first two are similar to a T-junction,
+result in one segment being connected with the root, and the other protruding
+from the fork. In the third type, the root is multi-traced resulting in a two
+segments. The root and its multi-traced copy are respectively connected to the
+other two segments resulting in two strokes ovelapping along the root. In all
+configurations we connect adjust a ligature region along the root and its
+connected segment with a smooth transition, with a procedure identical to the
+T-junction case. However, we compute the ligature region for the root with
+respect to /all/ concavities assigned to the fork and the ligature region for
+the other segment with respect to the representative concavity only. We adjust
+the disconnected segment similarly, by replacing the disks corresponding to its
+ligature with a smooth transition to the root.
+
+*** Elbows
+The shape contains a fork at a convex corner or bend that produces a branch in
+the MA. Flexures have a configuration similar to Y-junctions, having a salient
+concavity between two segments, but with the root non necessarily being salient.
+For a flexure to exist the concavity must be well aligned with the root.
+
+This junction discards the root and any segment that maps to the root and to any branch contained in the hierarchy of MA nodes traversed along the root and starting from the fork. The hierarchy is traversed in a tree-like fashion and termninates with leafs at terminal vertices or at andy fork if it corresponds to a T-junction and it is reached from the junctions protruding branch.
+
+The junction then adjusts the ligature regions of the remaining segments incident to the fork with two straight transitions starting at the limits of the ligature regions and terminating at a common point computed based on the tree leafs. The point is computed with the intersection point of two rays starting at the ligature limit. The rays are oriented towards the midpoint of segments going from the representative concavity extremum
+
+going from the fork until any terminal vertex or the vertex adjacent to the for for the protruding branch of a T-junction are encountered. along the protruding branch  tip of any protruding branch of a T-junction.
+
+A \textit{strong flexure} characterizes a corner or a
+sharp bend and is characterized by a root branch belonging to both \SAP and
+\SAI. A \textit{weak flexure} determines a smoother bend and is characterized by
+the root belonging to \SAP\ but not to \SA. The junction disqualifies the root
+branch.
+%\paul{I know we decided to stop using ``strong'' but, there are two kinds, one is weak, and there are places where we want to discuss non-weak flexures (like in the figure), so I think we should put it back.}
+%\daniel{Done, actually now ``strong'' is more restricted but still makes sense
+%  to use it.}
+
+
+\subsubsection{Morphological Junctions} Morphological Junctions relate shape
+features of the outline, as indicated by CSFs, to forks of \SAP\ while
+\textit{disqualifying} non-salient branches. Disqualified branches are still
+labelled as being part of a stroke scaffold, but are ignored when we later turn
+scaffolds into stroke spines (\refsect{sect:segmentation}). Morphological
+junctions assign the same label to all branches incident to their forks and can
+occur in nested configurations (\refig{fig:morpho_junctions}.a).
+
+
+\textbf{Blunt-tips}: The shape contains a fork at a stroke end. A pair of
+non-salient branches protrude from the fork and each such branch terminates at a
+convex CSF (\refig{fig:morpho_junctions}.b) or, in a tree-like branching
+hierarchy, near one. The junction disqualifies the two non-salient branches and
+any sub-trees that are present.
+
+\textbf{Null junctions}: The shape contains a fork at a convex corner or bend
+that produces a non-salient branch in \SAP\ with no opposite concavity
+(\refig{fig:morpho_junctions}.c). The junction disqualifies the least salient
+branch incident to the fork.
+
+
+We then
+proceed to iteratively identify junctions. Depending on its type, each junction
+can connect, duplicate and discard segment in $\mathbb{S}$ and adjust their disk
+centers and radii. Once the junctions identification procedure is terminated,
+each connected component of $\mathbb{S}$ corresponds to a stroke path (b). A
+stroke path can be easily transformed into different stroke representations. For
+the task of junction identification and segmentation, we assume a simple tubular
+stroke model, consisting of a disk that sweeps a path in a piecewise-smoothed
+manner. Smoothing is applied to consecutive segments delimited by the path's
+end-points and any intermediate fork corresponding to an elbow. We perform
+smoothing with a conventional smoothing spline and by considering the disk radii
+as an additional coordinate (c).
+
+#+BEGIN_SRC jupyter-python :session py
+reload(sd)
+reload(plut)
+Sd = create_stroke_decomposition((font_db, 'Old London', 'R'))
+#+end_src
+
+#+RESULTS:
+: Computing voronoi skeleton: elapsed time 339.928
+: Computing concavities and convexities: elapsed time 922.069
+
+#+BEGIN_SRC jupyter-python :session py :wrap (src-caption "This is an image. label:fig-seg-R")
+import copy
+np.seterr(divide='ignore', invalid='ignore')
+reload(sd)
+reload(dp)
+reload(plut)
+
+Sds = copy.deepcopy(Sd)
+
+plut.figure(6.,3.)
+plt.subplot(1,3,1)
+plut.boldtitle('(a)')
+Sd.draw_shape_and_skeleton(draw_features=False)
+dp.draw_fake_segments(Sd)
+plut.setup()
+
+Sds.label_junctions()
+plt.subplot(1,3,2)
+plut.boldtitle('(b)')
+Sds.draw_shape_and_skeleton(draw_features=False)
+dp.draw_segmented_segments(Sds)
+plut.setup()
+
+plt.subplot(1,3,3)
+plut.boldtitle('(c)')
+Sds.draw_shape_and_skeleton(draw_features=False)
+Sds.paths.draw_paths(alpha=0.5)
+plut.setup()
+
+plt.show()
+#+END_SRC
+
+#+RESULTS:
+#+begin_ORG
+#+caption: This is an image. label:fig-seg-R
+[[file:./.ob-jupyter/bbea9583c1bb1fa40e3b69470b544f5c73b8b1cc.png]]
+#+end_ORG
+#+begin_ORG
+#+caption: This is an image. label:fig-seg-R
+[[file:./.ob-jupyter/c93edd2caa6e827870767c05f7b7481b47a2aec1.png]]
+#+end_ORG
+
+
+#+NAME: fig:seg_rr
+[[file:./images/orbe-r.png]]
+#+CAPTION: Example stroke scaffold and "tubular" strokes for a letter R
+#+LABEL: fig:seg_rr
+** Junction identification
+
+Scaffolds are not a "first class citizen" anymore, as they can be easily
+recovered given the mapping between stroke segments and $\mathbb{MA}$ branches.
+Each junction can perform the following operations on $\mathbb{S}$:
+
+- *multitrace* one or more segments. This simply duplicates the segments, and
+  the duplicates are considered by any subsequent operation.
+- *connect* a sequence of segments in $\mathbb{S}$ by adding edges to $\mathbb{S}$.
+- *disqualify* one or more segments, simply removing the segments from $\mathbb{S}$.
+- *replace* a subset of the disks in one segment by replacing the disk centers with positions computed along a clothoid connecting two point-tangent pairs, and the disk radii with an linear interpolation of an initial and a final radius.
+
+Once all junctions are identified, the c
+*** Smooth connection
+
+#+BEGIN_SRC jupyter-python :session py
+
+reload(plut)
+reload(sd)
+sd.cfg.tangent_sleeve_tolerance = 0.3
+
+fi = 931
+fj = 763
+branch_i = Sd.fork_incident_branch(fi, 0)
+branch_j = Sd.fork_incident_branch(fj, 1)
+
+disks = Sd.MA.graph['disks']
+p = (disks[fi].center + disks[fj].center)/2
+box = geom.make_centered_rect(p + [-10,0], [210, 190])
+
+plut.figure(6.,2.2)
+plt.subplot(1,3,1)
+Sd.draw_shape_and_skeleton(draw_features=False)
+dp.draw_adjusted_branch_path(Sd, branch_i, branch_j, adjust=False)
+plut.setup(axis_limits=box)
+
+plt.subplot(1,3,2)
+Sd.draw_shape_and_skeleton(draw_features=False)
+dp.draw_path_ligatures(Sd, branch_i, branch_j)
+plut.setup(axis_limits=box)
+
+plt.subplot(1,3,3)
+Sd.draw_shape_and_skeleton(draw_features=False)
+dp.draw_adjusted_branch_path(Sd, branch_i, branch_j)
+plut.setup(axis_limits=box)
+#plt.tight_layout()
+plt.show()
+#+END_SRC
+
+#+RESULTS:
+[[file:./.ob-jupyter/5978b70f2628609470654a1223a4d3b3ff07d07f.png]]
+
+
+#+BEGIN_SRC jupyter-python :session py
+reload(sd)
+casa.cfg.anchor_expansion_tol = 0.0
+sd.cfg.concavity_cover_radius_multiplier = 2
+Sd2 = create_stroke_decomposition((font_db, 'Apollo ASM', 'R'))
+Sd2.label_junctions()
+plut.figure(3,3)
+Sd2.draw_shape_and_skeleton(draw_features=True)
+Sd2.paths.draw_paths(alpha=0.75)
+plut.show()
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+: Computing voronoi skeleton: elapsed time 334.867
+: Computing concavities and convexities: elapsed time 1080.439
+[[file:./.ob-jupyter/69c18f82f5788d370686e1881fbb8dbaacfc68ce.png]]
+:END:
+
+#+BEGIN_SRC jupyter-python :session py
+reload(sd)
+reload(plut)
+sd.cfg.path_sample_smooth = 2000
+sd.cfg.T_junction_weight = 1.0
+Sd = create_stroke_decomposition(data_path('svg/junctions/k-test-02.svg'))
+Sd.label_junctions()
+plut.figure(3,3)
+Sd.draw_shape_and_skeleton(draw_features=True)
+Sd.paths.draw_paths(alpha=0.75)
+Sd.draw_junctions()
+plut.show()
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+: Computing voronoi skeleton: elapsed time 246.838
+: Computing concavities and convexities: elapsed time 903.233
+[[file:./.ob-jupyter/c30e6d2c18b87e7430b24bf5774bbe5e7030d172.png]]
+:END:
+
+
+*** Ligatures
+Some cases of Y-junctions require considering the fork for the root. This is
+only the case if the root has no ligatures. See Impact Q
+
+*** Preprocess:
+As a first step, we straighten all segments corresponding to a compound split.
+This is necessary, because these may later be part of a crossing, a T-junction or simply become similar to a blunt-tip.
+
+*** Crossings
+Crossing identification remains identical to what it was, with the exception
+that stroke adjustments are made on the fly. This actually improves robustness
+of the subsequent junction ID.
+
+*** Other junctions.
+Here is where the modification are most drastic. Junctions are processed one at
+the time, as previously and with a similar prioritization. The priority depends
+on the most salient split, if present or on "concavity significance", which is
+slightly changed. Previously significance was computed with respect to the fork
+center. This was not ideal since, due to ligature distortions, the center can be
+shifted with respect to a perceived branching point of a junction. Now
+significance is still computed as the product between concavity saliency and
+"influence" on a vertex. But the vertex is *not necessarily* the fork center,
+but the first non-ligature point along the branch opposite to the concavity
+
+#+CAPTION: Example influence point (black circle), at the end of the ligature region (red).
+[[file:./images/influence.png]]
+
+#+CAPTION: (a) sectors for a fork, with concavities and opposite branches color coded. (b) Example influence point (black circle), at the limit of the ligature region (red) along the branch opposite to the concavity. (c) Saliency ordering for the concavities falling into each sector (pie-chart) and the opposite branches (radar graph).
+[[file:./images/histo_test.png.png]]
+Note, this is a specific corner case, where without this adjustment, the
+concavity on the right would be detected as the most "influential" (with respect
+to the lower fork center).
+
+#+CAPTION: (a) Branch hierarchy corresponding to the fork. The hierarchy includes all branches corresponding to the stroke-paths incident to the fork, up to any flexure (or null-junction, need to decide wether this is necessary), together with the branches disqualified by the junction under consideration or to any junction falling along the paths. (b) Area $D(j)$ of the corresponding disks. (c) Area $A(j)$ of the resulting smoothed strokes .
+[[file:./images/stroke_cover.png.png]]
+
+**** Procedure
+The procedure examines one fork at the time, prioritizied. For each fork we
+consider the most salient split and the most salient concavity if present.
+Junction identification is done by finding the junction configuration that a tradeoff between a measure of coverage $R(j)$, a measure of precision $P(j)$ and a measure of stroke smoothness $A(j)$:
+***** Coverage:
+The fist term is given by $R(j)=\left(A(j)\cap D(j)\right)/D(j)$ and quantifies the overlap between an area $A(j)$ covered by the strokes produced by the
+junction and and area $D(j)$ given by the union of the corresponding MA-disks.
+
+The disks include the onese for the branches traced by the corresponding stroke segments and any segment discarded by the junction.
+
+***** Precision:
+The second term, $P(j) = 1 - \left(A(j)\cap C(j)\right)/C(j)$ quantifies the overlap between the area $A(j)$ and an area $C(j)$ that is computed from the union of a concavity areas surrounding the junctions's fork. These areas include any concavity with a rib that terminates along one of the branches incident to the fork. We use this extended set of concavities in order to consider curved areas near the junction that are are not necessarily produced by a concavity assigned to the fork. The area $C(j)$ is given by the union of these concavity areas clipped to a circle of radius $2r_c$, where $r_c$ is the average distance of the concavity extrema to the fork. When $C(j)=0$ (i.e. no concavity is present), $P(j)=1$. The clipping the areas improves robustness by taking into account the local thickness of the strokes in the denominator of the precision term.
+
+When computing $A(j)$ for a T-junction, we subtract the area of an opposite concavity from the area computed for the protruding stroke of a T-junction.
+
+For for some T-junction configurations, the local thickness of the protruding stroke can be greater than the opposite one, and its area can overlap with an opposite concave area. region  of the protruding stroke can extend
+
+
+area is computed for a set of  by the union of the concavity areas for any concavities in $C$
+
+
+computed from a set of concavities $C_P$ that are in the vicinity of the junction's fork. The concavitie include the concavities $C_P$ that have a rib terminating along any of the branches incident to the fork, and $C(j)$ is given by the union of these areas clipped to a circle that with centeres at the fork. The circle radius is given by  $2 r_c$, where $r_c$ is the average distance of the concavity extrema to the fork. When no concavity is present, $P(j)=1$. Clipping the areas improves robustness by taking into account the local thickness of the strokes in the denominator of the precision term. If any of the concavitalway subtract the area of the the are
+
+[[file:./images/conc.png]]
+
+***** Good continuation
+The third term $A(j)$ depends on a measure of good continuation that favors junction configurations that produce smoother strokes.
+Good continuation is computed for one or two point-tangent pairs along the stroke paths produced by a junction. When two point-tangent pairs are used, $A(j)$ is the average of their good continuation.
+The choice of the tangents and ther number depends on the junction type. For T-junctions, $A(j)$ is the good continuation between the tangents used to compute the junction's smooth transition. For Y-junctions, $A(j)$ is the average of the good continuation between the tangent at the ligature limit of the root, and the tangents at the ligature limit of the other two segments. For elbows, $A(j)$ is the average of the good continuation ...
+
+*NOTE* Would be great to find a concise way to define these tangents.
+
+***** Score
+a weighted sum of three terms
+$$
+\lambda(j) R(j) + \lambda_p P(j) + \lambda_\alpha A(j)
+$$
+that determine a tradeoff between a measure of coverage $R(j)$, a measure of precision $P(j)$ and a measure of stroke smoothness $A(j)$, respectively weighted by a junction dependent weight \lambda(j), and two global weights $\lambda_p$ and $\lambda_\alpha$.
+
+***** Weights
+Each term in the sum has a weight that balances the tradeoff between the different terms.
+The second and third weights $\lambda_p$ and $\lambda_\alpha$ are fixed for all junctions and determine the influence of the precision and good continuation terms respectively. We empirically tune these weights to $0.5$ and $0.25$. The first weight $\lambda(j)$ determines the influence of the cover term given the type of the junction $j$. Keeping this term to $1$ for all junction types generally produces satisfactory segmentation results, but the term can be tuned by user foor example to favor the identification by increasing its value for a given junction type. The same term can also be tuned automatically given a user-labelled few examples as we will show next.
+
+***** Data-driven weighting
+The Hanzi dataset is a good example where geometric cues can be insufficient to produce segmentations that are consistent with a ground truth. For example, without domain knowledge, it can be argued that these examples both have plausible segmentations with /either/ a T-junction or a flexure. A constant value of $\lambda(j)$ produces flexures (and a single stroke) in both cases, while increasing $\lambda(j)$ for the case of T-junctions results in the identification of T-junctions for both case. However, both results differ from the ground truth.
+
+While these kinds of inconsistencies can be resolved with a careful tuning of the segmentation paramters, a more robust solution is to compute $\lambda(j)$ automatically based on few user labelled examples. To do so, we let a user label the desired junction for incorret cases. We then train a binary classifier that learns the mapping between.
+
+
+[[file:./images/junction-id.png]]
+
+
+
+***** Precision
+Since the fist term is permissive with over-covering the disks under
+examination, a second term, say $C(j)$, takes into consideration how much of the
+strokes overlap with the concavity areas in a region near the fork. It is not
+sufficient to consider the concavities assigned to the fork only, but it is necessary to
+take into consideration any concavity that has a rib terminating along any of the branches
+incident to the fork.
+
+The influence of this term should be proportional to the local thickness of strokes near the junction,
+at the moment I take the median of the radii of all the incident branches, and consider only concavities falling within twice (or user configurale parameter) of this radius.
+I then clip the areas to a circle of this radius.
+
+****** Figures/visualization
+I am still looking for the right way to visualize these
+
+Here is an ugly visualization of some cases, from left to right (1,2) two types of Y junction, (3) an elbow and (4) a blunt tip.
+
+#+CAPTION:
+[[file:./images/ugly_cover.png]]
+
+The pink areas are the clipped "CSF areas". Bright blue is the area covered by
+the traced disks. Dark blue are areas covered by the stroke. The first junction
+gets the higher score and will be ultimately chosen. According to the proposed
+stroke model, the elbow (3) and blunt-tip (4) do not make much sense and result
+in either the stroke strongly overlapping with the CSF areas (3) or the stroke
+poorly convering the large area that would be discarded by the blunt tip (4).
+
+***** Smoothness
+The third term $A(j)$ takes uses a measure of good continuation between tangent pairs computed along the stroke paths to favor stroke segmentations that appear smoother.
+The choice of the tangents depends on the junction type.
+
+***** Detecting junctions
+The junction type for a given fork is determined by the one that maximises a total score
+$$
+V(j) = \lambda_j(j) F(j) + \lambda_c (1-C(j)) + \lambda_\alpha A(j) \quad\forall\quad\text{valid }\quad j
+$$
+
+or
+
+$$
+V(j) = \lambda_j(j) \left[ F(j) + \lambda_c (1-C(j)) + \lambda_\alpha A(j) \right] \quad\forall\quad\text{valid }\quad j
+$$
+
+among all junctions that are considered valid for the given fork.
+The weight $\lambda_j(j)$ is a function of the junction type and can be used to favour the detection of one junction with respect to another. We generally set $\lambda(j)=1$ with the exception of null-junctions, which we empirically set to a lower value of $\lambda_j(j)=0.9$. This lower weighting compensates for the fact that null junctions always produce a maximum precision value  $(1-C(j))=1$ since this junction only connects and discards segments.
+
+Not all junctions types are valid candidates for a given fork:
+- A T-junction requires a split to be assigned to the fork
+- A Y-junction requires a concavity to be assigned to the fork (possibly one belonging to the split) and the corresponding root branch to be salient
+- An elbow, requires a concavity to be assigned to the fork and the tip of the root branch to be well aligned with the concavity.
+- In the case of a branch that is only in CASA and not in MA, the only valid junction type is a NULL junction.
+
+
+
+
+* Overview
+The fundamental primitive of our segmentation is a \textit{stroke}, an elongated
+2D region, similar to the result of a drawing or painting gesture between two
+positions on a drawing surface. Computationally, a stroke can be represented as
+an axial curve or \textit{spine}, and a generator or \textit{sweep function}
+that creates an outline as it traverses the axial curve.
+
+The input to our method is a set of outline curves defining the boundaries of a
+2D shape, possibly with one or more holes. The method works on shapes that can
+be closely approximated by the union of strokes that can cross and that can have
+one stroke overlapping another at its end. This includes most, but not all,
+glyph shapes (\refig{fig:intro_example}), as well as some other shapes that can
+be drawn using distinct strokes (\refig{fig:silhouettes}).
+
+Some simple glyphs can be segmented into strokes just by analyzing the branching
+structure of its interior medial axis \cite{Wang2013}, but this approach is not
+sufficiently robust for the variety of shapes and combinations of strokes that
+occur in fonts. Our method relies on a joint analysis of a glyph's outline and
+its internal and external medial axes, which results in the identification of a
+set of high level features that we call junctions.
+
+*Junctions:* Junctions relate branching regions of the medial axis to features along the
+outline in order to identify prototypical stroke features. These features
+include topological relations between strokes such as incidence, branching or
+crossing and morphological features like stroke corners, bends and tips. Each
+junction type transforms a subset of the interior medial into segments that are
+part of a stroke, and the identification of all junction finally results in the
+inferred stroke decomposition of the input outline. Junction types formalize our
+assumption that the input has been generated with strokes. This prior greatly
+constrains the solution to the identification problem, which relies on a number
+of concepts inspired by principles and models of pre-attentive shape perception
+and vision.
+
+*Curvilinear shape features:* It is well known that extrema of curvature the most
+salient loci along piecewise smooth contours
+\citep{attneave1954some,feldman2005information,dewinter2008perceptual} and play
+an important role in the perceptual decomposition of 2D objects
+\citep{richards1985codon,DeWinter2006} or signed traces
+\citep{Brault1993PAMI,Brault1993SMC} into parts. In order to guide our analyisis
+we develop Curvilinear shape features, an representation of concave and convex
+outline features each identifying an extremum of curvature (or corner), together
+with a circular arc contact segment surrounding the extremum where curvature is
+approximately constant (thick black segment), two support segments determining
+the region of influence of the feature along the outline, and an area
+determining feature salience.
+
+*Extended outline analysis:* This extended representation identifies perceptually
+salient outline features, together with additional structure that allows us to
+better characterise both the interior medial axis as well as the outline. Each
+CSF defines two unit tangents, with origin at the edges of the contact region,
+and a process arrow [Leyton] that determines the hyopthetical direction of a
+force that creates an indentation or protrusion in a malleable version of the
+outline. We use the tangents to associate pairs of features with a
+perceptually-inspired measure of good continuation, and use the process arrows
+to quantify the influence of a concave CSF on a given point inside the glyph.
+
+*Ligatures:* CSFs also allow us to easily identify ligatures, regions of the
+medial axis that contribute to relatively small portions of the outline, but can
+act as ``glue'' that connects perceptually distinct outline parts
+\cite{Macrini2008}. Ligatures often correspond to distorted regions of the
+medial axis, which are likely to differ from the desired spine of a stroke
+(figure) and their detection is thus useful to distinguish regions of the medial
+axis that need adjustment when constructing strokes, and to characterise those
+regions that do not.
+
+Splits: Pairs of concavities are also important cues for the segmentation of
+object silhouettes into parts \cite{DeWinter2006} and many well-known approaches
+(e.g. \cite{singh2001part,luo2015computational}) use such pairs to define
+``partition lines'' or ``cuts'' \cite{papanelopoulos2019} that delimit
+perceptually-distinct object parts. Because our goal is identifying strokes
+instead of general parts, we use related but different objects that we call
+\textit{splits}. Splits represent potential locations where strokes can cross or
+overlap and determine a \textit{flow} direction in which a stroke should
+eventually protrude if traversing the split.
+
+Saliency measures:
+Segmentation procedure
+
+The identification of junctions requires
+
+relating two or more strokes
+
+
+and 6  categorise junctions into two broad categories: topological junctions and morphological junctions. Topological
+
+
+It is well known that extrema of curvature the most salient loci
+along piecewise smooth contours
+\citep{attneave1954some,feldman2005information,dewinter2008perceptual} and play
+an important role in the perceptual decomposition of 2D objects
+\citep{richards1985codon,DeWinter2006} or signed traces
+\citep{Brault1993PAMI,Brault1993SMC} into parts. In order to guide our analyisis we
+develop
+
+Good continuation
+
+
+The identification of junctions
+
+connectivity relations between strokes, such as crossing,
+incidence or branching as well as prototypical features  of one or by relating branching regions of the
+medial axis to features along the outline. We define a taxonomy of six junction
+types organized in two main categories, topological (\crossingshort, Y and T),
+shown in \refig{fig:structural_junctions}, and morphological (flexure,
+blunt-tip, null), shown in \refig{fig:morpho_junctions}. stroke. Topological
+junctions define connectivity relations among strokes, such as one stroke
+protruding from another, or one strokes crossing another. Morphological
+junctions define features corresponding to one stroke, such as where it ends, a
+corner or a bulge/bend. Junctions are identified with an iterative procedure,
+which also transforms regions of the interior medial into segments of a stroke.
+Once terminated, this procedure results in the inferred stroke structure of the
+input outline.
+
+
+
+Pairs of concavities are also important cues for the segmentation of object
+silhouettes into parts \cite{DeWinter2006} and many well-known approaches (e.g.
+\cite{singh2001part,luo2015computational}) use such pairs to define ``partition
+lines'' or ``cuts'' \cite{papanelopoulos2019} that delimit perceptually-distinct
+object parts. Because our goal is identifying strokes instead of general parts,
+we use related but different objects that we call \textit{splits}. Splits
+represent locations where strokes potentially cross or overlap and determine the
+direction in which a stroke protruding from a split should protrude from
+another.
+
+
+
+
+A split
+both identifies a potential partition line and captures stroke-specific
+information like branch protruding direction.
+
+
+We associate pairs of CSFs with line segments that we call splits, which
+represent locations where strokes potentially cross or overlap. Splits are
+similar to the "partition lines" or "cuts" used in conventional part decomposition approaches to
+line segments that potentially delimit perceptually-distinct object parts.
+
+
+Similarly to
+
+In addition, each CSF is also associated with a local symmetry
+axis (red) terminating at the extremum and a pair of curvilinear support
+segments (light red) --- trace segments on each side of an identified extremum.
+%, where curvature is approximat

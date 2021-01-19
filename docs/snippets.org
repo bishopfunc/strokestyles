@@ -1,0 +1,399 @@
+#+TITLE: Snippets
+
+#+BEGIN_SRC jupyter-python :session py :exports none
+from importlib import reload
+_r = reload
+import os, sys, json
+import autograff.svg as svg
+import autograff.plut as plut
+import autograff.geom as geom
+import autograff.utils as utils
+import autograff.geom.euler_spiral as es
+import autograff.ttf as ttf
+import time, copy, os, sys
+import pdb
+import numpy as np
+import matplotlib.pyplot as plt
+
+#+END_SRC
+
+#+RESULTS:
+
+* Weighted likelihood
+#+BEGIN_SRC jupyter-python :session py
+p1 = 0.5
+p2 = 0.25
+w = 0.4
+print(p1 * (p2**w))
+print(np.exp(np.log(p1) + w*np.log(p2)))
+#+END_SRC
+
+#+RESULTS:
+: 0.2871745887492587
+: 0.2871745887492588
+
+* Continuation curves
+** Clothoid/Hermite comp
+#+BEGIN_SRC jupyter-python :session py
+reload(es)
+p1 = geom.vec(0,0)
+p2 = geom.vec(100,20)
+t1 = geom.unitvec(0,1)
+t2 = geom.unitvec(1,0)
+
+plut.figure(3,3)
+P = es.transition_clothoid(p1, t1, p2, t2)
+plut.stroke_poly(P, 'k', closed=False)
+
+d = geom.distance(p1, p2)
+for dt in np.linspace(0.1, 2, 4):
+    t = np.linspace(0, 1, 100)
+    P = geom.cubic_hermite(p1, t1*d*dt, p2, t2*d*dt, t)
+    plut.stroke_poly(P, 'r', linewidth=0.25, alpha=0.5, closed=False)
+plut.draw_arrow(p1, p1+t1*30, 'r', head_width=0.1)
+plut.draw_arrow(p2, p2+t2*30, 'r', head_width=0.1)
+plut.show()
+
+#+END_SRC
+
+#+RESULTS:
+[[file:./.ob-jupyter/9897ae7b41220a92b08da9accd95c17b94cd0e7d.png]]
+
+*** Clothoid curvature
+#+BEGIN_SRC jupyter-python :session py
+reload(es)
+def clothoid_between(p1, p2, th1, th2, n=100):
+    ts = np.arctan2(p2[1]-p1[1], p2[0]-p1[0])
+    s1, s2 = es.fit_euler_spiral(th1-ts, th2-ts)
+    k1, k2 = es.s_to_kappa(s1), es.s_to_kappa(s2)
+    P = es.euler_spiral(p1, p2, s1, s2, n)
+    return P, s1*np.pi, s2*np.pi # k1, k2
+
+def transition_clothoid(p1, t1, p2, t2, n=100):
+    th1 = np.arctan2(t1[1], t1[0])
+    th2 = np.arctan2(t2[1], t2[0])
+    return clothoid_between(p1, p2, th1, th2, n)
+
+p1 = geom.vec(0,30)
+p2 = geom.vec(100,20)
+t1 = geom.unitvec(0.5,-1)
+t2 = geom.unitvec(0.5,1) #0)
+
+plut.figure(3,3)
+P, k1, k2 = transition_clothoid(p1, t1, p2, t2)
+plt.title(str(abs(k1 - k2)))
+
+plut.stroke_poly(P, 'k', closed=False)
+
+d = geom.distance(p1, p2)
+for dt in np.linspace(0.1, 2, 4):
+    t = np.linspace(0, 1, 100)
+    P = geom.cubic_hermite(p1, t1*d*dt, p2, t2*d*dt, t)
+    plut.stroke_poly(P, 'r', linewidth=0.25, alpha=0.5, closed=False)
+plut.draw_arrow(p1, p1+t1*30, 'r', head_width=0.1)
+plut.draw_arrow(p2, p2+t2*30, 'r', head_width=0.1)
+plut.show()
+
+#+END_SRC
+
+#+RESULTS:
+[[file:./.ob-jupyter/d739c46385e7de77adf87254d15b75ad13fbaef1.png]]
+
+** Smoothing
+
+#+BEGIN_SRC jupyter-python :session py
+from scipy.interpolate import splev, splprep, splrep
+
+def subdivide(X):
+    X = X.T
+    Y = [X[0]]
+    w = [1.]
+    for a, b in zip(X, X[1:]):
+        Y.append(a + (b-a)*0.5)
+        w.append(0.1)
+        Y.append(b)
+        w.append(0.1)
+    w[-1] = 1
+    return np.array(Y).T, np.array(w)
+
+V = geom.vec
+P = np.array([[0,0], [120,50], [200,120], [50, 90]]).T
+#w = [1., 0.1, 0.1, 1.]
+P, w = subdivide(P)
+plut.figure(3,3)
+plut.stroke_poly(P, 'k', closed=False)
+n = 200
+u = np.linspace(0, 1, P.shape[1])
+spl, u = splprep(P, u=u, w=w, k=3, per=False, s=4)
+t = np.linspace(0, 1, n)
+X = np.vstack(splev(t, spl))
+plut.stroke_poly(X, 'r', closed=False)
+plut.show()
+
+#+END_SRC
+
+#+RESULTS:
+[[file:./.ob-jupyter/d087bf56f700078b9941319f7de06e627e2744b4.png]]
+
+* Shape factors
+#+BEGIN_SRC jupyter-python :session py
+perm = [[0, 1, 2], [0,2,1], [1,0,2], [1,2,0], [2,1,0], [2,0,1]]
+W = np.array([0.2, 0.3, 0.3])
+def f(I):
+    w = W[I]
+    print(str(w) + ": " + str(2*w[0]/(w[1]+w[2])))
+    print(str(w) + ": " + str(1./(2*w[0]/(w[1]+w[2]))))
+for I in perm:
+    f(I)
+#+END_SRC
+
+#+RESULTS:
+#+begin_example
+[0.2 0.3 0.3]: 0.6666666666666667
+[0.2 0.3 0.3]: 1.4999999999999998
+[0.2 0.3 0.3]: 0.6666666666666667
+[0.2 0.3 0.3]: 1.4999999999999998
+[0.3 0.2 0.3]: 1.2
+[0.3 0.2 0.3]: 0.8333333333333334
+[0.3 0.3 0.2]: 1.2
+[0.3 0.3 0.2]: 0.8333333333333334
+[0.3 0.3 0.2]: 1.2
+[0.3 0.3 0.2]: 0.8333333333333334
+[0.3 0.2 0.3]: 1.2
+[0.3 0.2 0.3]: 0.8333333333333334
+#+end_example
+
+** Direchlet?
+#+BEGIN_SRC jupyter-python :session py
+import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib.tri as tri
+
+corners = np.array([[0, 0], [1, 0], [0.5, 0.75**0.5]])
+AREA = 0.5 * 1 * 0.75**0.5
+triangle = tri.Triangulation(corners[:, 0], corners[:, 1])
+
+refiner = tri.UniformTriRefiner(triangle)
+trimesh = refiner.refine_triangulation(subdiv=4)
+
+# plt.figure(figsize=(8, 4))
+# for (i, mesh) in enumerate((triangle, trimesh)):
+#     plt.subplot(1, 2, i+ 1)
+#     plt.triplot(mesh)
+#     plt.axis('off')
+#     plt.axis('equal')
+# plt.show()
+
+# For each corner of the triangle, the pair of other corners
+pairs = [corners[np.roll(range(3), -i)[1:]] for i in range(3)]
+# The area of the triangle formed by point xy and another pair or points
+tri_area = lambda xy, pair: 0.5 * np.linalg.norm(np.cross(*(pair - xy)))
+
+def xy2bc(xy, tol=1.e-4):
+    '''Converts 2D Cartesian coordinates to barycentric.'''
+    coords = np.array([tri_area(xy, p) for p in pairs]) / AREA
+    return np.clip(coords, tol, 1.0 - tol)
+
+class Dirichlet(object):
+    def __init__(self, alpha):
+        from math import gamma
+        from operator import mul
+        self._alpha = np.array(alpha)
+        self._coef = gamma(np.sum(self._alpha)) / \
+                           np.multiply.reduce([gamma(a) for a in self._alpha])
+    def pdf(self, x):
+        '''Returns pdf value for `x`.'''
+        from operator import mul
+        return self._coef * np.multiply.reduce([xx ** (aa - 1)
+                                               for (xx, aa)in zip(x, self._alpha)])
+
+def draw_pdf_contours(dist, nlevels=200, subdiv=4, **kwargs):
+    import math
+
+    refiner = tri.UniformTriRefiner(triangle)
+    trimesh = refiner.refine_triangulation(subdiv=subdiv)
+    pvals = [dist.pdf(xy2bc(xy)) for xy in zip(trimesh.x, trimesh.y)]
+
+    plt.tricontourf(trimesh, pvals, nlevels, cmap='jet', **kwargs)
+    plt.axis('equal')
+    plt.xlim(0, 1)
+    plt.ylim(0, 0.75**0.5)
+    plt.axis('off')
+
+plut.figure(3,3)
+#draw_pdf_contours(Dirichlet([5,5,1]))
+pdf = Dirichlet(np.array([0.48353721, 0.06881457, 0.0764822])*100) #[3,1,1])
+print(pdf.pdf([3,1,1]))
+draw_pdf_contours(pdf)
+plut.show()
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+: 5.2020252081847796e+41
+[[file:./.ob-jupyter/a90963d65ca55cd420111df65f48986d02520621.png]]
+:END:
+
+#+BEGIN_SRC jupyter-python :session py
+import dirichlet as dich
+
+X = []
+# for i in range(1005):
+    # X.append([np.random.uniform(0.8,0.9),
+    #           np.random.uniform(0.8,0.9),
+    #           np.random.uniform(0.0,0.01)])
+
+for i in range(0):
+    X.append([np.random.uniform(0.8,0.9),
+              np.random.uniform(0.0,0.1),
+              np.random.uniform(0.0,0.01)])
+
+X.append([1,0,0])
+X.append([1,0,0])
+X.append([1,0,0])
+X = np.array(X)
+X = X + 0.1
+X = X / np.max(np.sum(X, axis=1))
+print(X)
+a0 = np.array([100, 50, 0.1])
+D0 = np.random.dirichlet(a0, 1000)
+
+alpha = np.array([dich.mle(D0, maxiter=10)])
+print(alpha)
+pdf = dich.pdf(alpha)
+
+plut.figure(3,3)
+#plt.title(str(pdf([[3,3,0]])))
+dich.simplex.contourf(pdf)
+vals = np.array([[1,1,0]])
+print(np.sum(vals, axis=1))
+#vals = vals/np.max(np.sum(vals, axis=1))
+
+print(pdf(vals))
+pts = dich.simplex.cartesian(vals)
+for p in pts:
+    plut.fill_circle(p, 0.01, 'r')
+plut.show()
+#+END_SRC
+
+#+BEGIN_SRC jupyter-python :session py
+np.random.dirichlet([10,10,0], 10)
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+# [goto error]
+:
+: ValueErrorTraceback (most recent call last)
+: <ipython-input-229-89c3697c5280> in <module>
+: ----> 1 np.random.dirichlet([10,10,0], 10)
+:
+: mtrand.pyx in numpy.random.mtrand.RandomState.dirichlet()
+:
+: ValueError: alpha <= 0
+:END:
+
+#+BEGIN_SRC jupyter-python :session py
+import strokestyles.dirichlet as dich
+from scipy.stats import dirichlet as spd
+
+def draw_simplex_point(a, d, clr='r', r=0.01):
+    D = np.array([d])
+    p = dich.simplex.cartesian(D)[0]
+    pdf = dich.pdf(np.array([a]))
+    l = spd.pdf(d, a) #pdf(D) #dich.loglikelihood(D, np.array([a]))
+    #l = np.log(pdf(D)[0])
+    plut.fill_circle(p, r, clr)
+    pt = p + [r, 0]
+    plt.text(*p, '%.3f'%l, fontsize=5)
+
+def simplex_val(*args):
+    return np.array(args) / np.sum(args)
+
+plut.figure(4,3)
+jval = 1.3
+A = [[jval,jval,1.], [jval, 1.,1.]]
+for i, a in enumerate(A):
+    plt.subplot(1,2,i+1)
+    plt.title(str(a))
+    pdf = dich.pdf(np.array([a]))
+    dich.simplex.contourf(pdf)
+    draw_simplex_point(a, np.ones(3)/3)
+    draw_simplex_point(a, simplex_val(1,1,0.0))
+    draw_simplex_point(a, simplex_val(1,0,0.0))
+
+    plut.setup()
+plt.show()
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+: findfont: Font family ['Times New Roman'] not found. Falling back to DejaVu Sans.
+: findfont: Font family ['Times New Roman'] not found. Falling back to DejaVu Sans.
+[[file:./.ob-jupyter/6e24fe2ba2e97a105dc891888bae5db1fffedf92.png]]
+:END:
+
+
+First pass:
+$j^{\prime} = \underset{j}{\operatorname{argmax}}\quad p_c(j)p_s(j)$
+
+With $p_c(j)$ a /cover/ term and $p_s(j)$ a /shape/ term (chamfer distance). If $j^{\prime}$ is morphological $\hat{j}=j^{\prime}$ otherwise
+
+$\hat{j} = \underset{j}{\operatorname{argmax}}\quad p_c(j)p_s(j)p_\Delta(j)p_{\alpha}(j)^{w_\alpha}$
+
+where $p_\Delta(j)$ uses the Dirichlet density above and $p_\alpha(j)$ is a good continuation term computed along the junction branches.
+
+
+
+
+
+
+
+
+
+
+
+
+
+* Morphological operations
+#+BEGIN_SRC jupyter-python :session py
+from PIL import Image, ImageDraw, ImageFont
+import cv2
+raster_size = 512
+im = Image.new("L", (raster_size, raster_size), (0))
+draw = ImageDraw.Draw(im)
+P = geom.random_radial_polygon(5, 10, 200, [256,256])
+draw.polygon([(p[0],p[1]) for p in P.T], 255)
+img = (np.array(im) > 0).astype(float)
+plut.figure(4,2)
+plt.subplot(1,2,1)
+#plut.stroke_poly(P, 'r')
+plt.imshow(img)
+plt.axis('off')
+
+plt.subplot(1,2,2)
+
+kernel = np.ones((5,5),np.uint8)
+erosion = cv2.erode(img,kernel,iterations = 1)
+plt.imshow(img-erosion)
+plt.axis('off')
+plt.show()
+#+END_SRC
+
+#+RESULTS:
+[[file:./.ob-jupyter/487a6cdb7cb28d0a386c9f4877a6febf629b0031.png]]
+
+
+#+BEGIN_SRC jupyter-python :session py
+plut.figure(3,3)
+x = np.linspace(0, 1, 100)
+plt.plot(x, x)
+plt.plot(x, np.log(1 + x**0.5))
+plt.plot(x, np.log(1 + x**0.25))
+plt.plot(x, np.log(1 + x**2))
+
+plt.show()
+#+END_SRC
+
+#+RESULTS:
+[[file:./.ob-jupyter/265e4edf0b4b6763a96e5884cdf373df2b635227.png]]
