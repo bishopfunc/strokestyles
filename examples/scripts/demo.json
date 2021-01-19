@@ -1,0 +1,10 @@
+{
+
+    "input_path": "./../../data/fonts-default",
+    "params":{
+        "type":"ttf",
+        "save_figures":false
+    },
+
+    "items":[["Old London","R"]]
+}

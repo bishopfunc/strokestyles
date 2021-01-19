@@ -4,10 +4,8 @@
     "params":{
         "type":"ttf",
         "save_figures":false,
-        "vma_thresh":1,
-        "smoothing":0.5,
 
-        "break_forks":[244]
+        "break_forks":[]
     },
 
     "items":[["Kegger","B"], ["HWT Geometric", "B"], ["HeavyHeap-Regular", "mAa"], ["Amador", "A"],
@@ -32,10 +30,9 @@
     "items":[["Kazuraki SP2N L", "来を変" ]],
     "items":[["Old London", "AR"]],
     "items":[["Apollo ASM", "R"]],
-    "items":[["Japanese 3017","AR"]],
+    "items":[["Japanese 3017","RA"]],
     "items":[["HeavyHeap-Regular", "RM"]],
     "items":[["Kegger","B"]],
-    "items":[["Old London", "AR"]],
     "items":[["Keep on Truckin'FW", "ARB"]],
     "items":[["Times New Roman Bold", "8"]],
     "items":[["Amador", "AR"]],
@@ -48,6 +45,7 @@
     "items":[["Moderne Fraktur", "EF"]], "c":"EF are nice examples of MA rectification",
     "items":[["Adobe Hebrew Bold","מ"]],
     "items":[["Balloon D Extra Bold", "A"]],
+    "items":[["Old London", "AR"]],
 
     "c":["Impact Q is an example of how considering fork for ligature can break things",
          "Wander where is a counter-example sure there is one"],

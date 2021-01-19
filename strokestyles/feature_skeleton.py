@@ -872,6 +872,7 @@ class FeatureSkeleton:
         for f in forks:
             incident = incident_branches(MA, f, branches=branches)
 
+                
             for branch in incident:
                 overlapping_forks = False
                 if MA.degree(branch[0])>2 and MA.degree(branch[-1])>2:
@@ -897,7 +898,7 @@ class FeatureSkeleton:
                     
                     if not V:
                         continue
-                    
+                                
                     # if c == 3:
                     #     brk()
                         
