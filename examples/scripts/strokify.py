@@ -135,6 +135,7 @@ def run():
         print('Building glyph')
         glyph, glyph_name = ge.create_glyph(Sd, areas, name, char)
         utils.save_json(glyph, os.path.join(glyph_dir, glyph_name + '.json'))
+        print('done')
 
         # Save
         if cfg.save_data:
@@ -149,7 +150,6 @@ def run():
     if cfg.save_figures:
         save_path = img_output_dir
     gp.run(save_path, cfg.start_from)
-
 if __name__ == '__main__':
     #global_args.parse('./hanzi_debug.json')
     global_args.parse('./fonts_test.json')
