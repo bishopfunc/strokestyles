@@ -56,13 +56,13 @@ Then compile the dyanamic library with:
 mkdir build; cd build;
 cmake ..
 make -j4
+cd ..
 ```
 
 There will be some warnings during the compilation procedure. These should not be worried about and are caused by statically linked external code.
 
-Finally install the resulting Python module with
+Finally install the resulting Python module (from the `cautograff/py` directory) with
 ```
-cd cautograff
 pip install -e .
 ```
 
