@@ -45,7 +45,7 @@ def create_glyph(Sd, stroke_areas, name, char):
             continue
 
         stroke = {}
-        stroke['P'] = np.array(P).T
+        stroke['P'] = np.array(P)
         stroke['shape'] = stroke_areas[i]
         stroke['corner_flags'] = path_corner_flags(Sd, path)
         stroke['corner_radii'] = path_corner_radii(Sd, path)

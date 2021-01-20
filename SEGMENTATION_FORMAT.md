@@ -44,7 +44,7 @@ described skipped.
   - `width`: Glyph width (for kerning)
 - `shape`: The input shape (sampled), stored as a compound shape
 - `strokes`: A list of all segmented strokes, each stroke is a dictionary with the following entries:
-  - `P`: The stroke spine polyline (`2*N` array).
+  - `P`: The stroke spine polyline (`N*2` array).
   - `W`: Per-segment width profile (array with `N-1` elements)
   - `Wv`: Per-vertex width profile (array with N elements)
   - `corner_flags`: Array of `N` corner flags. Indicating either no corner `0`, a corner `1` or a "flexure" (`2`, a bend, but not a sharp corner). 
