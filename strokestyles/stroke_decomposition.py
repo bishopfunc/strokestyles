@@ -4782,7 +4782,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
         for i, split in enumerate(splits):
             d = T_junction_simplex(pie, histogram, split, forkC)
             simplex_likelihoods[i] = dirichlet.pdf(d, alpha_T)
-            output[keys][i]['concavity_simplex'] = d
+            output[keys[i]]['concavity_simplex'] = d
         start_y = len(splits)
         d = Y_junction_simplex(pie, histogram, c)
         pY = dirichlet.pdf(d, alpha_Y)
