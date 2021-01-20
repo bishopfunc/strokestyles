@@ -91,8 +91,10 @@ This will take a while.
 The hanzi dataset is also useful to evaluate different parameter settings. To compare the accuracy of different parameter choices use the `rank_hanzi.py` script, which takes an intermediate JSON file as an input.  The file contains list of values for parameters that are then combined for a grid search (note that the combinations can explode rather quickly and the procedure is slow). 
 To perform the comparisons with then 
 ```
-python rank_hanzi.py -i hanzi_rank_grid.json
+python rank_hanzi.py
 ``` 
+**NOTE**: Currently this runs with a hardcoded JSON file, this will be customisable as a command line argument shortly.
+
 Note that the [scripts/hanzi.json](https://github.com/autograff-devel/strokestyles/blob/master/examples/scripts/hanzi.json) configuration can be used as a reference on how to set additional segmentation-specific paramters.
 
 ## Strokestyles module file structure
