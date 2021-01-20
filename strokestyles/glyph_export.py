@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 import strokestyles.stroke_decomposition as sd
 import numpy as np
+import pdb
+
+def brk():
+    pdb.set_trace()
 
 def path_corner_flags(Sd, path):
     return [1 if p.n in Sd.elbows else 0 for p in path]
@@ -121,7 +125,7 @@ def compute_link(Sd, jun, paths, path_nodes):
     host_branches = jun.data['host_branches']
 
     Ip = find_path_indices(Sd, protruding_branch[:2], path_nodes)
-    Ih = find_path_indices(Sd, [host_branches[0][:2], host_branches[1][:2]], path_nodes)
+    Ih = find_path_indices(Sd, host_branches[0][:2] + host_branches[1][:2], path_nodes)
     links = []
     if not Ip or not Ih:
         # This breaks for T-junctions that end in a blunt-tip branch
@@ -147,7 +151,7 @@ def compute_link(Sd, jun, paths, path_nodes):
     return links
 #endfor
 
-def compute_join(self, Sd, jun, paths):
+def compute_join(Sd, jun, paths):
     root_branch = jun.data['root']
     strokes = []
     terminals = []
@@ -173,9 +177,9 @@ def compute_connectivity(Sd, paths):
 
     valid_junctions = []
     for jun in Sd.junctions:
-        if Sd.morphological_tips and set(jun.forks):
+        if (set(jun.forks) & Sd.morphological_tips):
             continue
-        valid_junctions.apppend(jun)
+        valid_junctions.append(jun)
 
     T_and_Y_junctions = {}
     T_and_TY_junctions = {}
@@ -183,12 +187,14 @@ def compute_connectivity(Sd, paths):
     for jun in valid_junctions:
         if jun.kind == 'T':
             T_and_TY_junctions[jun.forks[0]] = jun
-        elif jun.kind == 'Y' and jun.data['subtype'] == 'T':
-            T_and_TY_junctions[jun.forks[0]] = jun
+        elif jun.kind == 'Y':
+            if jun.data['subtype'] == 'T':
+                T_and_TY_junctions[jun.forks[0]] = jun
+            else:
+                Y_junctions[jun.forks[0]] = jun
+
         if jun.kind == 'T' or jun.kind == 'Y':
             T_and_Y_junctions[jun.forks[0]] = jun
-        if jun.kind == 'Y':
-            Y_junctions[jun.forks[0]] = jun
 
     path_nodes = [set([p.n for p in path]) for path in paths]
 

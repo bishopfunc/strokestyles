@@ -5090,11 +5090,16 @@ def segment_to_bid(seg):
 
 
 def segments_to_path(segs):
+    # Converts a series of path-segments to a single path
     if len(segs) == 1:
         return segs[0]
-    path = segs[0]
-    for seg in segs[1:]:
-        path = path + seg[1:]
+    # Note that it is important to always consider the first
+    # disk for segment, since elbows can result in a discontinuous width profile
+    # and glyph export considers the first vertex for the per-segment widths (W entry)
+    path = []
+    for seg in segs[:-1]:
+        path = path + seg[:-1]
+    path = path + segs[-1]
     return path
 
 
