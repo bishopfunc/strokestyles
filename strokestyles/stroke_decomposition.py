@@ -44,6 +44,7 @@ import strokestyles.feature_skeleton as fs
 import strokestyles.config as config
 import strokestyles.common as cmn
 import strokestyles.debug_plot as dp
+import strokestyles.imaging as imaging
 
 reload(geom)
 reload(graph)
@@ -51,6 +52,7 @@ reload(casa)
 reload(ccc)
 reload(fs)
 reload(cmn)
+reload(imaging)
 
 from strokestyles.common import *
 import cautograff as ag  # <- required for shape unions etc.
@@ -101,7 +103,7 @@ cfg.use_proximity = True
 cfg.use_ligature_influence_point = True
 cfg.piecewise_elbows = True
 
-cfg.kernel_size = 5 # Kernel size for morphological opening when computing cover score
+imaging.cfg.kernel_size = 5 # Kernel size for morphological opening when computing cover score
 
 datastore = DataStore()
 datastore_gt = DataStore()
@@ -3106,8 +3108,8 @@ def compute_shape_score(rast, im, segs):
     # brk()
     return compute_chamfer_score(rast, dist, segs)
 
-def compute_score(rast, im1, im2, segs, alpha, weight=1):
-    score_cover = rast.score(im1, im2, recall) * weight
+def compute_score(rast, im1, im2, segs, alpha):
+    score_cover = rast.score(im1, im2, imaging.recall)
     score_shape = compute_shape_score(rast, np.array(im2[0]), segs)
 
     return ImScore(score_cover, score_shape, alpha)
@@ -3195,7 +3197,7 @@ def blunt_tip(rast, fork, pie, saliency, c, forkC, splits, output={}):
 
     output['support'] = local_outline_segments(Sd, rast, im1, [branch], local_outline_concavities(Sd, forkC, fork)) # branches, forkC)
 
-    score = compute_score(rast, im1, im2, output['support'], alpha=0., weight=1)
+    score = compute_score(rast, im1, im2, output['support'], alpha=0.)
     # score = ImScore(rast.score(im1, im2, imc, fbeta_score(cfg.morphological_beta)), alpha*cfg.morpho_association_weight)
 
     if rast.debug_draw:
@@ -3291,8 +3293,8 @@ def null_junction(rast, fork, pie, saliency, c, forkC, splits, output={}):
         #output['support'] = local_outline_segments(Sd, rast, im1, branches, forkC)
         output['support'] = local_outline_segments(Sd, rast, im1, other_branches, local_outline_concavities(Sd, forkC, fork))
 
-        score = compute_score(rast, im1, im2, output['support'], 0., weight=1) #0.9)
-        # score = ImScore(rast.score(im1, im2, imc, fbeta_score(cfg.morphological_beta)), alpha*cfg.morpho_association_weight) #cfg.null_alpha)
+        score = compute_score(rast, im1, im2, output['support'], 0.)
+
         if casa.is_casa_only_branch(Sd.MA, branches[0]):
             score = ImScore(10, 10, 0)
             name = "null_casa"
@@ -3740,7 +3742,7 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
 
         alpha = cfg.combined_alpha_func([alpha1, alpha2]) #mean
         #alpha = alpha1
-        score = compute_score(rast, im1, im2, output['support'], alpha, weight=1)
+        score = compute_score(rast, im1, im2, output['support'], alpha)
         # score = ImScore(rast.score(im1, im2, imc), alpha)
 
         if rast.debug_draw:
@@ -3868,7 +3870,7 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
 
         # rast.draw_path_segment(im2, merge_segment_pair(*segs_1))
         # rast.draw_path_segment(im2, merge_segment_pair(*segs_2))
-        score = compute_score(rast, im1, im2, output['support'], alpha, weight=1)
+        score = compute_score(rast, im1, im2, output['support'], alpha)
         # score = ImScore(rast.score(im1, im2, imc), alpha) #min(alpha1, alpha2)) # (alpha1+alpha2)/2)
 
         if rast.debug_draw:
@@ -3960,7 +3962,7 @@ def local_outline_concavities(Sd, C, fork):
 
 def local_outline_segments(Sd, rast, mask_image, branches, C):
     mask_image = np.array(mask_image[0])
-    mask_image = cv2.dilate(mask_image, kernel(), iterations=2)
+    mask_image = cv2.dilate(mask_image, imaging.kernel(), iterations=2)
 
     def debug_im_and_seg(seg):
         plt.clf()
@@ -4153,7 +4155,7 @@ def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split,
 
     pi, pj = split.hermite_pair_side
 
-    score = compute_score(rast, im1, im2, output['support'], alpha, weight=1)
+    score = compute_score(rast, im1, im2, output['support'], alpha)
 
     if rast.debug_draw:
         plt.cla()
@@ -4209,150 +4211,6 @@ def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split,
 #     return np.cos(k / len(phi)) * cfg.curv_score_weight
 
 
-def kernel():
-    return np.ones((cfg.kernel_size, cfg.kernel_size),np.uint8)
-
-def morpho_erode(im):
-    if cfg.kernel_size <= 0:
-        return im
-    return cv2.erode(im, kernel(), iterations=1)
-def morpho_dilate(im):
-    if cfg.kernel_size <= 0:
-        return im
-    return cv2.dilate(im, kernel(), iterations=1)
-def morpho_open(im):
-    return morpho_dilate(morpho_erode(im))
-def morpho_pass(im):
-    return im
-
-def jaccard_index(im_src, im_dst):
-    src = (im_src > 0).astype(float)
-    dst = (im_dst > 0).astype(float)
-    union = np.clip(src + dst, 0, 1)
-    intersection = src * dst
-    return np.sum(intersection) / np.sum(union)
-
-def mse(im_src, im_dst):
-    src = (im_src > 0).astype(float)
-    dst = (im_dst > 0).astype(float)
-    intersection = src * dst
-    return np.sum(intersection) / (im_src.shape[0] * im_src.shape[1])  # np.sum(union)
-
-def cover(im_src, im_dst):
-    src = (im_src > 0).astype(float)
-    dst = (im_dst > 0).astype(float)
-    intersection = src * dst
-    return np.sum(intersection) / np.sum(src)
-    # return np.sum(intersection)/(im_src.shape[0]*im_src.shape[1]) #np.sum(union)
-
-def overlap_coefficient(im_src, im_dst):
-    src = (im_src > 0).astype(float)
-    dst = (im_dst > 0).astype(float)
-    intersection = src * dst
-    return np.sum(intersection) / min(np.sum(src), np.sum(dst))
-
-
-def normalized_symmetric_difference(im_src, im_dst):
-    src = (im_src > 0).astype(float)
-    dst = (im_dst > 0).astype(float)
-    union = np.clip(src + dst, 0, 1)
-    intersection = src * dst
-    return (np.sum(union) - np.sum(intersection)) / np.sum(union)
-
-
-def normalized_sided_difference(im_src, im_dst):
-    src = (im_src > 0).astype(float)
-    dst = (im_dst > 0).astype(float)
-    union = np.clip(src + dst, 0, 1)
-    intersection = src * dst
-    return (np.sum(union) - np.sum(intersection)) / np.sum(src)
-
-
-def normalized_sided_difference_inv(im_dst, im_src):
-    src = (im_src > 0).astype(float)
-    dst = (im_dst > 0).astype(float)
-    union = np.clip(src + dst, 0, 1)
-    intersection = src * dst
-    return (np.sum(union) - np.sum(intersection)) / np.sum(src)
-
-
-def normalized_correlation(im_src, im_dst):
-    src = (im_src > 0).astype(float)
-    dst = (im_dst > 0).astype(float)
-    return np.sum(src * dst) / np.sqrt(np.sum(src) * np.sum(dst))
-
-
-def cosine_similarity(im_src, im_dst):
-    src = (im_src > 0).astype(float)
-    dst = (im_dst > 0).astype(float)
-    return np.sum(src * dst) / (np.sqrt(np.sum(src)) * np.sqrt(np.sum(dst)))
-
-
-def overlap_index(im_src, im_dst):
-    src = (im_src > 0).astype(float)
-    dst = (im_dst > 0).astype(float)
-    return np.sum(src * dst) / min(np.sum(src), np.sum(dst))
-
-
-def f_score(im_src, im_dst):
-    src = (im_src > 0).astype(float)
-    dst = (im_dst > 0).astype(float)
-    intersection = src * dst
-    precision = np.sum(intersection) / (
-        np.sum(intersection) + np.sum(dst - intersection)
-    )
-    recall = np.sum(intersection) / np.sum(src)
-    return 2 * (precision * recall) / (precision + recall)
-
-
-def recall(im_src, im_dst):
-    src = morpho_pass((im_src > 0).astype(float))
-    dst = morpho_pass((im_dst > 0).astype(float))
-    intersection = morpho_open(src * dst)
-    #intersection = src*dst
-    s = np.sum(src)
-    if s > 0:
-        return np.sum(intersection) / np.sum(src)
-    else:
-        return 0
-
-
-#def recall(im_src, im_dst):
-    # src = im_src / im_src.max() #morpho_pass((im_src > 0).astype(float))
-    # dst = im_dst / im_dst.max() #morpho_pass((im_dst > 0).astype(float))
-    # #intersection = morpho_open(src * dst)
-    # intersection = src*dst
-    # #intersection = src*dst
-    # s = np.sum(src)
-    # if s > 0:
-    #     return np.sum(intersection) / np.sum(src)
-    # else:
-    #     return 0
-
-
-def diff_score(im_src, im_dst):
-    src = (im_src > 0).astype(float)
-    dst = (im_dst > 0).astype(float)
-    diff = morpho_open(np.clip(src - dst, 0, 1))
-    s = np.sum(src)
-    if s > 0:
-        return np.sum(diff) / s
-    else:
-        return 0
-
-def fbeta_score(beta):
-    def f(im_src, im_dst):
-        b2 = beta ** 2
-        src = (im_src > 0).astype(float)
-        dst = (im_dst > 0).astype(float)
-        intersection = morpho_open(src * dst)
-        precision = np.sum(intersection) / (
-            np.sum(intersection) + np.sum(dst - intersection)
-        )
-        recall = np.sum(intersection) / np.sum(src)
-        return (1 + b2) * (precision * recall) / (b2 * precision + recall)
-
-    return f
 
 def segments_to_polylines(segs):
     return [np.array([p.p for p in seg]).T for seg in segs]
@@ -4474,23 +4332,11 @@ class DiskRasterizer:
         for seg in replacements:
             self.draw_path_segment(imdraw, seg, smooth)
 
-    def score(self, imdraw1, imdraw2, metric=recall): #fbeta_score(2)):
-        # im_src = np.array(imdraw1[0])
-        # im_dst = np.array(imdraw2[0])
-        # src = (im_src > 0).astype(float)
-        # dst = (im_dst > 0).astype(float)
-        # intersection = src*dst
-        # return np.sum(intersection)/(im_src.shape[0]*im_src.shape[1]) #np.sum(union)
-
+    def score(self, imdraw1, imdraw2, metric=imaging.recall): #fbeta_score(2)):
         s = metric(np.array(imdraw1[0]), np.array(imdraw2[0]))
         if np.isnan(s):
             return 0
         return s
-        # src = (np.array(imdraw1[0]) > 0).astype(float)
-        # dst = (np.array(imdraw2[0]) > 0).astype(float)
-        # union = np.clip(src + dst, 0, 1)
-        # intersection = src*dst
-        # return np.sum(intersection)/np.sum(union)
 
     def draw_bitmap_sim(self, imdraw1, imdraw2, support_segs, segs=[]):
         src = (np.array(imdraw1[0]) > 0).astype(float)
@@ -4509,7 +4355,7 @@ class DiskRasterizer:
 
         im_orig = msk(np.clip(src - dst, 0, 1))
         im_stroke = msk(np.clip(dst - src, 0, 1))
-        im_ins = msk(np.clip(morpho_open(src * dst), 0, 1))
+        im_ins = msk(np.clip(imaging.morpho_open(src * dst), 0, 1))
 
         imshow = lambda im, cmap: plt.imshow(im, cmap=cmap, interpolation="none")
         #imshow(im_c, cmap='viridis') #, cmap_c)
