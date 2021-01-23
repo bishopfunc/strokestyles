@@ -2973,20 +2973,23 @@ def get_branch_hierarchy_tips(Sd, branch):
     endfork = branch[-1]
     
     for jun in Sd.junctions:
-        if not is_t_type(jun):
+        if not jun.kind=='T': #is_t_type(jun):
             continue
-        # if endfork in jun.forks:
-        #     return branch
-
-        # if fork in jun.forks:  # or not is_t_type(jun):
-        #     return [endfork]
-
         pr = jun.data["protruding_branch"]
         avoid_nodes.add(pr[1])
         avoid_edges.add((pr[1], pr[0]))
         
     nodes = traverse_directed_nodes(Sd.MA, branch[0], branch[1], avoid_edges=avoid_edges)
-    tips = [n for n in nodes if MA.degree(n) == 1 or n in avoid_nodes]
+    # This function can be called when computing blunt tips terminating on the shape exterior,
+    # in which case the tip will be terminal. However, we also can check for "nested" blunt tips
+    # that terminate at a T-junction. In this case terminate at the junction
+
+    # Case 1 (we are not considering T-junctions when terminating branches)
+    tips = [n for n in nodes if MA.degree(n) == 1]
+    # Case 2 (we are considering T-junctions)
+    if not tips:
+        tips = [n for n in nodes if n in avoid_nodes]
+
     return tips
 
 
@@ -3128,6 +3131,7 @@ def blunt_tip(rast, fork, pie, saliency, c, forkC, splits, output={}):
     dists = []
     for p in tips:
         dists.append(geom.point_line_distance(p, seg[0].p, tip))
+
 
     seg[0].r = min(np.mean(dists), Sd.max_radius)
     seg[0].p = tip

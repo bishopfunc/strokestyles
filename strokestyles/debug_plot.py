@@ -198,11 +198,12 @@ def draw_path_segments_replace(
 def get_branch_colors(Sd):
     branch_colors = {}
     # brk()
+    print(len(Sd.branches))
     for i, branch in enumerate(Sd.branches):
         branch_colors[sd.BID(branch)] = plut.default_color(i)
     return branch_colors
 
-def draw_initial_segments(Sd):
+def draw_initial_segments(Sd, alpha=0.8):
     ''' Draws segments prior to segmentation (equivalent to branches)'''
     rast = sd.DiskRasterizer(Sd, raster_size=1024)
     branch_colors = get_branch_colors(Sd)
@@ -210,12 +211,17 @@ def draw_initial_segments(Sd):
         seg = Sd.paths.get_branch_segment(b)
         color = branch_colors[sd.BID(b)] #plut.default_color(i)
         area = rast.branch_area(b)
-        plut.fill_shape(area, color, alpha=0.8)
+        zorder = -len(b) #np.random.randint(0, 1000) #-len(b)
+        a = alpha
+        if sd.BID(b) in Sd.paths.disqualified_branches:
+            a = alpha*0.25 #-1000
+            zorder = -1000
+        plut.fill_shape(area, color, alpha=a, zorder=zorder)
     for i, b in enumerate(Sd.branches):
         draw_branch(Sd, b, 'k')
 # endf
 
-def draw_final_segments(Sd):
+def draw_final_segments(Sd, alpha=0.8):
     ''' Draws segments after segmentation '''
     comps = list(sd.connected_component_subgraphs(Sd.paths.G))
     rast = sd.DiskRasterizer(Sd, raster_size=1024)
@@ -225,7 +231,7 @@ def draw_final_segments(Sd):
         for seg in segs:
             color = branch_colors[sd.segment_to_bid(seg)] #plut.default_color(i)
             area = rast.segment_area(seg)
-            plut.fill_shape(area, color, alpha=0.8)
+            plut.fill_shape(area, color, alpha=alpha)
     for i, comp in enumerate(comps):
         segs = [Sd.paths.segments[i] for i in comp.nodes()]
         for seg in segs:
