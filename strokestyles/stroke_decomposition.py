@@ -113,14 +113,17 @@ def debug_print(s):
         print(s)
 
 # Main helper function
-def compute_stroke_decomposition(*args):
-    if len(args) == 1:
-        fskel = args[0]
-    elif len(args) == 2:
-        shape, glyph_data = args
-        fskel = fs.compute_feature_skeleton(shape, glyph_data)
+def create_stroke_decomposition(input, size=150, flip_y=False, union=False, label_junctions=True):
+    if type(input) == tuple:
+        db, name, char = input
+        shape, glyph_data = cmn.load_glyph(db, name, char, size)
+    elif '.svg' in input:
+        shape, glyph_data = cmn.load_svg(input, size=size, flip_y=flip_y, union=union)
+    MA, exterior_MA, features = casa.compute_skeleton_and_features(shape)
+    fskel = fs.FeatureSkeleton(shape, MA, exterior_MA, glyph_data)
     Sd = StrokeDecomposition(fskel)
-    Sd.label_junctions()
+    if label_junctions:
+        Sd.label_junctions()
     return Sd
 
 
@@ -141,6 +144,19 @@ Split = namedtuple(
 Connection = namedtuple("Connection", "A B hermite_a hermite_b glue")
 ForkGroup = namedtuple("ForkGroup", "forks glue_nodes")
 Junction = namedtuple("Junction", "forks kind glue_nodes branch C data")
+
+class PathDisk:
+    '''Adjusted disk of a stroke segment'''
+    def __init__(self, p, r, n, w=1):
+        self.p = p # center
+        self.r = r # radius
+        self.n = n # node in MA graph
+        self.w = w # weight for smoothing
+
+    def __repr__(self):
+        return str((self.p, self.r, self.n, self.w))
+
+
 
 
 def is_topological(jun):
@@ -2944,64 +2960,9 @@ def adjust_incident_segment(Sd, seg, C, opposite_seg, split=None, end_radius=Non
     return seg
 
 
-def debug_path_segment_raw(Sd, path):
-    plt.cla()
-    plut.figure(3, 3)
-    Sd.fskel.draw_shape_and_skeleton()
-    for p in path:
-        plut.fill_circle(p.p, p.r, "r", alpha=0.5)
-    plut.stroke_poly(np.array([p.p for p in path]).T, "b", closed=False)
-    plut.show()
-
-
-def draw_disks(disks, branches, clr="c"):
-    if type(branches) == set:
-        branches = [branches]
-    for br in branches:
-        for n in br:
-            plut.fill_circle(disks[n].center, disks[n].r, clr, alpha=0.25)
-
-
-def draw_path_segment(Sd, seg, clr, smooth=None, linewidth=1.0, disks=True, alpha=1,
-                    disk_alpha=0.5, disk_color=None, sample=True, weight_pow=1):
-    if smooth is None:
-        smooth = cfg.path_sample_smooth
-    if sample:
-        seg = sample_segment(seg, Sd.ds, smooth, weight_pow=weight_pow)
-    if disk_color is None:
-        disk_color = clr
-    if disks and disk_alpha>0:
-        for p in seg:
-            plut.stroke_circle(p.p, p.r, disk_color, linewidth=0.5, alpha=disk_alpha)
-    if alpha > 0:
-        plut.stroke_poly(np.array([p.p for p in seg]).T, clr, closed=False, alpha=alpha, linewidth=linewidth)
 
 def segment_to_poly(seg):
     return np.array([p.p for p in seg]).T
-
-def debug_path_segment(Sd, path, clr="r", smooth=None, weight_pow=1):
-    plt.clf()
-    plut.figure(3, 3)
-    Sd.fskel.draw_shape_and_skeleton()
-    draw_path_segment(Sd, path, clr, smooth, weight_pow=weight_pow)
-    plut.show()
-
-
-def draw_path_segments(Sd, segs, clr, linewidth=1.0, disks=True, alpha=1):
-    for seg in segs:
-        draw_path_segment(Sd, seg, clr, linewidth, disks, alpha)
-
-
-def draw_path_segments_replace(
-    Sd, segs, replacements, clr, linewidth=1.0, disks=True, alpha=1
-):
-    ids = set([segment_to_bid(seg) for seg in replacements])
-    for seg in segs:
-        if not segment_to_bid(seg) in ids:
-            draw_path_segment(Sd, seg, clr, linewidth, disks, alpha)
-    for seg in replacements:
-        draw_path_segment(Sd, seg, clr, linewidth, disks, alpha)
-        # self.draw_path_segment(imdraw, seg)
 
 def get_branch_hierarchy_tips(Sd, branch):
     MA = Sd.MA
@@ -3207,7 +3168,7 @@ def blunt_tip(rast, fork, pie, saliency, c, forkC, splits, output={}):
         Sd.draw_shape_and_skeleton()
         draw_disks(disks, nodes)  # branches)
         # draw_disks(disks, [branch], 'r')
-        draw_path_segments(Sd, segments_and_hierarchy[0][0], "r")
+        dp.draw_path_segments(Sd, segments_and_hierarchy[0][0], "r")
 
         if not extend_blunt:
             plut.fill_poly(tips, "r")
@@ -3308,7 +3269,7 @@ def null_junction(rast, fork, pie, saliency, c, forkC, splits, output={}):
             Sd.draw_shape_and_skeleton()
             draw_disks(disks, nodes)  # branches)
             for s in segments_and_hierarchy[1:]:
-                draw_path_segments(Sd, s[0], "r")  # merge_segment_pair(*segments), 'r')
+                dp.draw_path_segments(Sd, s[0], "r")  # merge_segment_pair(*segments), 'r')
             plut.show()
 
         output['bmp_comp'] = dict(im1=im1, im2=im2, paths=[path], score=score, rast=rast)
@@ -3562,10 +3523,10 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
             plt.title("elbow: %s" % str(score))
             Sd.draw_shape_and_skeleton()
             draw_disks(disks, nodes)  # pie.incident_branches)
-            draw_path_segments(
+            dp.draw_path_segments(
                 Sd, other_segments_and_hierarchy[0][0], "r"
             )  # segments[0], 'r')
-            draw_path_segments(
+            dp.draw_path_segments(
                 Sd, other_segments_and_hierarchy[1][0], "b"
             )  # segments[1], 'b')
             # plut.stroke_poly(np.array([pl, ins, pr]).T, 'k', closed=False)
@@ -3751,18 +3712,18 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
             plt.title("YT%d: %s" % (i + 1, str(score)))
             Sd.draw_shape_and_skeleton()
             draw_disks(disks, nodes)  # pie.incident_branches)
-            draw_path_segments_replace(
+            dp.draw_path_segments_replace(
                 Sd, other_segments_and_hierarchy[i][0], [host_seg], "r"
             )  # [host_merged)
-            draw_path_segments_replace(
+            dp.draw_path_segments_replace(
                 Sd, segments_and_hierarchy[iroot][0], [host_root], "r"
             )  # [host_merged)
-            draw_path_segments_replace(
+            dp.draw_path_segments_replace(
                 Sd, other_segments_and_hierarchy[other][0], [protruding_seg], "b"
             )  # [host_merged)
 
-            # draw_path_segment(Sd, host_merged, 'r')
-            # draw_path_segment(Sd, protruding_seg, 'b')
+            # dp.draw_path_segment(Sd, host_merged, 'r')
+            # dp.draw_path_segment(Sd, protruding_seg, 'b')
             plut.show()
 
         output['bmp_comp'] = dict(im1=im1, im2=im2, paths=[path_host, path_prot], score=score, rast=rast)
@@ -3879,10 +3840,10 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
             plt.title("Y multi: %s" % str(score))
             Sd.draw_shape_and_skeleton()
             draw_disks(disks, pie.incident_branches)
-            draw_path_segments_replace(
+            dp.draw_path_segments_replace(
                 Sd, other_segments_and_hierarchy[0][0] + root_segments, [sa1, sb1], "r"
             )
-            draw_path_segments_replace(
+            dp.draw_path_segments_replace(
                 Sd, other_segments_and_hierarchy[1][0] + root_segments, [sa2, sb2], "b"
             )
 
@@ -4168,10 +4129,10 @@ def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split,
             | host_segs_and_hierarchy[0][-1]
             | host_segs_and_hierarchy[1][-1],
         )  # pie.incident_branches)
-        draw_path_segments_replace(
+        dp.draw_path_segments_replace(
             Sd, sum([s[0] for s in host_segs_and_hierarchy], []), [host_l, host_r], "r"
         )
-        draw_path_segments_replace(
+        dp.draw_path_segments_replace(
             Sd, protruding_seg_and_hierarchy[0], [protruding_seg], "b"
         )
 
@@ -4317,6 +4278,23 @@ class DiskRasterizer:
             output['rast_steps'] = []
         output['rast_steps'].append(copy.deepcopy(imdraw[0]))
         return np.array([p.p for p in seg]).T
+
+    def segment_area(self, seg):
+        ''' Return the (approximate) area covered by the disks of a segment as a contours
+        Multiple contours here because two disks could be non-overlapping due to adjustments.
+        '''
+        im = self.create_image()
+        self.draw_path_segment(im, seg, smooth=0)
+        ctrs = find_contours(np.array(im[0]))
+        if not ctrs:
+            return ctrs
+        ctrs = geom.affine_mul(self.inv_mat, ctrs)
+        return ctrs
+
+    def branch_area(self, branch):
+        ''' Return (approximate) area covered by the disks in a branch'''
+        disks = self.Sd.MA.graph['disks']
+        return self.segment_area([PathDisk(disks[n].center, disks[n].r, n) for n in branch])
 
     def draw_path_segments(self, imdraw, segs, output={}, smooth=None):
         S = []
@@ -4617,6 +4595,12 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
     simplex_likelihoods = np.zeros(len(scores)) #+ 1e-10
 
     best = np.argmax(scores)
+
+    # Workaround for degenerate CASA branches that can produce 0 scores for all junction types (all radii are 0)
+    # see "Kazuraki SP2N L", "来". Need to investigate
+    if not np.max(scores) > 0:
+        best = start_morpho + 2
+
     # If best junction is topological, also consider smoothness term and update
     if best < start_morpho:
         # compute T-junction likelihoods, if any
@@ -4916,15 +4900,6 @@ def branch_point(branch, vpos, t):
 #endf
 
 
-class PathDisk:
-    def __init__(self, p, r, n, w=1):
-        self.p = p
-        self.r = r
-        self.n = n
-        self.w = w
-
-    def __repr__(self):
-        return str((self.p, self.r, self.n, self.w))
 
 
 def segment_to_branch_key(seg):
@@ -4954,11 +4929,9 @@ class PathBuilder:
         self.Sd = Sd
 
         self.branches = {}
-        self.branch_colors = {}
-        # brk()
         for i, branch in enumerate(branches):
             self.branches[BID(branch)] = branch
-            self.branch_colors[BID(branch)] = plut.default_color(i)
+
         # Fork graph - to find paths along branches
         self.fork_graph = nx.Graph()
         for branch in branches:
@@ -5311,7 +5284,7 @@ class PathBuilder:
         for i, comp in enumerate(comps):
             clr = plut.default_color(i)
             for si in comp.nodes():
-                draw_path_segment(
+                dp.draw_path_segment(
                     self.Sd, self.segments[si], clr, linewidth=linewidth, alpha=alpha
                 )
 
@@ -5446,7 +5419,7 @@ class PathBuilder:
                             linestyle=":",
                         )
 
-    def draw_paths(self, linewidth=1.0, alpha=1, smooth=0, path_smooth=None, ioffset=1, color=None):
+    def draw_paths(self, linewidth=1.0, alpha=0.8, smooth=0, path_smooth=None, ioffset=0, color=None):
         rast = DiskRasterizer(self.Sd, raster_size=1024)
         inv_mat = np.linalg.inv(rast.mat)
         comps = list(connected_component_subgraphs(self.G))
@@ -5457,15 +5430,16 @@ class PathBuilder:
                 clr = np.array(plut.default_color(i + ioffset))
             else:
                 clr = color
-            white = np.ones(3)
-            clr = np.clip(clr + (white - clr) * (-0.4), 0, 1)
+                white = np.ones(3)
+                clr = np.clip(clr + (white - clr) * (-0.4), 0, 1)
+                alpha = 1
             path = self.find_path(comp)
             pieces = self.get_piecewise_segments(path)
             Ps = []
             for segs in pieces:
                 # clr = plut.default_color(k)
                 # k += 1
-                # draw_path_segments(self.Sd, segs, clr, linewidth=linewidth, alpha=alpha)
+                # dp.draw_path_segments(self.Sd, segs, clr, linewidth=linewidth, alpha=alpha)
                 # continue
 
                 imd = rast.create_image()
@@ -5484,8 +5458,8 @@ class PathBuilder:
                 plut.fill_shape(ctrs, clr, alpha=alpha)
 
             plut.stroke_shape(
-                Ps, np.array(clr) * 0.5, closed=False, linewidth=linewidth
-            )
+                Ps, 'k', closed=False, linewidth=linewidth
+            ) #np.array(clr) * 0.5
 
     def debug_paths(self, linewidth=2.0, alpha=1, smooth=0, only=set()):
         plt.clf()

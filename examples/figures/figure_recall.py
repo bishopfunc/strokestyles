@@ -2,8 +2,6 @@
 from importlib import reload
 _r = reload
 import os, sys, json, copy
-import module_paths
-reload(module_paths)
 import autograff.svg as svg
 import autograff.plut as plut
 import autograff.geom as geom

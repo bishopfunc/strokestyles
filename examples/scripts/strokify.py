@@ -155,3 +155,37 @@ if __name__ == '__main__':
     #global_args.parse('./hanzi_debug.json')
     global_args.parse('./demo.json')
     run()
+
+#%%
+import strokestyles.debug_plot as dp
+reload(sd)
+
+reload(dp)
+
+data_path = lambda f: os.path.join(os.path.expanduser("~/Dropbox/fontdata"), f)
+font_db = ttf.FontDatabase(data_path('fonts'))
+Sd = sd.create_stroke_decomposition((font_db, "Kazuraki SP2N L", "来"), label_junctions=False)
+
+Sds = copy.deepcopy(Sd)
+
+plut.figure(6.,3.)
+plt.subplot(1,3,1)
+plut.boldtitle('(a)')
+Sd.draw_shape_and_skeleton(draw_features=False)
+dp.draw_initial_segments(Sd)
+plut.setup()
+
+Sds.label_junctions()
+plt.subplot(1,3,2)
+plut.boldtitle('(b)')
+Sds.draw_shape_and_skeleton(draw_features=False)
+dp.draw_final_segments(Sds)
+plut.setup()
+
+plt.subplot(1,3,3)
+plut.boldtitle('(c)')
+Sds.draw_shape_and_skeleton(draw_features=False)
+Sds.paths.draw_paths(alpha=0.8)
+plut.setup()
+
+plt.show()
