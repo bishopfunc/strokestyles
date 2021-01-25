@@ -10,13 +10,13 @@ import csfs.casa as casa
 
 from matplotlib.colors import ListedColormap
 reload(casa)
-reload(sd)
 reload(plut)
 
 style = lambda: None
 style.lw_thick = 2
 style.lw_medium = 1
 style.lw_thin = 0.25
+style.lw_segment = 0.5
 style.color_ligature = 'r'
 style.color_disk = plut.colors.cyan
 style.len_tangent = 60
@@ -30,10 +30,10 @@ style.bmp_clr_dst = np.array([0.0, 0.0, 0.0])
 style.bmp_clr_conc = np.array([1, 0.75, 0])
 style.bmp_clr_cins = np.array([1., 0., 1.])
 
-def draw_branch(Sd, branch, color, linewidth=1., linestyle='-', alpha=1.):
+def draw_branch(Sd, branch, color, linestyle='-', alpha=1.):
     vpos = Sd.MA.graph['vpos']
-    P = branch_contour(branch, vpos).T
-    plut.stroke_poly(P, color, linewidth=linewidth, linestyle=linestyle, closed=False, alpha=alpha)
+    P = sd.branch_contour(branch, vpos)
+    plut.stroke_poly(P, color, linewidth=style.lw_segment, linestyle=linestyle, closed=False, alpha=alpha)
 #endf
 
 def draw_image(im, clr=np.zeros(3), alpha=1):
@@ -91,7 +91,7 @@ def junction_plot(Sd, kind, *args):
         plut.show(axis_limits=rect)
 
 
-def draw_path_ligatures(Sd: sd.StrokeDecomposition, branch_i, branch_j):
+def draw_path_ligatures(Sd, branch_i, branch_j):
     ''' Draws the ligatures for branch_i and branch_j, together with tangents
     and the intermediate connecting (branch) path'''
     branches = [branch_i] + Sd.paths.branch_path(branch_i, branch_j)[1:-1] + [branch_j]
@@ -116,7 +116,7 @@ def draw_path_ligatures(Sd: sd.StrokeDecomposition, branch_i, branch_j):
     fs.draw_tangent(pj, tj, plut.colors.cyan, 30, linewidth=1)
 
 
-def draw_adjusted_branch_path(Sd: sd.StrokeDecomposition, branch_i, branch_j, adjust=True, CC=[]):
+def draw_adjusted_branch_path(Sd, branch_i, branch_j, adjust=True, CC=[]):
     ''' Draws the (optionally: adjust) path connecting branch_i to branch_j'''
     branches = [branch_i] + Sd.paths.branch_path(branch_i, branch_j)[1:-1] + [branch_j]
     segs = [Sd.paths.get_branch_segment(branch) for branch in branches]
@@ -133,25 +133,111 @@ def draw_adjusted_branch_path(Sd: sd.StrokeDecomposition, branch_i, branch_j, ad
                                                                       seg_j, *CC, intermediate_segments=intermediate)
         segs = [seg_i] + intermediate + [seg_j]
     for i, seg in enumerate(segs):
-        sd.draw_path_segment(Sd, seg, plut.default_color(i), linewidth=0, alpha=1, disk_color=np.ones(3)*0.5, disk_alpha=0.25, sample=False)
+        draw_path_segment(Sd, seg, plut.default_color(i), linewidth=0, alpha=1, disk_color=np.ones(3)*0.5, disk_alpha=0.25, sample=False)
     for i, seg in enumerate(segs):
-        sd.draw_path_segment(Sd, seg, plut.default_color(i), linewidth=style.lw_thick, alpha=1, disk_alpha=0.0, sample=False)
+        draw_path_segment(Sd, seg, plut.default_color(i), linewidth=style.lw_thick, alpha=1, disk_alpha=0.0, sample=False)
 
-def draw_fake_segments(Sd):
+def debug_path_segment_raw(Sd, path):
+    plt.cla()
+    plut.figure(3, 3)
+    Sd.fskel.draw_shape_and_skeleton()
+    for p in path:
+        plut.fill_circle(p.p, p.r, "r", alpha=0.5)
+    plut.stroke_poly(np.array([p.p for p in path]).T, "b", closed=False)
+    plut.show()
+
+
+def draw_disks(disks, branches, clr="c"):
+    if type(branches) == set:
+        branches = [branches]
+    for br in branches:
+        for n in br:
+            plut.fill_circle(disks[n].center, disks[n].r, clr, alpha=0.25)
+
+def draw_path_segment(Sd, seg, clr, smooth=None, linewidth=1.0, disks=True, alpha=1,
+                    disk_alpha=0.1, disk_color=None, sample=True, weight_pow=1):
+    if smooth is None:
+        smooth = sd.cfg.path_sample_smooth
+    if sample:
+        seg = sample_segment(seg, Sd.ds, smooth, weight_pow=weight_pow)
+    if disk_color is None:
+        disk_color = clr
+    if disks and disk_alpha>0:
+        for p in seg:
+            #plut.stroke_circle(p.p, p.r, disk_color, linewidth=0.5, alpha=disk_alpha)
+            plut.fill_circle(p.p, p.r, disk_color, alpha=disk_alpha)
+
+    if alpha > 0:
+        #plut.stroke_poly(np.array([p.p for p in seg]).T, 'k', closed=False, alpha=alpha, linewidth=linewidth)
+        plut.stroke_poly(np.array([p.p for p in seg]).T, clr, closed=False, alpha=alpha, linewidth=linewidth)
+
+def debug_path_segment(Sd, path, clr="r", smooth=None, weight_pow=1):
+    plt.clf()
+    plut.figure(3, 3)
+    Sd.fskel.draw_shape_and_skeleton()
+    draw_path_segment(Sd, path, clr, smooth, weight_pow=weight_pow)
+    plut.show()
+
+def draw_path_segments(Sd, segs, clr, linewidth=1.0, disks=True, alpha=1):
+    for seg in segs:
+        draw_path_segment(Sd, seg, clr, linewidth, disks, alpha)
+
+
+def draw_path_segments_replace(
+    Sd, segs, replacements, clr, linewidth=1.0, disks=True, alpha=1
+):
+    ids = set([segment_to_bid(seg) for seg in replacements])
+    for seg in segs:
+        if not segment_to_bid(seg) in ids:
+            draw_path_segment(Sd, seg, clr, linewidth, disks, alpha)
+    for seg in replacements:
+        draw_path_segment(Sd, seg, clr, linewidth, disks, alpha)
+        # self.draw_path_segment(imdraw, seg)
+#endf
+
+def get_branch_colors(Sd):
+    branch_colors = {}
+    # brk()
+    print(len(Sd.branches))
+    for i, branch in enumerate(Sd.branches):
+        branch_colors[sd.BID(branch)] = plut.default_color(i)
+    return branch_colors
+
+def draw_initial_segments(Sd, alpha=0.8):
+    ''' Draws segments prior to segmentation (equivalent to branches)'''
+    rast = sd.DiskRasterizer(Sd, raster_size=1024)
+    branch_colors = get_branch_colors(Sd)
     for i, b in enumerate(Sd.branches):
         seg = Sd.paths.get_branch_segment(b)
-        color = Sd.paths.branch_colors[sd.BID(b)] #plut.default_color(i)
-        sd.draw_path_segment(Sd, seg, color, linewidth=style.lw_thick, alpha=1, disk_color=np.ones(3)*0.5, disk_alpha=0.15, sample=False)
+        color = branch_colors[sd.BID(b)] #plut.default_color(i)
+        area = rast.branch_area(b)
+        zorder = -len(b) #np.random.randint(0, 1000) #-len(b)
+        a = alpha
+        if sd.BID(b) in Sd.paths.disqualified_branches:
+            a = alpha*0.25 #-1000
+            zorder = -1000
+        plut.fill_shape(area, color, alpha=a, zorder=zorder)
+    for i, b in enumerate(Sd.branches):
+        draw_branch(Sd, b, 'k')
 # endf
 
-def draw_segmented_segments(Sd):
-    comps = sd.connected_component_subgraphs(Sd.paths.G)
+def draw_final_segments(Sd, alpha=0.8):
+    ''' Draws segments after segmentation '''
+    comps = list(sd.connected_component_subgraphs(Sd.paths.G))
+    rast = sd.DiskRasterizer(Sd, raster_size=1024)
+    branch_colors = get_branch_colors(Sd)
     for i, comp in enumerate(comps):
         segs = [Sd.paths.segments[i] for i in comp.nodes()]
         for seg in segs:
-            color = Sd.paths.branch_colors[sd.segment_to_bid(seg)] #plut.default_color(i)
-            sd.draw_path_segment(Sd, seg, color, linewidth=style.lw_thick, alpha=1, disk_color=np.ones(3)*0.5, disk_alpha=0.15, sample=False)
+            color = branch_colors[sd.segment_to_bid(seg)] #plut.default_color(i)
+            area = rast.segment_area(seg)
+            plut.fill_shape(area, color, alpha=alpha)
+    for i, comp in enumerate(comps):
+        segs = [Sd.paths.segments[i] for i in comp.nodes()]
+        for seg in segs:
+            plut.stroke_poly(np.array([p.p for p in seg]).T, 'k', closed=False, linewidth=style.lw_segment)
 #endf
+
 
 def det22(mat):
     return mat[0,0] * mat[1,1] - mat[0,1]*mat[1,0]
@@ -167,9 +253,13 @@ def draw_arrow(a, b, clr, pad=0):
     b = b - d*pad
     plut.draw_arrow(a, b, clr, linewidth=1)
 
-def draw_concavity(Sd, c):
+def draw_concavity(Sd, c, clr=None, r=None):
+    if clr is None:
+        clr = 'r'
+    if r is None:
+        r = style.marker_radius
     f = Sd.features[c]
-    plut.fill_circle(Sd.fskel.feature_point(c), style.marker_radius, 'r')
+    plut.fill_circle(Sd.fskel.feature_point(c), r, clr, zorder=100)
 
 def draw_bisector(Sd, c):
     f = Sd.features[c]

@@ -2,8 +2,6 @@
 from importlib import reload
 _r = reload
 import os, sys, json, copy
-import module_paths
-reload(module_paths)
 import autograff.svg as svg
 import autograff.plut as plut
 import autograff.geom as geom
@@ -124,7 +122,7 @@ gs = GridSpec(2, 3)
 
 plut.figure(6,3)
 
-for i, kind in enumerate(['t', 'blunt']):
+for i, kind in enumerate(['t0', 'blunt']):
 
     output = entry['output']['junctions'][fork][kind]
     b = output['bmp_comp']
@@ -159,7 +157,7 @@ for i, kind in enumerate(['t', 'blunt']):
 
     plut.fill_circle(disks[fork].center, dp.style.marker_radius, 'k', zorder=1000)
 
-    plut.setup(axis_limits=geom.bounding_box(P))
+    plut.setup() #axis_limits=geom.bounding_box(P))
 
     plt.subplot(gs[i,1])
     if i==0:
@@ -207,7 +205,7 @@ for k, (key, output) in enumerate(outputs):
 
         b = output['bmp_comp']
         rast = b['rast']
-        rast.draw_bitmap_sim(b['im1'], b['im2'], b['imc'], b['paths'])
+        rast.draw_bitmap_sim(b['im1'], b['im2'], output['support'], b['paths'])
         plut.setup(ydown=True, axis_limits=rast.box)
     else:
         plut.setup()
@@ -251,7 +249,7 @@ plt.show()
 
 #%%
 import cv2
-entry = entries[0]
+entry = entries[1]
 fork = entry['key']
 Sd = entry['Sd']
 plut.figure(6,2)
@@ -260,7 +258,7 @@ junction_names = list(entry['output']['junctions'][fork].keys())[:-2]
 n = len(outputs)
 
 mfig = plut.MultiFigure()
-mfig.begin()
+mfig.begin(max_cols=3, size=(1.3,1.5))
 
 def distance_transform_exp(im, sigma):
     edgemap = 255 - cv2.Canny(im, 200, 255)
@@ -284,12 +282,13 @@ def compute_chamfer_score(rast, dist, segs):
 
 
 for k, (key, output) in enumerate(outputs):
-    mfig.add_subplot()
 
     if 'bmp_comp' in output:
         b = output['bmp_comp']
     else:
         continue
+
+    mfig.add_subplot()
 
     rast = b['rast']
     im = np.array(b['im2'][0])
@@ -300,12 +299,14 @@ for k, (key, output) in enumerate(outputs):
     #chamfer_dist = cv2.filter2D(img_edgemap.astype(float), -1, Wm)
 
     #im = im/im.max()
-    dist = np.exp(-(1./20)*cv2.distanceTransform(edgemap, cv2.DIST_L2, 3))
+    dist = np.exp(-(1./25)*cv2.distanceTransform(edgemap, cv2.DIST_L2, 5))
 
-    plt.imshow(dist, cmap='viridis') # + edgemap)
+    plt.imshow(dist, cmap='turbo') # + edgemap)
     segs = output['support']
     for seg in segs:
-        plut.plot(geom.affine_mul(rast.mat, seg), 'r')
-    plt.title(compute_chamfer_score(rast, dist, segs))
-    plut.setup(ydown=False)
+        plut.plot(geom.affine_mul(rast.mat, seg), 'w', linewidth=1)
+    plt.title('$p_S=%.3f$'%compute_chamfer_score(rast, dist, segs), fontsize=7)
+    plut.setup(ydown=True, axis_limits=geom.make_rect(0, 0, 512, 512+100))
+
+plt.tight_layout()
 mfig.end()

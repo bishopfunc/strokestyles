@@ -1,17 +1,18 @@
 # Global installation steps
-(Note the interactive app is still not part of this new project structure. The striked-out sections of this readme will be updated shortly, when the application will be ready)  
-Compiling both the segmentation code <del>and the interactive application</del> requires cloning four repositories:
+
+Compiling both the segmentation code and the interactive applications requires cloning four repositories:
 
 - <https://github.com/autograff-devel/strokestyles> Python segmentation code:
-    - `git clone https://github.com/autograff-devel/strokestyles.git`
+  - `git clone https://github.com/autograff-devel/strokestyles.git`
 - <https://github.com/autograff-devel/cautograff> C++ geometry/stroking/stylization library
-    - `git clone https://github.com/autograff-devel/cautograff.git`
+  - `git clone https://github.com/autograff-devel/cautograff.git`
 - <https://github.com/autograff-devel/autograff> Various support Python utilites 
-    - `git clone https://github.com/autograff-devel/autograff.git`
+  - `git clone https://github.com/autograff-devel/autograff.git`
 - <https://github.com/autograff-devel/csfs> Curvilinear shape features (salient curvature extrema)
-    - `git clone https://github.com/autograff-devel/csfs.git`
-- <del><https://github.com/colormotor/strokestyles_testbed> Interactive application, runs stroke editing and interactive stylization</del>
-
+  - `git clone https://github.com/autograff-devel/csfs.git`
+- <https://github.com/autograff-devel/strokestyles_interactive_demos> Interactive applications for stroke editing and interactive stylization
+  - `git clone https://github.com/autograff-devel/strokestyles_interactive_demos.git`
+  - 
 After the steps in this document are completed, refer to the README files in the repositories for mopre specific instructions or some implementation details.
 
 ## Dependencies
@@ -88,9 +89,8 @@ python strokify.py -i demo.json
 
 For additional details and usage instructions refer to the strokestyles repository [README](https://github.com/autograff-devel/strokestyles/blob/master/README.md) 
 
-<del>
 ### Step 5 - Build the `strokestyles_testbed` application
-In the terminal, navigate to the `apps/strokestyles_testbed` directory.
+In the terminal, navigate to the `strokestyles_interactive_demos/strokestyles_testbed` directory.
 Then compile the application with:
 ```
 mkdir build; cd build;
@@ -99,22 +99,33 @@ make -j4
 ```
 
 #### Running the application
-The binary is in the `apps/strokestyles_testbed/bin` directory. Navigate to the directory in the terminal and then:
+The binary is in the `strokestyles_interactive_demos/strokestyles_testbed/bin` directory. Navigate to the directory in the terminal and then:
 ```
 ./strokestyles_testbed
 ```
 should launch the interactive app, if installation was successful.
-</del>
+
+### Optional: Compile the cautograff dynamic library
+The instructions above compile a version of the library that is used for the Python bindings.
+A version of the library can be compiled from the `cautograff` directory with the usual:
+```
+mkdir build; cd build;
+cmake ..
+make -j4
+```
+The dynamic library will be generated in the `cautograff` directory. Using it will require setting the paths to the source directories, where the include files are located.
+
 
 ## Installation path caveats
 The cmake build scripts (`CMakeLists.txt` files) 
-should automatically detect default installation directories for the miniconda, anaconda or homebrew package managers. The order in which these are detected is: miniconda, anaconda and homebrew. If another ordering is preferable, it will be necessary to modify the `CMakeLists.txt` files in 
-[cautograff](https://github.com/colormotor/cautograff) and [strokestyles_testbed](https://github.com/colormotor/strokestyles_testbed), for the binaries and bindings to compile. 
+should automatically detect default installation directories for the miniconda, anaconda or homebrew package managers. The order in which these are detected is: miniconda, anaconda and homebrew. If another ordering is preferable, it will be necessary to modify the `CMakeLists.txt` files located in 
+[cautograff](https://github.com/autograff-devel/cautograff) and [strokestyles_testbed](https://github.com/autograff-devel/strokestyles_interactive_demos), for the binaries and bindings to compile. 
 
 Open the following files:
 
-- `strokestyles_testbed/CMakeLists.txt`
+- `strokestyles_interactive_demos/strokestyles_testbed/CMakeLists.txt`
 - `cautograff/py/CMakeLists.txt`
+- `cautograff/CMakeLists.txt`
 
 and add the prefferred path at the beginning of the `BASE_DIRS` list (the definition is located at the beginning of the files) so it reflects the preferred ordering and paths.
 

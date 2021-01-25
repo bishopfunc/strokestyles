@@ -26,24 +26,9 @@ _r(casa); _r(fs); _r(sd); _r(dp)
 data_path = lambda f: os.path.join(os.path.expanduser("~/Dropbox/fontdata"), f)
 font_db = ttf.FontDatabase(data_path('fonts'))
 #font_db.list_font_names()
-
-
-def create_stroke_decomposition(input, size=150, flip_y=False, union=False):
-    if type(input) == tuple:
-        db, name, char = input
-        shape, glyph_data = cmn.load_glyph(db, name, char, size)
-    elif '.svg' in input:
-        shape, glyph_data = cmn.load_svg(input, size=size, flip_y=flip_y, union=union)
-    MA, exterior_MA, features = casa.compute_skeleton_and_features(shape)
-    fskel = fs.FeatureSkeleton(shape, MA, exterior_MA, glyph_data)
-    Sd = sd.StrokeDecomposition(fskel)
-    #
-    #pdb.set_trace()
-    return Sd
 #+END_SRC
 
 #+RESULTS:
-: autograff
 
 * Modifications
 ** CSFs (optional)
@@ -262,40 +247,43 @@ as an additional coordinate (c).
 #+BEGIN_SRC jupyter-python :session py
 reload(sd)
 reload(plut)
-Sd = create_stroke_decomposition((font_db, 'Old London', 'R'))
+Sd = sd.create_stroke_decomposition((font_db, 'Old London', 'X'), label_junctions=False)
+#Sd = sd.create_stroke_decomposition((font_db, 'Orbe Pro', 'R'), label_junctions=False)
+#Sd = sd.create_stroke_decomposition((font_db, 'Georgia', 'A'), label_junctions=False)
+#Sd = sd.create_stroke_decomposition((font_db, "Japanese 3017", "A"), label_junctions=False)
 #+end_src
 
 #+RESULTS:
-: Computing voronoi skeleton: elapsed time 339.928
-: Computing concavities and convexities: elapsed time 922.069
+: Computing voronoi skeleton: elapsed time 217.295
+: Computing concavities and convexities: elapsed time 759.538
 
 #+BEGIN_SRC jupyter-python :session py :wrap (src-caption "This is an image. label:fig-seg-R")
 import copy
-np.seterr(divide='ignore', invalid='ignore')
-reload(sd)
-reload(dp)
 reload(plut)
+reload(dp)
+
+np.seterr(divide='ignore', invalid='ignore')
 
 Sds = copy.deepcopy(Sd)
-
+alpha = 0.6
 plut.figure(6.,3.)
 plt.subplot(1,3,1)
 plut.boldtitle('(a)')
 Sd.draw_shape_and_skeleton(draw_features=False)
-dp.draw_fake_segments(Sd)
+dp.draw_initial_segments(Sd, alpha)
 plut.setup()
 
 Sds.label_junctions()
 plt.subplot(1,3,2)
 plut.boldtitle('(b)')
 Sds.draw_shape_and_skeleton(draw_features=False)
-dp.draw_segmented_segments(Sds)
+dp.draw_final_segments(Sds, alpha)
 plut.setup()
 
 plt.subplot(1,3,3)
 plut.boldtitle('(c)')
 Sds.draw_shape_and_skeleton(draw_features=False)
-Sds.paths.draw_paths(alpha=0.5)
+Sds.paths.draw_paths(alpha=0.8)
 plut.setup()
 
 plt.show()
@@ -304,18 +292,14 @@ plt.show()
 #+RESULTS:
 #+begin_ORG
 #+caption: This is an image. label:fig-seg-R
-[[file:./.ob-jupyter/bbea9583c1bb1fa40e3b69470b544f5c73b8b1cc.png]]
-#+end_ORG
-#+begin_ORG
-#+caption: This is an image. label:fig-seg-R
-[[file:./.ob-jupyter/c93edd2caa6e827870767c05f7b7481b47a2aec1.png]]
+:RESULTS:
+: 27
+: 27
+[[file:./.ob-jupyter/0d1441a7da078fc0dd5246fb4e78d7eb15977b4b.png]]
+:END:
 #+end_ORG
 
 
-#+NAME: fig:seg_rr
-[[file:./images/orbe-r.png]]
-#+CAPTION: Example stroke scaffold and "tubular" strokes for a letter R
-#+LABEL: fig:seg_rr
 ** Junction identification
 
 Scaffolds are not a "first class citizen" anymore, as they can be easily

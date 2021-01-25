@@ -294,6 +294,9 @@ np.random.dirichlet([10,10,0], 10)
 :END:
 
 #+BEGIN_SRC jupyter-python :session py
+
+# http://jonathan-huang.org/research/dirichlet/dirichlet.pdf
+# Essentially, a Dirichlet is a measure over the space of all measures over aset ofmelements
 import strokestyles.dirichlet as dich
 from scipy.stats import dirichlet as spd
 

@@ -10,7 +10,6 @@ import os, sys
 import matplotlib.pyplot as plt
 import networkx as nx
 
-import module_paths
 
 from scipy.ndimage.filters import gaussian_filter1d
 import autograff.svg as svg
