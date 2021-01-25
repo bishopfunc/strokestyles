@@ -17,25 +17,14 @@ import strokestyles.stroke_decomposition as sd
 import strokestyles.common as cmn
 import strokestyles.config as config
 import strokestyles.debug_plot as dp
+
+from common import paper_figure_path
+
 reload(config)
 _r(casa); _r(fs); _r(sd); _r(dp)
 data_path = lambda f: os.path.join(os.path.expanduser("~/Dropbox/fontdata/svg/junctions"), f)
 
 #font_db.list_font_names()
-
-
-def create_stroke_decomposition(input, size=150, flip_y=False, union=False):
-    if type(input) == tuple:
-        db, name, char = input
-        shape, glyph_data = cmn.load_glyph(db, name, char, size)
-    elif '.svg' in input:
-        shape, glyph_data = cmn.load_svg(input, size=size, flip_y=flip_y, union=union)
-    MA, exterior_MA, features = casa.compute_skeleton_and_features(shape)
-    fskel = fs.FeatureSkeleton(shape, MA, exterior_MA, glyph_data)
-    Sd = sd.StrokeDecomposition(fskel)
-    #
-    #pdb.set_trace()
-    return Sd
 
 entries = [dict(name='t2.svg', Sd=None, Sd_pre=None),
            dict(name='y2.svg', Sd=None, Sd_pre=None),
@@ -46,7 +35,7 @@ mfig.begin()
 for entry in entries:
     mfig.add_subplot()
     plt.title(entry['name'])
-    Sd = create_stroke_decomposition(data_path(entry['name']))
+    Sd = sd.create_stroke_decomposition(data_path(entry['name']), label_junctions=False)
     entry['Sd_pre'] = copy.deepcopy(Sd)
     output = {}
     Sd.label_junctions(output=output)
@@ -153,6 +142,7 @@ for i, entry in enumerate(entries):
 
 plt.tight_layout()
 # plt.show()
+plut.save_tight(paper_figure_path('simplex.pdf'))
 plut.end_figure_pgf()
 
 #plt.savefig('./../../docs/images/junctions.png')

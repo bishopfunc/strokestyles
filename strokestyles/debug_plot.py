@@ -5,6 +5,7 @@ import autograff.geom as geom
 import autograff.plut as plut
 import strokestyles.stroke_decomposition as sd
 import strokestyles.feature_skeleton as fs
+import strokestyles.imaging as imaging
 import matplotlib.pyplot as plt
 import csfs.casa as casa
 
@@ -23,9 +24,9 @@ style.len_tangent = 60
 style.alternate_colors = [np.ones(3)*0.5, np.ones(3)*0.3]
 
 style.marker_radius = 7
-style.tangent_len = 70
+style.tangent_len = 30
 style.lw_ligature = 1.5
-style.bmp_clr_src = np.array([0, 0.75, 1.0])  # [1, 0, 1]) #0.165,0.427,1.0])
+style.bmp_clr_src = np.array([0, 0.85, 1.0]) #np.array([1, 0.6, 0]) #np.array([0, 0.75, 1.0])  # [1, 0, 1]) #0.165,0.427,1.0])
 style.bmp_clr_dst = np.array([0.0, 0.0, 0.0])
 style.bmp_clr_conc = np.array([1, 0.75, 0])
 style.bmp_clr_cins = np.array([1., 0., 1.])
@@ -239,6 +240,52 @@ def draw_final_segments(Sd, alpha=0.8):
 #endf
 
 
+def draw_cover(output):
+    b = output['bmp_comp']
+    rast = b['rast']
+
+    imdraw1, imdraw2 = b['im1'], b['im2']
+    support_segs = output['support']
+    segs = b['paths']
+
+    src = (np.array(imdraw1[0]) > 0).astype(float)
+    dst = (np.array(imdraw2[0]) > 0).astype(float)
+
+    from matplotlib.colors import ListedColormap
+
+    clr1 = style.bmp_clr_src #np.array([0, 0.75, 1.0])  # [1, 0, 1]) #0.165,0.427,1.0])
+    clr2 = style.bmp_clr_dst #np.array([0.0, 0.0, 0.0])
+
+    cmap_orig = ListedColormap([clr1])
+    cmap_ins = ListedColormap([clr1 + (clr2 - clr1) * 0.5])
+    cmap_stroke = ListedColormap([np.ones(3) + (clr2 - np.ones(3)) * 0.5])
+
+    msk = lambda im: np.ma.masked_where(im < 0.5, im)
+
+    im_orig = msk(np.clip(src - dst, 0, 1))
+    im_stroke = msk(np.clip(dst - src, 0, 1))
+    im_ins = msk(np.clip(imaging.morpho_open(src * dst), 0, 1))
+
+    imshow = lambda im, cmap: plt.imshow(im, cmap=cmap, interpolation="none")
+    #imshow(im_c, cmap='viridis') #, cmap_c)
+    imshow(im_orig, cmap_orig)
+    imshow(im_stroke, cmap_stroke)
+    imshow(im_ins, cmap_ins)
+
+    S = [geom.affine_mul(rast.mat, P) for P in rast.Sd.shape]
+    plut.stroke_shape(S, "k", closed=True, linewidth=0.25)
+
+    if segs:
+        for seg in segs:
+            seg = rast.sample_segment(seg)
+            Sp = geom.affine_mul(rast.mat, sd.segments_to_polylines([seg]))
+            plut.stroke_shape(Sp, "r", closed=False, linewidth=0.75)
+
+    # for seg in support_segs:
+    #     P = geom.affine_mul(rast.mat, seg)
+    #     plut.plot(P, 'r', linewidth=0.5)
+
+
 def det22(mat):
     return mat[0,0] * mat[1,1] - mat[0,1]*mat[1,0]
 
@@ -439,7 +486,7 @@ class OutputDraw:
         Sd.draw_shape_and_skeleton(draw_features=False)
 
         def offset(P):
-            return geom.affine_mul(geom.trans_2d([10.0*index*10, 10.0*index]), P)
+            return geom.affine_mul(geom.trans_2d([12.0*index, 12.0*index]), P)
 
         #pdb.set_trace()
         if 'adjustments' in output:
@@ -454,10 +501,12 @@ class OutputDraw:
                     plut.stroke_poly(offset(sd.segment_to_poly(ligl)), clr, closed=False, linewidth=style.lw_ligature, alpha=0.75)
                 if ligr:
                     plut.stroke_poly(offset(sd.segment_to_poly(ligr)), clr, closed=False, linewidth=style.lw_ligature, alpha=0.75)
+                for seg in adj['intermediate']:
+                    plut.stroke_poly(offset(sd.segment_to_poly(seg)), clr, closed=False, linewidth=style.lw_ligature, alpha=0.75)
                 #ligp = output['prot']['lig']
-                for seg in adj['segs'][1:-1]:
-                    plut.stroke_poly(sd.segment_to_poly(seg),
-                                    style.color_ligature, closed=False, linewidth=style.lw_ligature) #, linestyle=':')
+                #for seg in adj['segs'][1:-1]:
+                #    plut.stroke_poly(sd.segment_to_poly(seg),
+                #                    style.color_ligature, closed=False, linewidth=style.lw_ligature) #, linestyle=':')
 
         for a,b in jun.data['splits']:
             draw_split(Sd, a, b)
