@@ -92,27 +92,25 @@ Image example of junction, with corresponding MA branching:
 *** Stroke model
 In order to identify junctions, we rely on an intermediate representations of a
 stroke that we call a /stroke path/. A stroke path consists of a sequence of
-/segments/, where each segment consists of a sequence disks. A segment always
-maps to one MA branch and each disk in a segment maps to a MA vertex. However,
-the disk centers amd radii can be adjusted and are not necessarily the same as
-the corresponding MA disk centers and radii, as we will see below.
-
-This mapping allows us to talk about segments similarly to branches: A segment
-can be incident to a given MA fork, protrude from a split, contain a ligature
-region or terminate with a disk that maps to a MA vertex of degree $1, in which
-case the segment is also denoted as "terminal". A segment that maps to a given
-MA branch is said to /trace/ that branch. Certain branches can be traced by more
-than one segment, in which case they are said to be /multiraced/. Two segments
-are said to be /adjacent/ if they share a disk that maps to the same vertex in
-MA.
+/segments/, with each segment consisting of a sequence disks. The disks are
+possibly adjust adjusted with respect to the ones in MA. However, a segment
+always maps to one MA branch and each disk in a segment maps to one MA vertex.
+This mapping allows us to talk about certain properties of branches also with
+segments: A segment can be incident to a given MA fork, protrude from a split,
+contain a ligature region or terminate with a disk that maps to a MA vertex of
+degree $1, in which case the segment is also denoted as "terminal". A segment
+that maps to a given MA branch is said to /trace/ that branch. Certain branches
+can be traced by more than one segment, in which case they are said to be
+/multiraced/. Two segments are said to be /adjacent/ if they share a disk that
+maps to the same vertex in MA.
 
 We organize segments as the nodes of a "stroke graph" $\mathbb{S}$, which is
 initially disconnected and consists of one segment for each MA branch. The
 stroke graph is transformed into a set of stroke paths with a series of
 operations that connect, duplicate or modify its segments. Once these operations
 are terminated, each connected component of $\mathbb{S}$ corresponds to a stroke
-path. While a stroke path serves as a scaffold for the construction of different
-kinds of strokes. To guide segmentation we assume assume a simple "tubular"
+path. Each troke path serves as a scaffold for the construction of different
+kinds of strokes. For the task of segmentation we assume assume a simple "tubular"
 stroke model, consisting of a disk with a variable radius that sweeps the path
 in a piecewise-smoothed manner. Smoothing removes small irregularities that can
 persist despite the adjustment operations on the MA disks and because of the
@@ -159,7 +157,7 @@ stroke as it goes through the area. The splits for the vertical blue path in
 \refig{fig:structural_junctions}.a are the approximately horizontal splits
 indicated by the dashed blue lines.
 
-The crossing /connects/ the segments protruding from the splits with one or more
+Adjustment: The crossing /connects/ the segments protruding from the splits with one or more
 segments that are /multitraced/ by the junction. The multitraced segments are
 those that trace the branches that fall along a /crossing path/, that is the
 shortest subset of MA connecting the forks assigned to the splits. The junction
@@ -171,12 +169,12 @@ segments. The ligature regions are computed with respect to the concavities
 connected by the two splits.
 
 *** T-Junctions
-Part of the shape protrudes in a near-perpendicular fashion. A T-junction is
+Part of the shape protrudes from the rest in a near-perpendicular fashion. A T-junction is
 characterized by a split that separates a protruding segment from its
 originating fork and /connects/ the other two segments. For a T-junction to
 exist, the corresponding fork must be assigned a split.
 
-The junction first adjusts the disks corresponding to the ligature region of the
+Adjustment: The junction first adjusts the disks corresponding to the ligature region of the
 connected segments with a smooth transition computed for the limits of the
 ligature region, similarly to the crossing case. The ligature region of the
 protruding segment is adjusted with a straight transition, where $p_j, r_j$ are
