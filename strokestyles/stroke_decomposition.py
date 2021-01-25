@@ -2646,13 +2646,14 @@ def reorient_anchor_pair(Sd, p1, p2):
     return p1, p2
 
 
-def add_adjustment(output, ligl, ligr, nonligl, nonligr, hpl, hpr, segs, Pgap, Rgap):
+def add_adjustment(output, ligl, ligr, nonligl, nonligr, intermediate, hpl, hpr, segs, Pgap, Rgap):
     if not 'adjustments' in output:
         output['adjustments'] = []
     output['adjustments'].append(dict(ligl=copy.deepcopy(ligl),
                                       ligr=copy.deepcopy(ligr),
                                       nonligl=copy.deepcopy(nonligl),
                                       nonligr=copy.deepcopy(nonligr),
+                                      intermediate=intermediate,
                                       hpl=hpl, hpr=hpr,
                                       segs=copy.deepcopy(segs),
                                       Pgap=Pgap,
@@ -2717,6 +2718,7 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
     seg_left = copy.deepcopy(seg_left)
     seg_right = copy.deepcopy(seg_right)
     intermediate = [copy.deepcopy(seg) for seg in intermediate_segments]
+    intermediate_orig = [Sd.paths.original_segment(seg) for seg in intermediate_segments]
 
     t = np.linspace(0, 1, subd)
     l = geom.distance(pl, pr)
@@ -2781,7 +2783,7 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
         seg_right[a:] = straighten_segment(seg_right[a:])
 
     # Add information to debug output record
-    add_adjustment(output, ligl, ligr, nonligl, nonligr, (pl, tl), (pr, tr), path, Pgap, Rgap)
+    add_adjustment(output, ligl, ligr, nonligl, nonligr, intermediate_orig, (pl, tl), (pr, tr), path, Pgap, Rgap)
 
     if cfg.debug_plot_level==2:
         cycle = plut.ColorCycle(dp.style.alternate_colors)
@@ -2883,7 +2885,7 @@ def adjust_incident_Y(
 
     else:
         Pgap, Rgap = [], []
-    add_adjustment(output, ligl, ligr, nonligl, nonligr, (pl, tl), (pr, tr), path, Pgap, Rgap)
+    add_adjustment(output, ligl, ligr, nonligl, nonligr, [], (pl, tl), (pr, tr), path, Pgap, Rgap)
 
     if cfg.debug_plot_level==2:
         cycle = plut.ColorCycle(dp.style.alternate_colors)
@@ -2953,7 +2955,7 @@ def adjust_incident_segment(Sd, seg, C, opposite_seg, split=None, end_radius=Non
         Pgap = []
         Rgap = []
 
-    add_adjustment(output, lig, [], nonlig, [], (p,t), (seg[0].p, t), path, Pgap, Rgap)
+    add_adjustment(output, lig, [], nonlig, [], [], (p,t), (seg[0].p, t), path, Pgap, Rgap)
 
     output['r'] = seg[0].r
 

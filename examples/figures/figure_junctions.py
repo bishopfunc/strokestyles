@@ -23,20 +23,6 @@ data_path = lambda f: os.path.join(os.path.expanduser("~/Dropbox/fontdata/svg/ju
 
 #font_db.list_font_names()
 
-
-def create_stroke_decomposition(input, size=150, flip_y=False, union=False):
-    if type(input) == tuple:
-        db, name, char = input
-        shape, glyph_data = cmn.load_glyph(db, name, char, size)
-    elif '.svg' in input:
-        shape, glyph_data = cmn.load_svg(input, size=size, flip_y=flip_y, union=union)
-    MA, exterior_MA, features = casa.compute_skeleton_and_features(shape)
-    fskel = fs.FeatureSkeleton(shape, MA, exterior_MA, glyph_data)
-    Sd = sd.StrokeDecomposition(fskel)
-    #
-    #pdb.set_trace()
-    return Sd
-
 entries = [dict(name='crossing.svg', Sd=None, Sd_pre=None),
            dict(name='t.svg', Sd=None, Sd_pre=None),
            #dict(name='t-test-01.svg', key=1010, Sd=None, Sd_pre=None, kind='t'),
@@ -52,7 +38,7 @@ mfig.begin()
 for entry in entries:
     mfig.add_subplot()
     plt.title(entry['name'])
-    Sd = create_stroke_decomposition(data_path(entry['name']))
+    Sd = sd.create_stroke_decomposition(data_path(entry['name']), label_junctions=False)
     entry['Sd_pre'] = copy.deepcopy(Sd)
     output = {}
     Sd.label_junctions(output=output)
@@ -68,17 +54,18 @@ mfig.end()
 from matplotlib.gridspec import GridSpec
 reload(plut)
 reload(dp)
+from common import paper_figure_path
 
-keys_and_kinds = [[(frozenset([223, 493, 806, 1174]), 'crossing'),(frozenset([322, 493, 806, 610]), 'crossing')],
-                  [(516, 't1')],
-                  [(1313, 'y0')],
+keys_and_kinds = [[(frozenset([206, 522, 526, 923]), 'crossing'),(frozenset([874, 522, 526, 23]), 'crossing')],
+                  [(342, 't1')],
+                  [(417, 'y0')],
                   [(217, 'elbow')],
                   [(1588, 'blunt')],
                   [(373, 'null'), (1187, 'null'), (1576, 'null')]]
 
-entry_boxes = {'crossing.svg':geom.make_rect(800,200,500,400),
-               't.svg':geom.make_rect(860, 350, 320, 300),
-               'y.svg':geom.make_rect(900, 250, 520, 300),
+entry_boxes = {'crossing.svg':geom.make_rect(0,0,300,300),
+               't.svg':geom.make_rect(0,0,300,300),
+               'y.svg':geom.make_rect(0, 0, 300, 300),
                'elbow.svg':geom.make_rect(800, 100, 320, 300),
                'blunt.svg':geom.make_rect(800, 850, 360, 300),
                'null.svg':geom.make_rect(550, 850, 400, 300),
@@ -96,37 +83,48 @@ def sidetitle(s, pad=5):
                 xycoords='axes fraction', textcoords='offset points',
                 size='xx-small', ha='right', va='center')
 
-n = len(entries)
-w = 1.1
-gs = GridSpec(3, n)
-plut.figure(n*w, 3*w)
-draw = dp.OutputDraw()
-for i, entry in enumerate(entries):
-    plt.subplot(gs[0, i])
-    plut.figure_label('abcdef'[i])
-    if i==0:
-        sidetitle('$(0)$')
-    for j, (key, kind) in enumerate(keys_and_kinds[i]):
-        draw.draw_entry_pre(kind, entry['Sd'], entry['output'], key, index=j)
-    plut.setup(axis_limits=get_entry_box(entry))
-    plt.subplot(gs[1, i])
-    if i==0:
-        sidetitle('$(1)$')
-    for key, kind in keys_and_kinds[i]:
-        draw.draw_entry(kind, entry['Sd'], entry['output'], key)
-    plut.setup(axis_limits=get_entry_box(entry))
+def junction_figure(aspect, entries, keys_and_kinds):
+    w, h, nrows, ncols, ij = plut.grid_parameters(237, aspect, 3, 3)
 
-    plt.subplot(gs[2, i])
-    if i==0:
-        sidetitle('$(2)$')
-    for key, kind in keys_and_kinds[i]:
-        draw.draw_entry_paths(kind, entry['Sd'], entry['output'], key)
-    plut.setup(axis_limits=get_entry_box(entry))
+    gs = GridSpec(nrows*3, ncols)
+    plut.figure_points(w, h)
+    draw = dp.OutputDraw()
+    for k, entry in enumerate(entries):
+        i, j = ij(k)
+        i = i*3
+        ax = plt.subplot(gs[i+0, j])
+        for ind, (key, kind) in enumerate(keys_and_kinds[k]):
+            draw.draw_entry_pre(kind, entry['Sd'], entry['output'], key, index=ind)
+        plut.setup(axis_limits=get_entry_box(entry))
+        if k==0:
+            sidetitle('$(1)$')
+        if i==0:
+            #plt.text(0.5, 0.9, 'abcdef'[k], ha='center', fontsize=7, transform=ax.transAxes)
+            plut.figure_label('abcdef'[k])
 
-plt.tight_layout()
-plt.savefig('./../../docs/images/junctions.png')
+        plt.subplot(gs[i+1, j])
+        for key, kind in keys_and_kinds[k]:
+            draw.draw_entry(kind, entry['Sd'], entry['output'], key)
+        plut.setup(axis_limits=get_entry_box(entry))
+        if k==0:
+            sidetitle('$(2)$')
+
+        plt.subplot(gs[i+2, j])
+        for key, kind in keys_and_kinds[k]:
+            draw.draw_entry_paths(kind, entry['Sd'], entry['output'], key)
+        plut.setup(axis_limits=get_entry_box(entry))
+        if k==0:
+            sidetitle('$(3)$')
+
+    plt.tight_layout()
+
+junction_figure(0.4, entries[:3], keys_and_kinds[:3])
+plt.savefig(paper_figure_path('topological_junctions.pdf'), bbox_inches='tight', pad_inches=0)
 plt.show()
 
+junction_figure(0.45, entries[3:], keys_and_kinds[3:])
+plt.savefig(paper_figure_path('morphological_junctions.pdf'), bbox_inches='tight', pad_inches=0) #bbox='tight')
+plt.show()
 #%%
 
 #plt.switch_backend('TkCairo')

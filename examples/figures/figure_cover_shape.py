@@ -18,6 +18,10 @@ import strokestyles.common as cmn
 import strokestyles.config as config
 import strokestyles.debug_plot as dp
 from matplotlib.gridspec import GridSpec
+
+from common import paper_figure_path
+
+
 reload(config)
 _r(casa); _r(fs); _r(sd); _r(dp)
 data_path = lambda f: os.path.join(os.path.expanduser("~/Dropbox/fontdata/svg/junctions"), f)
@@ -99,6 +103,7 @@ for k, (key, output) in enumerate(outputs):
     i = i*3
     if 'bmp_comp' in output:
         b = output['bmp_comp']
+        rast = b['rast']
         score = b['score']
         ax = plt.subplot(gs[i, j])
         plt.title(key_to_title(key), fontsize=7, fontweight="bold")
@@ -134,41 +139,7 @@ for k, (key, output) in enumerate(outputs):
 
     if ind >= n:
         break
-# plt.subplot(gs[1, 3])
-# plt.title('Scores')
-# n = len(outputs)
-# y = list(range(n))
-# vals = []
-# junctions = []
-# for k, (key, output) in enumerate(outputs):
-#     if 'bmp_comp' in output:
-#         b = output['bmp_comp']
-#         score = b['score']
-#         vals.append([score.cover, score.concave**2, score.alpha])
-#     else:
-#         vals.append([0.000,0.000,0.000])
-# def normalize(v):
-#     return (v - np.min(v))/(np.max(v) - np.min(v))
-
-# def clamp_logit(x):
-#     x = np.log(x / (1  - x))*0.1
-#     return np.clip(x, 0, 1)
-
-# def softmax(x):
-#     #return x
-#     return np.exp(x)/np.sum(np.exp(x))
-# vals = np.array(vals)
-# #for i in range(3):
-# #    vals[:,i] = softmax(normalize(vals[:,i])) #**4 # normalize(vals[:,i])**2
-
-# bar_width = 0.9
-# plt.barh(junction_names, vals[:,0], bar_width, label='cover', color=plut.colors.cyan) #plut.default_color(0))
-# plt.barh(junction_names, vals[:,1], bar_width, left=vals[:,0], label='concave', color='m') #plut.default_color(1))
-# plt.barh(junction_names, vals[:,2], bar_width, left=vals[:,0] + vals[:,1], label='alpha', color=[1.,0.5,0]) #plut.default_color(2))
-# plt.legend(ncol=len(junction_names), bbox_to_anchor=(0, 1),
-#               loc='lower left', fontsize='xx-small')
-#plt.xscale('logit')
-#plt.tight_layout()
+plut.save_tight(paper_figure_path('cover_shape_score.pdf'))
 plt.show()
 
 

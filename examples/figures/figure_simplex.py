@@ -17,6 +17,9 @@ import strokestyles.stroke_decomposition as sd
 import strokestyles.common as cmn
 import strokestyles.config as config
 import strokestyles.debug_plot as dp
+
+from common import paper_figure_path
+
 reload(config)
 _r(casa); _r(fs); _r(sd); _r(dp)
 data_path = lambda f: os.path.join(os.path.expanduser("~/Dropbox/fontdata/svg/junctions"), f)
@@ -139,6 +142,7 @@ for i, entry in enumerate(entries):
 
 plt.tight_layout()
 # plt.show()
+plut.save_tight(paper_figure_path('simplex.pdf'))
 plut.end_figure_pgf()
 
 #plt.savefig('./../../docs/images/junctions.png')

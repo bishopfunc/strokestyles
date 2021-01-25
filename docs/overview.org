@@ -297,10 +297,26 @@ plt.show()
 :RESULTS:
 : 27
 : 27
-[[file:./.ob-jupyter/0d1441a7da078fc0dd5246fb4e78d7eb15977b4b.png]]
+[[file:./.ob-jupyter/19a8494f76b1045e9c702cbaacd92e28e301b036.png]]
 :END:
 #+end_ORG
 
+Stroke paths are computed through the identification of junctions.
+Each junction defines a set of operations on
+*** Normalization
+#+BEGIN_SRC jupyter-python :session py
+def p1():
+    return np.random.uniform()
+def p2():
+    return np.random.uniform()
+
+def f1():
+    return p1()
+def f2():
+    return p1() + p2()
+
+f1s =
+#+END_SRC
 
 ** Junction identification
 
@@ -409,6 +425,8 @@ Crossing identification remains identical to what it was, with the exception
 that stroke adjustments are made on the fly. This actually improves robustness
 of the subsequent junction ID.
 
+TODO: Would be useful to constrain crossing to have a multitraced path shared by at least two crossings.
+
 *** Other junctions.
 Here is where the modification are most drastic. Junctions are processed one at
 the time, as previously and with a similar prioritization. The priority depends
@@ -433,7 +451,14 @@ to the lower fork center).
 [[file:./images/stroke_cover.png.png]]
 
 **** Procedure
-The procedure examines one fork at the time, prioritizied. For each fork we
+The procedure examines one fork at the time, prioritizied.
+
+For each fork we select the most likely junction with a two-stage procedure that takes into consideration two terms for all junctions and
+
+
+The first stage determines considers the stroke configuration resulting from a junction as a template and
+
+
 consider the most salient split and the most salient concavity if present.
 Junction identification is done by finding the junction configuration that a tradeoff between a measure of coverage $R(j)$, a measure of precision $P(j)$ and a measure of stroke smoothness $A(j)$:
 ***** Coverage:
