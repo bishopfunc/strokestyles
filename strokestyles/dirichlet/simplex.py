@@ -122,7 +122,7 @@ def contourf(f, vertexlabels=None, **kwargs):
     return _contour(f, vertexlabels, contourfunc=plt.tricontourf, **kwargs)
 
 
-def _contour(f, vertexlabels=None, contourfunc=None, **kwargs):
+def _contour(f, vertexlabels=None, nlevels=10, contourfunc=None, **kwargs):
     """Workhorse function for ``contour`` and ``contourf``.
 
     Parameters
@@ -134,15 +134,16 @@ def _contour(f, vertexlabels=None, contourfunc=None, **kwargs):
         contourfunc = plt.tricontour
     if vertexlabels is None:
         vertexlabels = ("1", "2", "3")
-    x = np.linspace(0, 1, 100)
-    y = np.linspace(0, np.sqrt(3.0) / 2.0, 100)
+    n = 100
+    x = np.linspace(0, 1, n) #100)
+    y = np.linspace(0, np.sqrt(3.0) / 2.0, n) #100)
     points2d = np.transpose([np.tile(x, len(y)), np.repeat(y, len(x))])
     points3d = barycentric(points2d)
     valid = (points3d.sum(axis=1) == 1.0) & ((0.0 <= points3d).all(axis=1))
     points2d = points2d[np.where(valid), :][0]
     points3d = points3d[np.where(valid), :][0]
     z = f(points3d)
-    contourfunc(points2d[:, 0], points2d[:, 1], z, **kwargs)
+    contourfunc(points2d[:, 0], points2d[:, 1], z, levels=np.linspace(z.min(), z.max(), nlevels), **kwargs)
     _draw_axes(vertexlabels)
     return plt.gcf()
 
@@ -153,9 +154,11 @@ def _draw_axes(vertexlabels):
     axes.add_line(l1)
     axes.xaxis.set_major_locator(matplotlib.ticker.NullLocator())
     axes.yaxis.set_major_locator(matplotlib.ticker.NullLocator())
-    axes.text(-0.05, -0.05, vertexlabels[0])
-    axes.text(1.05, -0.05, vertexlabels[1])
-    axes.text(0.5, np.sqrt(3) / 2 + 0.05, vertexlabels[2])
+    fontsize = 7
+    sp = 0.02
+    axes.text(-sp, -sp, vertexlabels[0], fontsize=fontsize, ha='right')
+    axes.text(1. + sp, -sp, vertexlabels[1], fontsize=fontsize)
+    axes.text(0.5, np.sqrt(3) / 2 + sp, vertexlabels[2], fontsize=fontsize, ha='center', va='top')
     axes.set_xlim(-0.2, 1.2)
     axes.set_ylim(-0.2, 1.2)
     axes.set_aspect("equal")

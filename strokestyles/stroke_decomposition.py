@@ -4605,6 +4605,8 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
     if not np.max(scores) > 0:
         best = start_morpho + 2
 
+    output['C'] = forkC
+
     # If best junction is topological, also consider smoothness term and update
     if best < start_morpho:
         # compute T-junction likelihoods, if any

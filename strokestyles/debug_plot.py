@@ -253,9 +253,13 @@ def draw_arrow(a, b, clr, pad=0):
     b = b - d*pad
     plut.draw_arrow(a, b, clr, linewidth=1)
 
-def draw_concavity(Sd, c):
+def draw_concavity(Sd, c, clr=None, r=None):
+    if clr is None:
+        clr = 'r'
+    if r is None:
+        r = style.marker_radius
     f = Sd.features[c]
-    plut.fill_circle(Sd.fskel.feature_point(c), style.marker_radius, 'r')
+    plut.fill_circle(Sd.fskel.feature_point(c), r, clr, zorder=100)
 
 def draw_bisector(Sd, c):
     f = Sd.features[c]
