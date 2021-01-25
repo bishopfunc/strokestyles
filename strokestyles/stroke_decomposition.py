@@ -3030,7 +3030,7 @@ def disqualify_hierarchy(Sd, forks, seg, branches, output={}):
             Sd.morphological_tips.add(b[-1])
 
 
-ImScore = namedtuple("Score", "cover concave alpha")
+ImScore = namedtuple("Score", "cover shape alpha")
 # loscore = ImScore(-1, 0, 0)
 loscore = ImScore(0, 0, 0)
 
@@ -3070,12 +3070,12 @@ def compute_shape_score(rast, im, segs):
     '''
     dist = distance_transform_exp(im, cfg.distance_falloff)
     # brk()
-    return compute_chamfer_score(rast, dist, segs)
+    return compute_chamfer_score(rast, dist, segs), dist
 
-def compute_score(rast, im1, im2, segs, alpha):
+def compute_score(rast, im1, im2, segs, alpha, output={}):
     score_cover = rast.score(im1, im2, imaging.recall)
-    score_shape = compute_shape_score(rast, np.array(im2[0]), segs)
-
+    score_shape, chamfer_im = compute_shape_score(rast, np.array(im2[0]), segs)
+    output['chamfer_im'] = chamfer_im
     return ImScore(score_cover, score_shape, alpha)
 
 def update_segment_in_hierarchy(seg, segments_and_hierarchy):
@@ -3162,7 +3162,7 @@ def blunt_tip(rast, fork, pie, saliency, c, forkC, splits, output={}):
 
     output['support'] = local_outline_segments(Sd, rast, im1, [branch], local_outline_concavities(Sd, forkC, fork)) # branches, forkC)
 
-    score = compute_score(rast, im1, im2, output['support'], alpha=0.)
+    score = compute_score(rast, im1, im2, output['support'], alpha=0., output=output)
     # score = ImScore(rast.score(im1, im2, imc, fbeta_score(cfg.morphological_beta)), alpha*cfg.morpho_association_weight)
 
     if rast.debug_draw:
@@ -3258,7 +3258,7 @@ def null_junction(rast, fork, pie, saliency, c, forkC, splits, output={}):
         #output['support'] = local_outline_segments(Sd, rast, im1, branches, forkC)
         output['support'] = local_outline_segments(Sd, rast, im1, other_branches, local_outline_concavities(Sd, forkC, fork))
 
-        score = compute_score(rast, im1, im2, output['support'], 0.)
+        score = compute_score(rast, im1, im2, output['support'], 0., output=output)
 
         if casa.is_casa_only_branch(Sd.MA, branches[0]):
             score = ImScore(10, 10, 0)
@@ -3518,8 +3518,7 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
         #output['support'] = local_outline_segments(Sd, rast, im1, branches, forkC)
         output['support'] = local_outline_segments(Sd, rast, im1, pie.incident_branches, local_outline_concavities(Sd, forkC, fork))
 
-        score = compute_score(rast, im1, im2, output['support'], 0.) #min(alpha_l, alpha_r))
-        # score = ImScore(rast.score(im1, im2, imc, fbeta_score(cfg.morphological_beta)), alpha) #min(alpha_l, alpha_r)) #0)
+        score = compute_score(rast, im1, im2, output['support'], 0., output=output)
 
         if rast.debug_draw:
             plt.cla()
@@ -3707,7 +3706,7 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
 
         alpha = cfg.combined_alpha_func([alpha1, alpha2]) #mean
         #alpha = alpha1
-        score = compute_score(rast, im1, im2, output['support'], alpha)
+        score = compute_score(rast, im1, im2, output['support'], alpha, output=output)
         # score = ImScore(rast.score(im1, im2, imc), alpha)
 
         if rast.debug_draw:
@@ -3835,7 +3834,7 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
 
         # rast.draw_path_segment(im2, merge_segment_pair(*segs_1))
         # rast.draw_path_segment(im2, merge_segment_pair(*segs_2))
-        score = compute_score(rast, im1, im2, output['support'], alpha)
+        score = compute_score(rast, im1, im2, output['support'], alpha, output=output)
         # score = ImScore(rast.score(im1, im2, imc), alpha) #min(alpha1, alpha2)) # (alpha1+alpha2)/2)
 
         if rast.debug_draw:
@@ -4120,7 +4119,7 @@ def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split,
 
     pi, pj = split.hermite_pair_side
 
-    score = compute_score(rast, im1, im2, output['support'], alpha)
+    score = compute_score(rast, im1, im2, output['support'], alpha, output=output)
 
     if rast.debug_draw:
         plt.cla()
@@ -4575,7 +4574,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
 
     # Terms
     pcover = preprocess_scores([j[0].cover for j in junctions_and_scores])
-    pshape = preprocess_scores([j[0].concave for j in junctions_and_scores])
+    pshape = preprocess_scores([j[0].shape for j in junctions_and_scores])
     psmoothness = preprocess_scores([j[0].alpha for j in junctions_and_scores])
 
     # Data-term if used
@@ -4653,12 +4652,12 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
                 ss = " V"
             else:
                 ss = " "
-            # score = fbeta(res[0].concave, res[0].cover)
+            # score = fbeta(res[0].shape, res[0].cover)
             if score < 0:
                 plt.title(res[-1])
             else:
                 if i < start_morpho:  # alignment_scores:
-                    p = res[0].cover * res[0].concave * res[0].alpha
+                    p = res[0].cover * res[0].shape * res[0].alpha
                     plt.title(
                         str(i)
                         +
@@ -4668,7 +4667,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
                         + ss
                         + ": $%.2f * %.2f * %.2f=%.2f$"
                         % (res[0].cover,
-                           res[0].concave,
+                           res[0].shape,
                            simplex_likelihoods[i], #res[0].alpha,
                            score)
                     )  # score))
@@ -4677,7 +4676,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
                         res[-1]
                         + ss
                         + ": $%.2f * %.2f=%.2f$"
-                        % (res[0].cover, res[0].concave, score)
+                        % (res[0].cover, res[0].shape, score)
                     )  # score))
             plut.setup(ydown=True, axis_limits=rast.box)
         plt.tight_layout()
