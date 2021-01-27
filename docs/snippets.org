@@ -18,6 +18,7 @@ import matplotlib.pyplot as plt
 #+END_SRC
 
 #+RESULTS:
+: autograff
 
 * Weighted likelihood
 #+BEGIN_SRC jupyter-python :session py
@@ -32,8 +33,37 @@ print(np.exp(np.log(p1) + w*np.log(p2)))
 : 0.2871745887492587
 : 0.2871745887492588
 
-* Continuation curves
-** Clothoid/Hermite comp
+
+* Geometry
+** Segment fit
+#+BEGIN_SRC jupyter-python :session py
+reload(geom)
+
+from autograff.geom import fit_line_segment
+def segment_points(a, b, n, sigma=0):
+    a, b = np.array(a), np.array(b)
+    P = []
+    for t in np.linspace(0, 1, n):
+        P.append(a + (b - a)*t)
+    return np.array(P) + np.random.uniform(-1,1,(n,2))*sigma
+
+n = 10
+reg = 1e-10
+xy = segment_points([10,15], [100,45], n, 10).T
+plut.figure(3,3)
+plut.draw_markers(xy, 'r')
+
+
+a, b = geom.fit_line_segment(xy.T)
+plut.draw_line(a, b, 'b')
+
+#plt.plot(xy_hat[0, :], xy_hat[1,:], 'b')
+plut.show()
+
+#+END_SRC
+
+** Continuation curves
+*** Clothoid/Hermite comp
 #+BEGIN_SRC jupyter-python :session py
 reload(es)
 p1 = geom.vec(0,0)

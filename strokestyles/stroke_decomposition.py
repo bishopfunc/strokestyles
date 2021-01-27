@@ -2661,7 +2661,7 @@ def add_adjustment(output, ligl, ligr, nonligl, nonligr, intermediate, hpl, hpr,
     ))
 
 def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=40,
-                              straighten_end=False, intermediate_segments=[], concavity_tangents=[],
+                              straighten_end=False, intermediate_segments=None, concavity_tangents=[],
                               end_radius=None, debug_draw=False, consider_forks_l=False, consider_forks_r=False, output={}, output_tangents=[]):
     disks = Sd.MA.graph["disks"]
     points = Sd.MA.graph['points']
@@ -2711,6 +2711,11 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
 
     # fs.draw_tangent(pl, -tl, zorder=1000)
     # fs.draw_tangent(pr, tr, zorder=1000)
+    has_intermediate = False
+    if intermediate_segments is not None:
+        has_intermediate = True
+    else:
+        intermediate_segments = []
 
     path = [seg_left] + intermediate_segments + [seg_right]
     path = [Sd.paths.original_segment(seg) for seg in path]
@@ -2808,7 +2813,7 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
     # alpha2 = hermite_association(Sd, points[p1[1]], tl, points[p2[1]], tr)
     # branch_association = alpha1*alpha2
 
-    if intermediate:
+    if has_intermediate:
         return seg_left, intermediate, seg_right, branch_association
 
     return seg_left, seg_right, branch_association
@@ -5410,6 +5415,12 @@ class PathBuilder:
 
     def draw_scaffold(self, linewidth=2.0, alpha=1, ioffset=1):
         comps = list(connected_component_subgraphs(self.G))
+        if not comps:
+            for i, branch in enumerate(self.Sd.branches):
+                clr = plut.default_color(i + ioffset)
+                draw_branch(self.Sd, branch, clr, linewidth=linewidth)
+            return
+
         for i, comp in enumerate(comps):
             clr = plut.default_color(i + ioffset)
             for s in comp.nodes():

@@ -93,7 +93,7 @@ def draw_forks_and_bisectors(fskel, forks=[]):
         #plut.draw_line(disks[])
 #endf
 
-def draw_forks(fskel_or_MA, forks=[], draw_ids=False):
+def draw_forks(fskel_or_MA, forks=[], draw_ids=False, offset=[30,30], fontsize=6):
     if type(fskel_or_MA) == nx.Graph:
         MA = fskel_or_MA
     else:
@@ -106,9 +106,9 @@ def draw_forks(fskel_or_MA, forks=[], draw_ids=False):
     for fork in forks:
         plut.fill_circle(disks[fork].center, disks[fork].r, 'c', alpha=0.3)
         if draw_ids:
-            plt.text(*disks[fork].center+[30,30], '%d'%(fork), color='k', fontsize=6)
+            plt.text(*disks[fork].center+offset, '%d'%(fork), color='k', fontsize=fontsize, va=np.random.choice(['center', 'top', 'bottom']))
 
-def debug_forks(fskel_or_MA, forks=[], figsize=(6,6)):
+def debug_forks(fskel_or_MA, forks=[], figsize=(6,6), offset=[30,30], fontsize=6):
     if type(fskel_or_MA) == nx.Graph:
         MA = fskel_or_MA
     else:
@@ -120,7 +120,7 @@ def debug_forks(fskel_or_MA, forks=[], figsize=(6,6)):
     plt.figure(figsize=figsize)
     plut.stroke_shape(MA.graph['shape'], 'k')
     casa.draw_skeleton(MA)
-    draw_forks(MA, forks, True)
+    draw_forks(MA, forks, True, offset=offset, fontsize=fontsize)
     plut.show(axis_limits=geom.bounding_box(MA.graph['shape'], 100))
 #endf
     
