@@ -2240,7 +2240,7 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
         if passed:
             continue
 
-        # we have a crossing
+        # we have a potential crossing
         split_i = splits[si]
         split_j = splits[sj]
         hermite_i = split_i.hermite_pair_flow
@@ -3018,7 +3018,7 @@ def get_tips(Sd, branches):
 
     return P, np.mean(P, axis=0)
 
-def get_tip_and_radius(Sd, origin, branches, output={}):
+def fit_end_segment(Sd, branches, output={}):
     MA = Sd.MA
     disks = MA.graph["disks"]
 
@@ -3028,10 +3028,16 @@ def get_tip_and_radius(Sd, origin, branches, output={}):
         tips += [disks[n].center for n in get_branch_hierarchy_tips(Sd, branch)]
 
     a, b = geom.fit_line_segment(tips)
-    tip = (a + b)/2
-    r = (geom.point_line_distance(a, origin, tip) + geom.point_line_distance(a, origin, tip))/2
 
     output['segment'] = (a, b)
+
+    return a, b
+
+def get_tip_and_radius(Sd, origin, branches, output={}):
+    a, b = fit_end_segment(Sd, branches, output)
+
+    tip = (a + b)/2
+    r = (geom.point_line_distance(a, origin, tip) + geom.point_line_distance(a, origin, tip))/2
 
     return tip, r
     #return P, np.mean(P, axis=0)
@@ -3172,6 +3178,10 @@ def blunt_tip(rast, fork, pie, saliency, c, forkC, splits, output={}):
 
     path = Sd.paths.path_with_replacements(segments_and_hierarchy[0][0], [seg])
     rast.draw_path_segment(im2, path, output)
+
+    # Mask
+    mask = blunt_mask(seg[0].p, seg[0].r, *output['segment'], geom.normalize(seg[0].p - pold))
+    rast.draw_polygon(im2, mask, color=0)
 
     output['support'] = local_outline_segments(Sd, rast, im1, [branch], local_outline_concavities(Sd, forkC, fork)) # branches, forkC)
 
@@ -3334,21 +3344,23 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
     other_branches = [branches[i] for i in range(3) if i != iroot]
 
     # Test concavity alignment
-    if Sd.fskel.concavity_influence(
-        c, disks[root_branch[-1]].center
-    ) < Sd.fskel.influence_func(np.cos(geom.radians(60))):
-        return (loscore, None, {}, "elb_align")
+    # if Sd.fskel.concavity_influence(
+    #     c, disks[root_branch[-1]].center
+    # ) < Sd.fskel.influence_func(np.cos(geom.radians(60))):
+    #     return (loscore, None, {}, "elb_align")
+    if np.dot(branch_protruding_direction(Sd, root_branch, forkC), -Sd.fskel.feature_bisector(c)) < 0:
+        return (loscore, None, {}, 'elb_align')
 
     # # CASA only branch (these are actually processed early)
     # if casa.is_casa_only_branch(Sd.MA, root_branch):
     #     return (loscore, None, {}, "elb_casa")
 
     # Lower saliency bound (except for root)
-    for i, sal in enumerate(saliency):
-        if i==iroot:
-            continue
-        if sal < cfg.lower_branch_saliency_bound:
-            return (loscore, None, {}, 'elb_sal')
+    # for i, sal in enumerate(saliency):
+    #     if i==iroot:
+    #         continue
+    #     if sal < cfg.lower_branch_saliency_bound:
+    #         return (loscore, None, {}, 'elb_sal')
 
     segments_and_hierarchy = [
         Sd.paths.get_branch_segment_and_hierarchy(branch, output=output) for branch in branches
@@ -3390,7 +3402,8 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
                 if BID(br) != BID(root_branch)
             ]
             #tips, _ = get_tips(Sd, blunt_branches)
-            tips = [disks[b[-1]].center for b in blunt_branches]
+            tips = fit_end_segment(Sd, blunt_branches)
+            #tips = [disks[b[-1]].center for b in blunt_branches]
             mid_points = [(cpos + p) / 2 for p in tips]
             if geom.distance(mid_points[1], pl) < geom.distance(mid_points[0], pl):
                 mid_points = mid_points[::-1]
@@ -4022,6 +4035,11 @@ def protruding_mask(pos, seg_left, seg_right, d, r):
     P.append(P[0] + d*r)
     return np.array(P).T
 
+def blunt_mask(p, r, a, b, d):
+    P = [a, b]
+    P.append(P[-1] + d*r*1.1)
+    P.append(P[0] + d*r*1.1)
+    return np.array(P).T
 
 def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split, pie):
     Sd = rast.Sd

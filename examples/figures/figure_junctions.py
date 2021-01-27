@@ -119,11 +119,11 @@ def junction_figure(aspect, entries, keys_and_kinds):
     plt.tight_layout()
 
 junction_figure(0.4, entries[:3], keys_and_kinds[:3])
-#plt.savefig(paper_figure_path('topological_junctions.pdf'), bbox_inches='tight', pad_inches=0)
+plt.savefig(paper_figure_path('topological_junctions.pdf'), bbox_inches='tight', pad_inches=0)
 plt.show()
 
 junction_figure(0.45, entries[3:], keys_and_kinds[3:])
-#plt.savefig(paper_figure_path('morphological_junctions.pdf'), bbox_inches='tight', pad_inches=0) #bbox='tight')
+plt.savefig(paper_figure_path('morphological_junctions.pdf'), bbox_inches='tight', pad_inches=0) #bbox='tight')
 plt.show()
 #%%
 

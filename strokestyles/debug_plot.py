@@ -466,8 +466,8 @@ class OutputDraw:
         plut.stroke_circle(disks[key].center, disks[key].r, style.color_disk, linewidth=style.lw_thin)
 
         plut.draw_line(pf, tip, np.ones(3)*0.0)
-        draw_tangent(pf, tf, plut.colors.cyan)
-        draw_tangent(tip, geom.normalize(tip - pf), plut.colors.cyan)
+        #draw_tangent(pf, tf, plut.colors.cyan)
+        #draw_tangent(tip, geom.normalize(tip - pf), plut.colors.cyan)
 
     def draw_pre_null(self, Sd, output, key, index=0):
         output = output['junctions'][key]['null']
