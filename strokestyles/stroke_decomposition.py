@@ -2602,25 +2602,25 @@ def sample_segment(seg, ds, smooth_k=0, weight_pow=1):
     return samples
 
 
-def adjust_compound_segment(Sd, protruding_seg, split):
-    a, b = split.C
-    pa, pb = Sd.fskel.feature_point(a), Sd.fskel.feature_point(b)
-    protruding_seg[0].p = (pa + pb) / 2
-    protruding_seg[0].r = geom.distance(pa, pb) / 2
-    _, tip = get_tips(Sd, split.branches)
-    protruding_seg[-1].p = tip
-    protruding_seg[-1].r = protruding_seg[0].r
-    protruding_seg = straighten_segment(protruding_seg)
-    return protruding_seg
+# def adjust_compound_segment(Sd, protruding_seg, split):
+#     a, b = split.C
+#     pa, pb = Sd.fskel.feature_point(a), Sd.fskel.feature_point(b)
+#     protruding_seg[0].p = (pa + pb) / 2
+#     protruding_seg[0].r = geom.distance(pa, pb) / 2
+#     _, tip = get_tips(Sd, split.branches)
+#     protruding_seg[-1].p = tip
+#     protruding_seg[-1].r = protruding_seg[0].r
+#     protruding_seg = straighten_segment(protruding_seg)
+#     return protruding_seg
 
 
 def adjust_crossing_path(Sd, seg_i, path, seg_j, split_i, split_j, output={}):
     disks = Sd.MA.graph["disks"]
 
-    if len(split_i.branches) > 1:
-        seg_i = adjust_compound_segment(Sd, seg_i, split_i)
-    if len(split_j.branches) > 1:
-        seg_j = adjust_compound_segment(Sd, seg_j, split_j)
+    # if len(split_i.branches) > 1:
+    #     seg_i = adjust_compound_segment(Sd, seg_i, split_i)
+    # if len(split_j.branches) > 1:
+    #     seg_j = adjust_compound_segment(Sd, seg_j, split_j)
 
     C = set(split_i.C) | set(split_j.C)
     seg_i, path, seg_j, _ = adjust_continuous_segments(
@@ -3018,6 +3018,23 @@ def get_tips(Sd, branches):
 
     return P, np.mean(P, axis=0)
 
+def get_tip_and_radius(Sd, origin, branches, output={}):
+    MA = Sd.MA
+    disks = MA.graph["disks"]
+
+    tips = []
+
+    for branch in branches:
+        tips += [disks[n].center for n in get_branch_hierarchy_tips(Sd, branch)]
+
+    a, b = geom.fit_line_segment(tips)
+    tip = (a + b)/2
+    r = (geom.point_line_distance(a, origin, tip) + geom.point_line_distance(a, origin, tip))/2
+
+    output['segment'] = (a, b)
+
+    return tip, r
+    #return P, np.mean(P, axis=0)
 
 def sort_ccw(pts):
     cenp = np.mean(pts, axis=0)
@@ -3120,7 +3137,8 @@ def blunt_tip(rast, fork, pie, saliency, c, forkC, splits, output={}):
     branch = branches[0]  # I[0]]
     disqualified = branches[1:]  # [branches[i] for i in I[1:]]
 
-    tips, tip = get_tips(Sd, disqualified)
+    #tips, tip = get_tips(Sd, disqualified)
+    tip, r = get_tip_and_radius(Sd, disks[fork].center, disqualified, output)
 
     segments_and_hierarchy = [
         Sd.paths.get_branch_segment_and_hierarchy(branch, output=output) for branch in branches
@@ -3135,15 +3153,15 @@ def blunt_tip(rast, fork, pie, saliency, c, forkC, splits, output={}):
 
     pold = seg[0].p
 
-    dists = []
-    for p in tips:
-        dists.append(geom.point_line_distance(p, seg[0].p, tip))
+    # dists = []
+    # for p in tips:
+    #     dists.append(geom.point_line_distance(p, seg[0].p, tip))
 
 
-    seg[0].r = min(np.mean(dists), Sd.max_radius)
+    seg[0].r = r #min(np.mean(dists), Sd.max_radius)
     seg[0].p = tip
 
-    output['tips'] = tips
+    #output['tips'] = tips
     output['tip'] = tip
     output['hp'] = (pf, tf)
     output['r'] = seg[0].r
@@ -3154,18 +3172,6 @@ def blunt_tip(rast, fork, pie, saliency, c, forkC, splits, output={}):
 
     path = Sd.paths.path_with_replacements(segments_and_hierarchy[0][0], [seg])
     rast.draw_path_segment(im2, path, output)
-
-    #alpha = hermite_association(Sd, pf, tf, tip, geom.normalize(tip - pf))
-
-    if cfg.debug_plot_level == 1:
-        for p in tips:
-            plut.fill_circle(p, 15, plut.colors.cyan)
-            q = geom.project(p, pold, tip)
-            #plut.fill_circle(q, 15, 'r')
-            plut.draw_line(p, q, 'r', linestyle=':')
-        plut.stroke_circle(seg[0].p, seg[0].r, dp.style.color_disk, linewidth=dp.style.lw_thin)
-        fs.draw_tangent(pf, tf, plut.colors.cyan, dp.style.len_tangent, linewidth=dp.style.lw_medium)
-        fs.draw_tangent(tip, geom.normalize(tip - pf), plut.colors.cyan, dp.style.len_tangent, linewidth=dp.style.lw_medium)
 
     output['support'] = local_outline_segments(Sd, rast, im1, [branch], local_outline_concavities(Sd, forkC, fork)) # branches, forkC)
 
@@ -3377,12 +3383,14 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
 
     if not is_protruding_branch(Sd, root_branch):
         if MA.degree(root_branch[-1]) > 1:
+            # branching end
             blunt_branches = [
                 br
                 for br in Sd.fork_incident_branches(root_branch[-1])
                 if BID(br) != BID(root_branch)
             ]
-            tips, _ = get_tips(Sd, blunt_branches)
+            #tips, _ = get_tips(Sd, blunt_branches)
+            tips = [disks[b[-1]].center for b in blunt_branches]
             mid_points = [(cpos + p) / 2 for p in tips]
             if geom.distance(mid_points[1], pl) < geom.distance(mid_points[0], pl):
                 mid_points = mid_points[::-1]
@@ -5550,9 +5558,10 @@ class Collapsed:
         protruding_seg = Sd.paths.get_branch_segment(protruding)
         protruding_seg[0].p = (pa + pb) / 2
         protruding_seg[0].r = geom.distance(pa, pb) / 2
-        _, tip = get_tips(Sd, split.branches)
+        #_, tip = get_tips(Sd, split.branches)
+        tip, r = get_tip_and_radius(Sd, protruding_seg[0].p, split.branches)
         protruding_seg[-1].p = tip
-        protruding_seg[-1].r = protruding_seg[0].r
+        protruding_seg[-1].r = r
         protruding_seg = straighten_segment(protruding_seg)
         Sd.paths.set_segment(protruding_seg)
 

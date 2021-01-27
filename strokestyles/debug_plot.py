@@ -450,13 +450,13 @@ class OutputDraw:
         disks = Sd.MA.graph['disks']
         Sd.draw_shape_and_skeleton(draw_features=False)
         jun = output['jun']
-        tips = output['tips']
-        tips = output['tips']
+        tips = output['segment']
         tip = output['tip']
         pf, tf = output['hp']
         r = output['r']
      
         #draw_disqualified(Sd)
+        plut.draw_line(tips[0], tips[1], 'r', linestyle=':')
         for p in tips:
             plut.fill_circle(p, style.marker_radius, plut.colors.cyan)
             q = geom.project(p, pf, tip)
