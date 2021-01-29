@@ -93,6 +93,13 @@ def run(grid_path):
     grid = ParameterGrid(grid_entries)
 
     stats_file = os.path.join(test_params['output_dir'], 'stats.json')
+    wrong_file = os.path.join(test_params['output_dir'], 'wrong.json')
+    wrong= {}
+    if os.path.exists(wrong_file):
+        wrong = utils.load_json(wrong_file)
+    else:
+        wrong = {}
+
     print('%d parameter combinations'%(len(list(grid))))
 
     for entry in list(grid):
@@ -102,17 +109,22 @@ def run(grid_path):
             stats = utils.load_json(stats_file)
         else:
             stats = {}
-            
+
+
         name = make_grid_entry_path(entry)
         path = utils.ensure_abspath(os.path.join(test_params['output_dir'], name))
         config.setup_cfg_params(entry)
         run_labelling(entry, path)
         if cfg.type == 'svg':
-            entry_stats = run_comparison(entry, path)
+            entry_stats, wrong_entries = run_comparison(entry, path)
             utils.save_json(entry_stats, os.path.join(path, 'stats.json'))
             stats[name] = {}
             stats[name]['params'] = entry
             stats[name]['stats'] = entry_stats
+
+            wrong.update(wrong_entries)
+            utils.save_json(wrong, wrong_file)
+
             if not cfg.items:
                 utils.save_json(stats, stats_file)
             else:
@@ -159,7 +171,7 @@ def run_labelling(entry, path):
             sd.datastore.load(sd.cfg.model_path, sd.cfg.junction_model)
         #sd.datastore.load(os.path.join(cfg.output, 'datastore_morpho.json'))
 
-        Sd = [] #sd_data_pre.load_entry(name, char)
+        Sd = sd_data_pre.load_entry(name, char)
         if Sd:
             print('Preloading features')
         else:
@@ -283,6 +295,7 @@ def run_comparison(entry, path):
 
     num_entries = sd_data.size()
 
+    wrong_items = {}
     for name, char in sd_data.iterate_entries(font_subset=cfg.items, only_chars=''):
         count += 1
         utils.print_same_line('Processing %d of %d: %s, %s'%(count, num_entries, name, char))
@@ -358,6 +371,8 @@ def run_comparison(entry, path):
                 nw += 1
         if nw < 1:
             num_perfect += 1
+        else:
+            wrong_items['name'] = nw
 
         iou /= len(segmented_bmps)
         iou_stroke /= len(segmented_bmps)
@@ -385,7 +400,8 @@ def run_comparison(entry, path):
     print('Glyph Accuracy: %.3f'%glyph_accuracy)
     print('%d perfect glyphs, %d wrong'%(num_perfect, count-num_perfect))
 
-    return {'iou_av':iou_av, 'iou_av_stroke':iou_av_stroke, 'accuracy':accuracy, 'glyph_accuracy':glyph_accuracy}
+    return ({'iou_av':iou_av, 'iou_av_stroke':iou_av_stroke, 'accuracy':accuracy, 'glyph_accuracy':glyph_accuracy},
+       wrong_items)
 #endf
 
 
