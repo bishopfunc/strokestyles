@@ -36,8 +36,9 @@ def ernst_association( p1, v1, p2, v2, r0,
 
     alpha = np.arctan2(y,x)-theta_1 # angle of a line connecting the two centers (minus ei orientation)
     
-    Ad = np.exp(-(r**2)/(2*r0**2))
-    #Ad = np.exp(-r/r0) # Exponential decay with distance
+    Ad = np.exp(-(r**2)/(2*r0**2)) # A Gaussina makes it easier to tune the results
+    #Ad = np.exp(-r/r0) # But an exponential decay with distance should be more perceptually accurate.
+    # TODO Need to investigate further, see Wagemans on proximity
 
     # There is a typo in the paper and code for the simplification (the 4 in the second term)
     #At = np.cosh( np.cos(beta/2-alpha)/(sigma_a**2) + 4*np.cos(beta/2)/(sigma_b**2) )
