@@ -450,11 +450,11 @@ def splits_association(Sd, H, si, sj, offset_shape, debug_draw=False):
     # We need the inferred edges of crossing to separate a protrusion
     # one method to check for this is the angle _/ /_ ,
     # something like this is less likely to be a valid crossing _/ \_ unless the protrusion is not salient
-    for p, pp in [(pair_l, pair_lp), (pair_r, pair_rp)]:
-        total_angle = (abs(geom.angle_between(p[0][1], pp[0][1])) +
-               abs(geom.angle_between(p[1][1], pp[1][1])))
-        if geom.degrees(total_angle) > 180 + 45: #60: #45:
-            return not_associated
+    # for p, pp in [(pair_l, pair_lp), (pair_r, pair_rp)]:
+    #     total_angle = (abs(geom.angle_between(p[0][1], pp[0][1])) +
+    #            abs(geom.angle_between(p[1][1], pp[1][1])))
+    #     if geom.degrees(total_angle) > 180 + 45: #60: #45:
+    #         return not_associated
 
     # Compute good continuation
     sigma_d = (
@@ -512,6 +512,14 @@ def reorient_branch_sequence(branches, start):
         start = branch[-1]
     return oriented
 
+def neighboring_edges(G, a, b):
+    e = pair(a, b)
+    edges = set()
+    for v1 in [a, b]:
+        for v2 in G.neighbors(v1):
+            if pair(v1, v2) != e:
+                edges.add(pair(v1, v2))
+    return edges
 
 def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={}):
     fskel = Sd.fskel
@@ -532,6 +540,7 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
 
     split_indices = [pair(*e) for e in H.edges()]
     # Require at least one of the concavities to be higher than a set threshold
+    # TODO remove this.
     split_indices = [
         pair(a, b)
         for a, b in split_indices
@@ -542,13 +551,13 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
     # Splits can be associated only withinn connected components of H
     uf = UnionFind()
 
-    X = nx.Graph()
+    H_pruned = nx.Graph()
     for a, b in split_indices:
-        X.add_edge(a, b)
+        H_pruned.add_edge(a, b)
 
-    X_components = list(connected_component_subgraphs(X))
+    H_components = list(connected_component_subgraphs(H_pruned))
     split_groups = {}
-    for i, comp in enumerate(X_components):
+    for i, comp in enumerate(H_components):
         for a, b in comp.edges():
             split_groups[pair(a, b)] = i
 
@@ -635,9 +644,12 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
 
         if nx.has_path(crossing_graph, si, sj):
             path = nx.shortest_path(crossing_graph, si, sj)
+
+
             w = 1.0
             for sa, sb in zip(path, path[1:]):
                 w *= crossing_graph.get_edge_data(sa, sb)["weight"]
+
             weights.append(w)
             pairs.append((si, sj))
             paths.append(path)
@@ -683,21 +695,33 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
         hermite_i = split_i.hermite_pair_flow
         hermite_j = split_j.hermite_pair_flow
         
-        for s in paths[i]:
-            add_pair(s)
 
         # Create crossing
         # this is still an array in case we may want to use multiple branches (e.g. compound splits)
         # in the current version the compound branches are collapsed as a preprocess
-        glue = set()
-        # glue_paths = []
 
         branch_i = splits[si].protruding
         branch_j = splits[sj].protruding
 
         # Create path
         branches = Sd.paths.branch_path(branch_i, branch_j)[1:-1]
-        glue |= set(sum(branches, []))
+        glue = set(sum(branches, []))
+
+        # A path is only valid if it does not contain any splits that share a concavity
+        # neighboring_splits = neighboring_edges(H_pruned, *si) | neighboring_edges(H_pruned, *sj)
+        # is_valid = True
+        # if neighboring_splits:
+        #     brk()
+        # for sk in neighboring_splits:
+        #     if glue & set(splits[sk].protruding):
+        #         is_valid = False
+        #         break
+        # if not is_valid:
+        #     continue
+
+        for s in paths[i]:
+            add_pair(s)
+
         branch_path = reorient_branch_sequence(branches, branch_i[0])
 
         # Stores information on connected path between disjoint branches
@@ -943,7 +967,7 @@ def get_prioritized_fork_data(Sd, H, visited):
     for f in forks:
         score = np.min(branch_saliencies[f]) #*cfg.branch_saliency_weight
         if split_scores[f]:
-            score += np.max([s for s in split_scores[f]])
+            score = np.max([s for s in split_scores[f]])
         elif concavities[f]:
             score += np.max([features[c].saliency for c in concavities[f]]) # concavity_significances[f])
             
@@ -2157,7 +2181,7 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
 
         output['support'] = local_outline_segments(Sd, rast, im1, branches, local_outline_concavities(Sd, forkC, fork))
 
-        alpha = cfg.combined_alpha_func([alpha1, alpha2]) #mean
+        alpha = alpha1 # cfg.combined_alpha_func([alpha1, alpha2]) #mean
         #alpha = alpha1
         score = compute_score(rast, im1, im2, output['support'], alpha, output=output)
         # score = ImScore(rast.score(im1, im2, imc), alpha)
@@ -2209,6 +2233,8 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
             "y" + str(i + 1),
         )
     else:
+        return (loscore, None, {}, "nerver_ymulti")
+
         # Multitraced (3)
         # Don't allow for the root to be a host branch of a T
         if Sd.paths.is_multitraced(root_seg):
@@ -3008,14 +3034,16 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
         null(saliency_alt, output['null_seg']),
     ]
 
-    weights += [1,
-                1,
-                1,
+    weights += [cfg.Y_junction_weight,
+                cfg.Y_junction_weight,
+                cfg.Y_junction_weight,
                 1, # elbow
                 1., # blunt
                 cfg.null_junction_weight,
                 1., # blunt
                 cfg.null_junction_weight]
+
+    weights = np.array(weights) / np.sum(weights)
 
     # Index where morphological junctions start, this may vary depending on the number of splits
     start_morpho = len(splits) + 3
@@ -4401,8 +4429,6 @@ def plot_edges(fskel, E, clr="r", linewidth=0.5):
         )
         # plut.fill_circle(fskel.feature_point(a), 10, clr)
         # plut.fill_circle(fskel.feature_point(b), 10, clr)
-
-
 # endf
 
 ########### Debug plotting utils
