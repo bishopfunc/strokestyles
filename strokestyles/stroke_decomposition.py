@@ -1044,6 +1044,14 @@ def ligature_and_non_ligature_segments(
         branch, C, consider_fork, get_indices=get_indices
     )
 
+def debug_ligatures(Sd, branches, C, consider_fork=False):
+    plut.figure(4,4)
+    Sd.draw_shape_and_skeleton()
+    for branch in branches:
+        lig, _ = ligature_and_non_ligature_segments(Sd, branch, C, consider_fork)
+        if lig:
+            draw_branch(Sd, lig, 'r', linewidth=1.5)
+    plut.show()
 
 def branch_without_ligature(
     Sd, branch, max_len=100, C=set(), consider_fork=False, safe=True
@@ -1384,21 +1392,29 @@ def compute_split(Sd, intersecting_branches, a, b):
     )
 # endf
 
+def bisector_offset(p1, t1, p2, t2):
+    th1 = np.arctan2(t1[1], t1[0])
+    th2 = np.arctan2(t2[1], t1[0])
+    th = th1 + geom.angle_between(t1, t2)/2
+    x = geom.perp(geom.direction(th))
+    if np.dot(t2, x) < 0:
+        x = -x
+    return x
+
 def hermite_association(Sd, pl, tl, pr, tr):
     d = geom.distance(pl, pr)
-    # See Amador A as an example
+    # See Amador A (1116) as an example
     # With no ligature, the tangents have the same origin,
     # which will always result in an arbitrarily small association.
     # As a workaround, shift the origins along the tangents by an arbitrarily small amount.
     # This will increase association, and will result in a small degree of smoothing with
     # the presence of a corner
-    if d < Sd.ds:
-        pl = pl + tl * Sd.ds * 0.5
-        pr = pr + tr * Sd.ds * 0.5
+    if d < Sd.ds*2:
+        pr = pr + bisector_offset(pl, tl, pr, tr)*Sd.ds*2
+        #th = geom.angle_between(tl, tr)/
+        #pl = pl + tl * Sd.ds * 0.5
+        #pr = pr + tr * Sd.ds * 0.5
     d = geom.distance(pl, pr)
-    # d = max(geom.distance(pl, pr), Sd.ds)
-    # d = Sd.max_radius*2
-    # d = Sd.mean_radius*2
     a = ernst_association(pl, tl, pr, tr, d, flip_first=True)
     return a  # first=True)
 
@@ -1551,7 +1567,7 @@ def proximity(Sd, a, b):
 # endf
 
 # LOCAL CONVEXITY
-def sidedness(p, q, b1, b2):
+def old_sidedness(p, q, b1, b2):
     d = geom.normalize(p - q)
     theta = np.arctan2(d[1], d[0])
     b1 = np.arctan2(b1[1], b1[0])
@@ -1559,6 +1575,15 @@ def sidedness(p, q, b1, b2):
     return np.sin(b1 - theta) * np.sin(b2 - theta)
 # endf
 
+def wedge(a, b):
+    return a[0]*b[1] - a[1]*b[0]
+
+def sidedness(p, q, b1, b2):
+    d = geom.normalize(q - p)
+    b1 = geom.normalize(b1)
+    b2 = geom.normalize(b2)
+    return wedge(b1, d) * wedge(-d, b2)
+#endf
 
 def split_gestalt(Sd, a, b):
     fskel = Sd.fskel
@@ -1678,7 +1703,13 @@ def create_split_and_concavity_graph(Sd, forks, callback=None, step_data={}):
 
     discarded_edges = set()
 
+    #brk()
     for a, b in H.edges():
+        # if pair(a,b) == pair(32,55):
+        #     brk()
+        # if pair(a,b) == pair(31,55):
+        #     brk()
+
         # Trying to deprecate split gestalt
         if cfg.use_gestalt:
             # if pair(a,b) == pair(76, 79): # CORNER CASE anchor expansion hanzi 37276
@@ -1700,7 +1731,7 @@ def create_split_and_concavity_graph(Sd, forks, callback=None, step_data={}):
         remove_edge_safe(H, a, b)
 
     combs = list(H.edges())
-
+    #brk()
     # Avoiding intersections with contact regions is tricky.
     # This one removes contact regions from shape. Does not seem to be sufficiently robust
     # preprocess_shape_fn = shape_without_contact_regions
@@ -1831,6 +1862,7 @@ def create_split_and_concavity_graph(Sd, forks, callback=None, step_data={}):
 
     discarded_edges = set()
 
+    # brk()
     for c, (a, b) in enumerate(H.edges()):
         if cfg.verbose:
             utils.print_same_line("Processing split %d of %d" % (c, ns))
@@ -2050,10 +2082,10 @@ def is_branch_crossing(Sd, branch):
     return False
 # endf
 
-def create_crossing_path(Sd, A, B, split_i, split_j, branch_path, output={}):
+def create_crossing_path(Sd, split_i, split_j, branch_path, output={}):
     crossing_path = [Sd.paths.get_branch_segment(b) for b in branch_path]
-    seg_i = Sd.paths.get_branch_segment(A[0])
-    seg_j = Sd.paths.get_branch_segment(B[0])
+    seg_i = Sd.paths.get_branch_segment(split_i.protruding)
+    seg_j = Sd.paths.get_branch_segment(split_j.protruding)
     seg_i, crossing_path, seg_j = adjust_crossing_path(
         Sd, seg_i, crossing_path, seg_j, split_i, split_j, output
     )
@@ -2064,10 +2096,10 @@ def create_crossing_path(Sd, A, B, split_i, split_j, branch_path, output={}):
     Sd.paths.connect_path(path)
     # Sd.paths.add_crossing(path)
 
-    if len(A) > 1:
-        Sd.paths.disqualify(seg_i, A[1:])
-    if len(B) > 1:
-        Sd.paths.disqualify(seg_i, B[1:])
+    # if len(A) > 1:
+    #     Sd.paths.disqualify(seg_i, A[1:])
+    # if len(B) > 1:
+    #     Sd.paths.disqualify(seg_i, B[1:])
 
 
 def reorient_branch_sequence(branches, start):
@@ -2096,7 +2128,6 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
     add_pair = lambda p: paired.add(pair(*p))
 
     junctions = Sd.junctions  # H.graph['junctions']
-    connections = H.graph["connections"]
     splits = H.graph["splits"]
 
     split_indices = [pair(*e) for e in H.edges()]
@@ -2114,12 +2145,13 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
     X = nx.Graph()
     for a, b in split_indices:
         X.add_edge(a, b)
-    comps = connected_component_subgraphs(X)
+
+    X_components = list(connected_component_subgraphs(X))
     split_groups = {}
-    for i, comp in enumerate(comps):
+    for i, comp in enumerate(X_components):
         for a, b in comp.edges():
             split_groups[pair(a, b)] = i
-    
+
     # evaluate of combination of incident branches
     combs = list(
         combinations(split_indices, 2)
@@ -2142,11 +2174,12 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
     glue_paths_sets = []
 
     Sd.crossing_connected_branch_keys = set()
+    Sd.connections = {}
 
     debug_print("%d potential combinations" % len(combs))
 
     glue = set()
-    
+
     for si, sj in combs:
         split_i = splits[si]
         split_j = splits[sj]
@@ -2198,7 +2231,8 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
         if si & sj:
             # Again, two end splits sharing a concavity are invalid
             # this can happen still, see for example hanzi 27071
-            continue 
+            continue
+
         if nx.has_path(crossing_graph, si, sj):
             path = nx.shortest_path(crossing_graph, si, sj)
             w = 1.0
@@ -2218,11 +2252,14 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
 
     Sd.crossing_glue = set()
     Sd.crossing_branches = set()
+    Sd.crossings = []
 
     debug_print("%d potential pairs" % len(pairs))
 
     crossings = []
-    crossing_branch_paths = []
+    #crossing_branch_paths = []
+
+    crossings_connections_paths = []
 
     for i, (si, sj) in enumerate(pairs):
         # Check if nested, that is if protruding branch is covered from
@@ -2252,83 +2289,21 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
         # Create crossing
         # this is still an array in case we may want to use multiple branches (e.g. compound splits)
         # in the current version the compound branches are collapsed as a preprocess
-        A = [branch for branch in [splits[si].protruding]] #branches]
-        B = [branch for branch in [splits[sj].protruding]] #branches]
-
         glue = set()
-        glue_paths = []
+        # glue_paths = []
 
-        branch_paths = []
+        branch_i = splits[si].protruding
+        branch_j = splits[sj].protruding
 
-        # Store branches covered by crossing
-        # This will be used later to determine which forks might still need to be processed
-        for branch in A + B:
-            Sd.crossing_branches.add(fs.branch_key(branch))
+        # Create path
+        branches = Sd.paths.branch_path(branch_i, branch_j)[1:-1]
+        glue |= set(sum(branches, []))
+        branch_path = reorient_branch_sequence(branches, branch_i[0])
 
-        for branch_i in A[:1]:
-            for branch_j in B[:1]:
-                branches = Sd.paths.branch_path(branch_i, branch_j)[1:-1]
-                path = sum(branches, [])
-                glue_paths.append(path)
-                glue |= set(path)
-                branches = reorient_branch_sequence(branches, branch_i[0])
-                branch_paths.append(branches)
-            # endfor
-        # endfor
+        # Stores information on connected path between disjoint branches
+        connection = Connection(A=[branch_i], B=[branch_j], hermite_a=hermite_i, hermite_b=hermite_j, glue=glue)
 
-        branch_path_ids = set()
-        for branch_path in branch_paths:
-            for branch in branch_path:
-                # Sd.grouper.multitrace(branch)
-                branch_path_ids.add(BID(branch))
-                # Mark the branches along path also
-                # Sd.crossing_branches.add(fs.branch_key(branch))
-                # Sd.crossing_branches.add(fs.branch_key(branch[::-1]))
-            # endfor
-        # endfor
-
-        branch_path = branch_paths[
-            0
-        ]  # [Sd.paths.branches[bid] for bid in branch_path_ids]
-        crossing_branch_paths.append(branch_path)
-        # Sd.grouper.group(A + branch_path + B)
-
-        crossing_output = {}
-        create_crossing_path(Sd, A, B, split_i, split_j, branch_path, crossing_output)
-
-        # connect opposite branches
-
-        Sd.crossing_glue |= glue
-
-        connection = Connection(A=A, B=B, hermite_a=hermite_i, hermite_b=hermite_j, glue=glue)
-        # glue_id=glue_id)
-        connections[pair(si, sj)] = connection
-        for br in A + B:
-            Sd.crossing_connected_branch_keys.add(fs.branch_key(br))
-
-        # discard any split (globally) in the way between a crossing pair
-        for a, b in H.edges():
-            s = pair(a, b)
-            split = splits[s]
-            if split.protruding[1] in glue:
-                discarded.add(s)
-        # endfor
-
-        # this one is actually just used to mark the forks as parsed
-        # connect in stroke graph and store glue and forks
-        forks = set()
-
-        for ba in A:
-            for bb in B:  # splits[split_j].branches:
-                forks.add(ba[0])
-                forks.add(bb[0])
-
-        disqualified_branches = []
-        if len(A) > 1:
-            disqualified_branches += A[1:]
-        if len(B) > 1:
-            disqualified_branches += B[1:]
-
+        # Compute potential junction
         # Inferred edges
         inferred_1 = pair(
             splits[si].C[0], splits[sj].C[1]
@@ -2338,8 +2313,9 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
         )  # pair2 = [hermite_i[1], hermite_j[0]]
 
         C = set(list(si) + list(sj))
+
         jun = Junction(
-            forks=list(forks),
+            forks=[branch_i[0], branch_j[0]],
             kind="crossing",
             glue_nodes=glue,
             branch=[],
@@ -2348,25 +2324,65 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
                 "splits": [si, sj],
                 "inferred": pair(inferred_1, inferred_2),
                 "key": pair(si, sj),
-                "disqualified": disqualified_branches,
-                "crossing_path": glue_paths[0],
+                "disqualified": [], #disqualified_branches
+                #"crossing_path": glue_paths[0],
             },
         )
-        #
-        crossing_output['jun'] = jun
-        output['junctions'][frozenset([A[0][0],
-                                       A[0][-1],
-                                       B[0][0],
-                                       B[0][-1]])] = dict(crossing=crossing_output)
 
-        crossings.append(jun)
+        crossings_connections_paths.append((jun, connection, branch_path))
+
+    crossing_to_path_bids = []
+    for jun, connection, branch_path in crossings_connections_paths:
+        crossing_to_path_bids.append(set([BID(b) for b in branch_path]))
+
+    for i, (jun, connection, branch_path) in enumerate(crossings_connections_paths):
+
+        overlap = False
+        for j, bids in enumerate(crossing_to_path_bids):
+            if i==j:
+                continue
+            if bids & crossing_to_path_bids[i]:
+                overlap = True
+        if not overlap:
+            continue
+
+        # Store branches covered by crossing
+        # This will be used later to determine which forks might still need to be processed
+        for branch in connection.A + connection.B:
+            Sd.crossing_branches.add(fs.branch_key(branch))
+            Sd.crossing_connected_branch_keys.add(fs.branch_key(branch))
+
+        si, sj = jun.data['splits']
+        split_i, split_j = splits[si], splits[sj]
+
+        crossing_output = {}
+        create_crossing_path(Sd, split_i, split_j, branch_path, crossing_output)
+        Sd.crossing_glue |= connection.glue
+
+        Sd.connections[pair(si, sj)] = connection
+
+        # discard any split (globally) in the way between a crossing pair
+        for a, b in H.edges():
+            s = pair(a, b)
+            split = splits[s]
+            if split.protruding[1] in glue:
+                discarded.add(s)
+        # endfor
+        discarded.add(si)
+        discarded.add(sj)
+
+        crossing_output['jun'] = jun
+        output['junctions'][frozenset([branch_i[0],
+                                       branch_i[-1],
+                                       branch_j[0],
+                                       branch_j[-1]])] = dict(crossing=crossing_output)
+
+        Sd,crossings.append(jun)
         Sd.junctions.append(jun)
 
-    # endfor split pairs
-    Sd.crossings = crossings
+    #
 
     # Discard
-    discarded |= paired
     for a, b in discarded:
         remove_edge_safe(H, a, b)
     # endfor
@@ -2662,13 +2678,19 @@ def add_adjustment(output, ligl, ligr, nonligl, nonligr, intermediate, hpl, hpr,
 
 def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=40,
                               straighten_end=False, intermediate_segments=None, concavity_tangents=[],
-                              end_radius=None, debug_draw=False, consider_forks_l=False, consider_forks_r=False, output={}, output_tangents=[]):
+                              end_radius=None, debug_draw=False,
+                              consider_forks_l=False, consider_forks_r=False,
+                              output={}, output_tangents=[]):
     disks = Sd.MA.graph["disks"]
     points = Sd.MA.graph['points']
+
+    # if seg_left[0].n == 2452:
+    #     brk()
 
     ligl, nonligl, pl, tl = Sd.paths.get_ligature_and_hermite_point(Sd, seg_left, C_left, consider_forks=consider_forks_l)
     ligr, nonligr, pr, tr = Sd.paths.get_ligature_and_hermite_point(Sd, seg_right, C_right, consider_forks=consider_forks_r)
     output_tangents.append((tl, tr))
+
 
     # if concavity_tangents:
     #     if concavity_tangents[0] is not None:
@@ -2702,6 +2724,8 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
 
     branch_association = hermite_association(Sd, pl, tl, pr, tr)
 
+    # if seg_left[0].n==1116:
+    #     brk()
     # always cosider first point of non ligature
     ligl.append(nonligl[0])
     ligr.append(nonligr[0])
@@ -2818,13 +2842,14 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
 
     return seg_left, seg_right, branch_association
 
-def adjust_incident_Y(
-        Sd, seg_left, seg_right, C_left, C_right, end_radius=None, output={}):
+def adjust_incident_Y( Sd, seg_left, seg_right, C_left, C_right, end_radius=None,
+                     consider_forks_l=False, consider_forks_r=False,
+                     output={}):
     disks = Sd.MA.graph["disks"]
     points = Sd.MA.graph['points']
 
-    ligl, nonligl, pl, tl = Sd.paths.get_ligature_and_hermite_point(Sd, seg_left, C_left, consider_forks=True)
-    ligr, nonligr, pr, tr = Sd.paths.get_ligature_and_hermite_point(Sd, seg_right, C_right, consider_forks=True)
+    ligl, nonligl, pl, tl = Sd.paths.get_ligature_and_hermite_point(Sd, seg_left, C_left, consider_forks=consider_forks_l)
+    ligr, nonligr, pr, tr = Sd.paths.get_ligature_and_hermite_point(Sd, seg_right, C_right, consider_forks=consider_forks_r)
     # if concavity_tangents:
     #     if concavity_tangents[0] is not None:
     #         tl = concavity_tangents[0]
@@ -3401,8 +3426,8 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
                 for br in Sd.fork_incident_branches(root_branch[-1])
                 if BID(br) != BID(root_branch)
             ]
-            #tips, _ = get_tips(Sd, blunt_branches)
-            tips = fit_end_segment(Sd, blunt_branches)
+            tips, _ = get_tips(Sd, blunt_branches)
+            # tips = fit_end_segment(Sd, blunt_branches)
             #tips = [disks[b[-1]].center for b in blunt_branches]
             mid_points = [(cpos + p) / 2 for p in tips]
             if geom.distance(mid_points[1], pl) < geom.distance(mid_points[0], pl):
@@ -3698,7 +3723,7 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
             #output['prot'] = {}
             protruding_seg, alpha2 = adjust_incident_Y(Sd, other_segs[other],
                                                        root_seg, [c], forkC, end_radius=min_r,
-                                                       output=output) #['prot'])
+                                                       output=output, consider_forks_r=consider_fork) #['prot'])
             # protruding_seg = adjust_incident_segment(
             #     Sd, other_segs[other], [c], host_merged, end_radius=min_r
             # )
@@ -5200,7 +5225,7 @@ class PathBuilder:
         # will be repeated twice which can lead to problems.
         # (e.g. UnYetgul D, last blunt tip giving high cover)
         # A loop is esily detected once that path has been ordered, since it will begin and end with the same node
-        if segs[0][0].n != segs[-1][-1].n:
+        if segs[0][0].n == segs[-1][-1].n:
             segs = self.reorient_segments(segs, branch, stop_at_flexure=2)
 
         disqualified = []
@@ -5770,7 +5795,6 @@ class StrokeDecomposition:
         # Compute crossings
         self.junctions = []
         label_crossings(self, H, all_forks, cfg.debug_crossings, step_data=step_data, output=output)
-        self.connections = H.graph["connections"]
 
         # Remaining junction types
         debug_print("labelling remaining junction types")
