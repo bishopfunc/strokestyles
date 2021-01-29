@@ -33,14 +33,12 @@ import autograff.utils as utils
 from autograff.algorithms import UnionFind, dtw
 
 import csfs.casa as casa
-reload(casa)
 import csfs.voronoi_skeleton as vma
 import strokestyles.common as cmn
 reload(cmn)
 from strokestyles.common import *
 
 import strokestyles.draw as drw
-reload(drw)
 from strokestyles.draw import *
 
 import strokestyles.config as config
@@ -48,6 +46,8 @@ import strokestyles.config as config
 import csfs.path_sym as sym
 from autograff.geom.simplify import dce
 from autograff.geom.tangent_cover import tangent_cover
+
+from strokestyles.cocircularity import ernst_association
 
 cfg = config.cfg #lambda: None
 
@@ -78,6 +78,12 @@ def compute_feature_skeleton(shape, glyph_data):
     MA, exterior_MA = casa.compute_skeleton_and_features(shape, fork_merge_thresh=0, size=glyph_data['height'])
     fskel = FeatureSkeleton(shape, MA, exterior_MA, glyph_data)
     return fskel
+
+# Helper to call some functions with StrokeSkeleton also
+def fskel_or_sd(v):
+    if type(v) == FeatureSkeleton:
+        return v
+    return v.fskel
 
 class OutlinePoint:
     ''' Outline point: maps an outline point to corresponding support segments or contact disk arc'''
@@ -447,7 +453,7 @@ def stick_out_delaunay(MA, branch, avoid_nodes=set(), avoid_edges=set(), debug_d
     return (peri / l) #*shrinkage
 #endf
 
-def branch_saliency(fskel_or_MA, branch, support=None, endpoints=None,
+def branch_saliency_stickout(fskel_or_MA, branch, support=None, endpoints=None,
                   get_base_distance=False, debug_draw=False, avoid_nodes=set(), avoid_edges=set()):
     ''' Branch saliency '''
     if type(fskel_or_MA) == nx.Graph:
@@ -493,6 +499,45 @@ def branch_saliency(fskel_or_MA, branch, support=None, endpoints=None,
     #return ret(stick_out(MA, branch, support, endpoints, branch_anchors, debug_draw=debug_draw))
     return ret(stick_out_delaunay(MA, branch, avoid_nodes=avoid_nodes, avoid_edges=avoid_edges, debug_draw=debug_draw))
 #endf
+
+
+def exp_rise_max(x, mu):
+    return 1 - np.exp(mu * (1 - x))
+
+def branch_saliency(
+    Sd,
+    branch,
+    support=None,
+    endpoints=None,
+    mu=None,
+    debug_draw=False,
+    get_stickout=False,
+    avoid_nodes=set(),
+    avoid_edges=set(),
+    vinv_in=None,
+):
+    MA = Sd.MA
+    s = branch_saliency_stickout(
+        MA,
+        branch,
+        support=None,
+        endpoints=None,
+        debug_draw=debug_draw,
+        avoid_nodes=avoid_nodes,
+        avoid_edges=avoid_edges,
+    )
+    vinv = 1.0  # inv_axis_speed_ratio(Sd, branch)
+    if vinv_in is not None:
+        vinv = vinv_in
+    beta = exp_rise_max(
+        s, cfg.branch_saliency_lambda * vinv
+    )  # *fs.radius_slope_measure(fskel_or_MA, branch)
+    if get_stickout:
+        return beta, s
+    return beta
+#endf
+
+
 
 def shortest_path_safe(MA, a, b):
     try:
@@ -560,6 +605,9 @@ class FeatureSkeleton:
         self.assign_branch_features()
         self.compute_ligatures()
         #self.assign_fork_concavities()
+
+        # precomputed protruding directions
+        self.protruding_directions = {}
 
         if cfg.debug_draw:
             brk()
@@ -1196,7 +1244,196 @@ def incident_branches_with_loops(MA, fork, branches=[]):
     return incident
 #end
 
+# Branch ligatures, can be called with StrokeDecomposition object
 
+def ligature_and_non_ligature_segments(
+    Sd, branch, C=set(), consider_fork=False, only_fork=False, get_indices=False
+):
+    """Ligature and non ligature segments of a branch
+
+    Args:
+        Sd (StrokeDecomposition): StrokeDecomposition
+        branch (list): branch
+        C (set, optional): Subset of concavities to consider. Defaults to set().
+        consider_fork (bool, optional): If True consider branch points in fork as ligature. Defaults to True.
+
+    Returns:
+        (list, list): ligature and non ligature branch segments
+    """
+    fskel = fskel_or_sd(Sd)
+    return fskel.ligature_and_non_ligature_segments(
+        branch, C, consider_fork, get_indices=get_indices
+    )
+
+
+def branch_without_ligature(
+    Sd, branch, max_len=100, C=set(), consider_fork=False, safe=True
+):
+    """Branch without ligature region
+    DEPRECATE
+    Args:
+        Sd (StrokeDecomposition): StrokeDecomposition or FeatureSkeleton
+        branch (list): branch
+        C (set, optional): Subset of concavities to consider. Defaults to set().
+        max_len (int, optional): Maximum branch length
+        consider_fork (bool, optional): If True consider branch points in fork as ligature. Defaults to False.
+
+    Returns:
+        list: non ligature branch segment
+    """
+    fskel = fskel_or_sd(Sd)
+    lig, non_lig = ligature_and_non_ligature_segments(fskel, branch, C, consider_fork)
+    if non_lig:
+        return non_lig[:max_len]
+    else:
+        if safe:
+            print("branch_without_ligature: found ligature only branch")
+            return lig[-max_len:]
+    return []
+# endf
+
+
+def branch_first_non_ligature_point(Sd, branch, C=set(), consider_fork=False):
+    fskel = fskel_or_sd(Sd)
+    disks = fskel.MA.graph["disks"]
+    lig, non_lig = ligature_and_non_ligature_segments(fskel, branch, C, consider_fork)
+    if non_lig:
+        return disks[non_lig[0]].center
+    return disks[lig[-1]].center
+
+
+def branch_protruding_hermite_point(
+    Sd, branch, C=set(), debug_draw=False, get_non_ligature=False, consider_fork=False
+):
+    """ Return point and tangent to branch at limit of ligature region"""
+    fskel = fskel_or_sd(Sd)
+    MA = fskel.MA
+    vpos = MA.graph["vpos"]
+    branch_ligature, branch_non_ligature = ligature_and_non_ligature_segments(
+        fskel, branch, C, consider_fork=consider_fork
+    )
+
+    if len(branch_non_ligature) < 2:
+        # branch_non_ligature  = branch[-2:]
+        branch_non_ligature = branch
+    P = branch_contour(branch_non_ligature, vpos)
+    T = tangent_cover(P, fskel.get_sleeve_tolerance(), False)
+
+    if debug_draw and cfg.debug_draw:
+        # Plig = branch_contour(branch_ligature, vpos)
+        # plut.stroke_poly(Plig, 'r', closed=False)
+        # fs.draw_tangent(P[:,0], T[0], len=130)
+        pass
+
+    if get_non_ligature:
+        return branch_non_ligature, P[:, 0], T[0]
+
+    return P[:, 0], T[0]
+# endf
+
+def branch_protruding_direction(Sd, branch, C=set(), debug_draw=False):
+    """ Return protruding direction of a branch"""
+    fskel = fskel_or_sd(Sd)
+
+    # If no concavities have been specified, assume we consider the ones assigned
+    # to the originating fork and cache the protruding direction for later use
+    if not C:
+        # default_C = True
+        C = fskel.fork_concavities[branch[0]] #Sd.fork_concavities(branch[0])
+
+    # compute once
+    bk = frozenset([branch_key(branch), frozenset(C)])
+
+    if bk in fskel.protruding_directions and not debug_draw:
+        return fskel.protruding_directions[bk]
+
+    d = branch_protruding_hermite_point(Sd, branch, C, debug_draw)[1]
+    # if default_C:
+    fskel.protruding_directions[bk] = d
+    return d
+# endf
+
+
+def bisector_offset(p1, t1, p2, t2):
+    th1 = np.arctan2(t1[1], t1[0])
+    th2 = np.arctan2(t2[1], t1[0])
+    th = th1 + geom.angle_between(t1, t2)/2
+    x = geom.perp(geom.direction(th))
+    if np.dot(t2, x) < 0:
+        x = -x
+    return x
+
+def hermite_association(Sd, pl, tl, pr, tr):
+    d = geom.distance(pl, pr)
+    # See Amador A (1116) as an example
+    # With no ligature, the tangents have the same origin,
+    # which will always result in an arbitrarily small association.
+    # As a workaround, shift the origins along the tangents by an arbitrarily small amount.
+    # This will increase association, and will result in a small degree of smoothing with
+    # the presence of a corner
+    if d < Sd.ds*2:
+        pr = pr + bisector_offset(pl, tl, pr, tr)*Sd.ds*2
+        #th = geom.angle_between(tl, tr)/
+        #pl = pl + tl * Sd.ds * 0.5
+        #pr = pr + tr * Sd.ds * 0.5
+    d = geom.distance(pl, pr)
+    a = ernst_association(pl, tl, pr, tr, d, flip_first=True)
+    return a  # first=True)
+
+
+def fork_group_incident_branches(Sd , forks, skip_glue=False, branches=None):
+    """Compute MA branches incident to a fork group,
+        assumes glue nodes have been computed
+
+    Args:
+        Sd ([StrokeDecomposition]): [stroke decomposition object]
+        group ([ForkGroup or fork ID]): list of forks
+        skip_glue (bool, optional): [skip "Glue" region, connecting forks]. Defaults to False.
+        branches ([list], optional): [subset of branches to consider]. Defaults to None.
+
+    Returns:
+        [list]: [branches incident to fork group]
+    """
+
+    fskel = fskel_or_sd(Sd)
+    MA = fskel.MA
+
+    if branches is None:
+        branches = fskel.branches  # Sd.flexure_branches #Sd.branches
+
+    incident = []
+    visited = set()
+
+    def is_glue_branch(branch):
+        return branch[0] != branch[-1] and branch[0] in forks and branch[-1] in forks
+
+    for fork in forks:
+        fork_incident = incident_branches_with_loops(MA, fork, branches)
+        for branch in fork_incident:
+            if BID(branch) in visited and is_glue_branch(
+                branch
+            ):  # fs.is_glue_branch(branch, glue)): # and Need to test visited for loops
+                continue
+            incident.append(branch)
+            visited.add(BID(branch))
+
+    return incident
+# endf
+
+
+def fork_incident_branches(Sd, fork, branches=None):
+    """Compute MA branches incident to a fork
+
+    Args:
+        Sd ([StrokeDecomposition]): [stroke decomposition object]
+        fork ([int]): [fork ID]
+        branches ([list], optional): [branches to consider]. Defaults to None.
+
+    Returns:
+        [type]: [description]
+    """
+    return fork_group_incident_branches(Sd, [fork], branches=branches)
+# endf
 
 ##############################################################################
 ## Drawing utils

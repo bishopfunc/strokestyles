@@ -105,10 +105,10 @@ def recall(im_src, im_dst):
     src = morpho_pass((im_src > 0).astype(float))
     dst = morpho_pass((im_dst > 0).astype(float))
     # TODO test removing this
-    intersection = morpho_open(src * dst)
+    intersection = morpho_open(src*dst) #morpho_open(src * dst)
     s = np.sum(src)
     if s > 0:
-        return np.sum(intersection) / np.sum(src)
+        return np.sum(intersection) / s
     else:
         return 0
 

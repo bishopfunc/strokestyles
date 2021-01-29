@@ -21,6 +21,8 @@ import strokestyles.stroke_decomposition as sd
 import strokestyles.common as cmn
 import strokestyles.config as config
 import strokestyles.debug_plot as dp
+import strokestyles.splits as spl
+
 reload(config)
 
 import cautograff as ag
@@ -270,7 +272,7 @@ def Y_junction_cuts(Sd, jun):
 
     #pdb.set_trace()
 
-    incident = sd.fork_incident_branches(Sd, fork, Sd.branches)
+    incident = fs.fork_incident_branches(Sd, fork, Sd.branches)
     branches = [branch for branch in incident if fs.branch_key(branch)==fs.branch_key(jun.data['root'])]
     pts = collect_branch_symmetric_points(Sd, branches)
 
@@ -341,19 +343,19 @@ def TY_junction_cut(Sd, jun):
         split = Sd.splits[pair(a,b)]
         if fs.branch_key(split.protruding)==key:
             a, b = split.C
-            ha, hb = sd.find_concavity_pair_side_hermite_pairs(fskel, a, b)
+            ha, hb = spl.find_concavity_pair_side_hermite_pairs(fskel, a, b)
             return ha[0], hb[0]
 
     # Otherwise estimate cut
     # Select tangent that is most aligned with the root
-    pt,bt = sd.branch_protruding_hermite_point(Sd, jun.data['root'], jun.C)
+    pt,bt = fs.branch_protruding_hermite_point(Sd, jun.data['root'], jun.C)
 
     p = fskel.feature_point(c)
 
     tangents = fskel.feature_tangents[c]
     # all points symmetric to protruding branch
     fork = jun.forks[0]
-    incident = sd.fork_incident_branches(Sd, fork, Sd.branches)
+    incident = fs.fork_incident_branches(Sd, fork, Sd.branches)
     keys = set([fs.branch_key(jun.data['protruding_branch']), fs.branch_key(jun.data['root'])])
     branches = [branch for branch in incident if fs.branch_key(branch) in keys] #==fs.branch_key(jun.data['protruding_branch'])]
     pts = collect_branch_symmetric_points(Sd, branches) # [branch for branch in incident
@@ -373,13 +375,13 @@ def TY_junction_cut(Sd, jun):
         d = np.dot(geom.normalize(q - p), -tangent) #tangents[side])
         if np.isnan(d):
             d = -1000
-        ins, _ = sd.segment_branch_intersections(fskel, protruding_branch[1:], p, q)
+        ins, _ = spl.segment_branch_intersections(fskel, protruding_branch[1:], p, q)
         if not ins:
             #brk()
             d -= 1000
         # Penalize intersections with connected component
         for br in jun.data['host_branches']:
-            ins, _ = sd.segment_branch_intersections(fskel, br, p, q)
+            ins, _ = spl.segment_branch_intersections(fskel, br, p, q)
             if ins:
                 #brk()
                 d -= 1000
@@ -411,7 +413,7 @@ def T_junction_cut(Sd, C):
     a, b = C
     #brk()
 
-    ha, hb = sd.find_concavity_pair_side_hermite_pairs(fskel, a, b)
+    ha, hb = spl.find_concavity_pair_side_hermite_pairs(fskel, a, b)
     pa, pb = ha[0], hb[0]
     if features[a].r <= Sd.ds*casa.cfg.corner_radius_thresh+1e-5:
         pa = fskel.feature_point(a)
