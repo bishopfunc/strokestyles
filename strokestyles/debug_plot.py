@@ -319,9 +319,11 @@ def draw_bisector(Sd, c):
     p = Sd.fskel.feature_point(c)
     draw_arrow(p + d*screen_length(style.tangent_len), p + d*10, plut.colors.cyan)
 
-def draw_tangent(p, t, clr):
+def draw_tangent(p, t, clr, l=None):
+    if l is None:
+        l = style.tangent_len
     t = geom.normalize(t)
-    draw_arrow(p, p + t*screen_length(style.tangent_len), clr)
+    draw_arrow(p, p + t*screen_length(l), clr)
 
 def draw_disqualified(Sd, branches=[]):
     if not branches:
@@ -574,3 +576,107 @@ class OutputDraw:
         output = output['junctions'][key][kind]
         Sd.draw_shape_and_skeleton(draw_features=False)
         Sd.paths.draw_paths(alpha=0.5)
+
+#%%
+from strokestyles.cocircularity import ernst_association
+from matplotlib.colors import Normalize
+import matplotlib.cm as cm
+
+def grid_at_points(p1, p2, subd=21, expandx=0, expandy=0., both_sides=False):
+    d = p2 - p1
+    l = geom.distance(p2, p1)
+    u = np.array([np.sign(d[0]),0])
+    #geom.normalize(d) #geom.normalize(d)
+    v = geom.perp(u)
+
+    P = []
+    T = []
+    for y in np.linspace(-0.5-expandy, 0.5 + expandy, subd):
+        a, b = 0, 1.5
+        if both_sides:
+            a, b =  -1.5, 1.5
+        for x in np.linspace(a, b, subd):
+            p = p1 + u*x*l + v*y*l
+            t = geom.normalize(p - p1)
+            P.append(p)
+            T.append(t)
+
+    return (p1, geom.normalize(p2 - p1)), np.array(P), np.array(T)
+
+def plot_cocircularity(pi, pj, sigma_psi=geom.radians(25), angle_limit=45,
+                     sigma_b=0.45, scale=50, show_bar=False, orient=False, radius=None,
+                     flip_first=True):
+    expandx = 0.
+    (p1, t1), P, T = grid_at_points(pi[0], pj[0], both_sides=False)
+    sigma_d = geom.distance(pi[0], pj[0])
+    if radius is not None:
+        sigma_d = radius
+
+    #if not orient:
+    #    sigma_d *= 1.5
+    #else:
+    #    sigma_d *= 0.8
+    #if orient:
+    #    sigma_d *= 0.35
+
+    #plt.quiver(P, T)
+    Tw = []
+    W = []
+    sigma_mul = 2
+    for p, t in zip(P, T):
+        if not orient:
+            t = pj[1]
+            #t = geom.rotate_vector(t,-0.3)
+        w = ernst_association(pi[0], pi[1], #geom.vec(-1,0), #pi[1],
+                             p,
+                              t, #geom.vec(1, 0), #t,
+                             sigma_d*sigma_mul,
+                             sigma_b=sigma_b,
+                              flip_first=flip_first)
+        if np.isnan(w):
+            w = 0
+        #if w < 0.1:
+        #    w = 0
+        W.append(w)
+        Tw.append(t*w) #*scale)
+#
+#        if w > 0.03:
+#            plut.draw_line(p, p +  t*scale*w, 'k', alpha=1)
+        #plut.fill_circle(p2, 13, 'r')
+
+
+
+    W = np.array(W)
+    #W = W/np.max(W)
+    Tw = np.array(Tw)
+    norm = Normalize()
+    norm.autoscale(W)
+    #norm = lambda x: x
+    colormap = cm.jet
+    #scale = 700
+    #if orient:
+    #    scale = 300
+    quiv = plt.quiver(P[:,0], P[:,1], Tw[:,0], -Tw[:,1], color=colormap(norm(W)), scale=1/scale, minshaft=1, width=0.003, headwidth=0)
+
+    p, t = pj
+    #t = geom.rotate_vector(t,-0.3)
+    w2 = ernst_association(*pi, #pi[0], p1[1], #geom.vec(-1,0), #pi[1],
+                           *pj, #p, geom.vec(1,0), #t,
+                             sigma_d*sigma_mul,
+                             sigma_b=sigma_b,
+                             flip_first=flip_first)
+
+    #pdb.set_trace()
+
+    #if not orient:
+    #    print('w2: %.3f'%(w2))
+    #    draw_tangent(*pj, colormap(norm(w2))) #, 20*scale) #, 200, scale=5)
+
+    if show_bar:
+        m = cm.ScalarMappable(cmap=colormap)
+        m.set_array(W)
+        plt.colorbar(m, shrink=1, extend='both')
+
+    return w2
+    #pdb.set_trace()
+    #CB = plt.colorbar(quiv, shrink=0.6, extend='both')
