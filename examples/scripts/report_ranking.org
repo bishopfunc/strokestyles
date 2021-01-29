@@ -14,14 +14,14 @@ import json
 #+RESULTS:
 
 #+BEGIN_SRC python :session py
-os.path.expanduser("~/data/strokestyles/hanzi_ranking")
+os.path.expanduser("~/data/strokestyles/hanzi_ranking_pie")
 #+END_SRC
 
 #+RESULTS:
 : /home/colormotor/data/strokestyles/hanzi_output
 
 #+BEGIN_SRC python :session :results output table raw :exports results
-path = os.path.expanduser("~/data/strokestyles/hanzi_ranking")
+path = os.path.expanduser("~/data/strokestyles/hanzi_ranking_pie")
 stats_file = os.path.join(path, 'stats.json')
 stats = utils.load_json(stats_file)
 
