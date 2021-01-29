@@ -25,7 +25,7 @@ cfg.concavity_influence_k = 0.9 #0.5 # <- concavity influence curve spread
 cfg.tangent_sleeve_tolerance = 0.15 # 0.15 #2
 
 # Stroke decomposition
-cfg.branch_saliency_thresh = 0.6 #7 #<- was 0.5
+cfg.branch_saliency_thresh = 0.65 #7 #<- was 0.5
 cfg.branch_saliency_lambda = 0.5
 cfg.shortcut_weight = 1. #1. #1 #0.5 # 1 #2.
 cfg.locally_convex_thresh = 15 #15    # <- Degrees, allowed tolerance for bisectors in corner Gestalt comp. and local convexity pruning
@@ -35,10 +35,10 @@ cfg.crossing_association = 0.12 # 0.15 #0.11 #0.15 # 0.11 #15     #
 cfg.max_crossing_angle = 70.        # <- Maximum allowed angle between two splits to construct a crossing
 
 # Stroke path smothing
-cfg.path_sample_smooth = 500 # spline smoothing coefficient for constructing paths
+cfg.path_sample_smooth = 0 # spline smoothing coefficient for constructing paths
 cfg.adjusted_weight = 0.1 # weight for adjusted spine positions
 
-cfg.junction_association_weight = 0.25 # Weight of the the smoothing term when detecting topological junctions
+cfg.junction_association_weight = 0.5 #3 #0.5 # 0.25 # Weight of the the smoothing term when detecting topological junctions
 cfg.distance_falloff = 30 # Distance falloff term for exponential chamfer distance
 
 #cfg.T_junction_saliency_thresh = 0.0 # Optional saliency threshold for T-junctions (DISABLED)
@@ -56,10 +56,9 @@ cfg.predict_weight = 1.75
 
 # Junction type weights (lower value reduces likelihood of match)
 cfg.T_junction_weight = 1.0
+cfg.Y_junction_weight = 1.0
 cfg.null_junction_weight = 0.95 # Check Regensburg F,R, for examples where the weight is useful.
 
-cfg.allow_nested_elbows = False     # <- If true, elbows can be nested (e.g. in a letter K)
-cfg.nested_branch_saliency = False  # <- If true, saliency takes into consideration separation of T-junctions
 
 cfg.loaded = False
 
