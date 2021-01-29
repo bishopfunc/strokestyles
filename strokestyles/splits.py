@@ -984,8 +984,9 @@ def split_score(Sd, split):
 
     beta = fs.branch_saliency(Sd, split.protruding)
     l = split_length(Sd, a, b)
+    std_shortcut = Sd.fskel.median_radius #Sd.max_radius # #Sd.max_radius
     shortcut_saliency = cfg.shortcut_weight * np.exp(
-        -l / (2*Sd.max_radius) #(Sd.mean_radius) # See cross-tester for why we need 2 max radius
+        -l / (2*std_shortcut) #(Sd.mean_radius) # See cross-tester for why we need 2 max radius
     )  # / (2*Sd.max_radius**2)) #Sd.av_split_length**2))
     #
     d = geom.distance(fskel.feature_point(a), fskel.feature_point(b))
@@ -1341,6 +1342,13 @@ def shape_without_contact_regions(Sd, C):
 
     S = [np.array(P).T for P in S if P]
     return S
+# endf
+
+def plot_edges(fskel, E, clr="r", linewidth=0.5):
+    for a, b in E:
+        plut.draw_line(
+            fskel.feature_point(a), fskel.feature_point(b), clr, linewidth=linewidth
+        )
 # endf
 
 def debug_edges(fskel, E, draw_forks=False):
