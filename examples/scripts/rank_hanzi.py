@@ -65,6 +65,9 @@ def setup_params(entry):
     for key, val in entry.items():
         if key in sd.cfg.__dict__:
             cfg.__dict__[key] = val
+        if key in casa.cfg.__dict__:
+            print('Setting CSF parameter:' + key + '=' + str(val))
+            casa.cfg.__[key] = val
         else:
             print('Could not find parameter %s in sd', key)
             pdb.set_trace()
@@ -73,6 +76,7 @@ def run(grid_path):
     cfg = config.cfg
 
     test_params = utils.load_json(grid_path)
+    test_params['output_dir'] = os.path.expanduser(test_params['output_dir'])
 
     if cfg.only_last and cfg.items:
         cfg.items = [cfg.items[-1]]
@@ -155,7 +159,7 @@ def run_labelling(entry, path):
             sd.datastore.load(sd.cfg.model_path, sd.cfg.junction_model)
         #sd.datastore.load(os.path.join(cfg.output, 'datastore_morpho.json'))
 
-        Sd = sd_data_pre.load_entry(name, char)
+        Sd = [] #sd_data_pre.load_entry(name, char)
         if Sd:
             print('Preloading features')
         else:
