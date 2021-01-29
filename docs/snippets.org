@@ -20,7 +20,8 @@ import matplotlib.pyplot as plt
 #+RESULTS:
 : autograff
 
-* Weighted likelihood
+* Scoring
+** Weighted likelihood
 #+BEGIN_SRC jupyter-python :session py
 p1 = 0.5
 p2 = 0.25
@@ -33,8 +34,110 @@ print(np.exp(np.log(p1) + w*np.log(p2)))
 : 0.2871745887492587
 : 0.2871745887492588
 
+** Association between branches
+#+BEGIN_SRC jupyter-python :session py
+import strokestyles.debug_plot as dp
+reload(dp)
+
+p1 = geom.vec(100,100)
+p2 = p1 + [10.0, 0]
+t1 = -geom.direction(geom.radians(-25)) #-170))
+t2 = geom.direction(geom.radians(25))
+
+def bisector(p1, t1, p2, t2):
+    th1 = np.arctan2(t1[1], t1[0])
+    th2 = np.arctan2(t2[1], t1[0])
+    print(geom.degrees(geom.angle_between(t1, t2))/2)
+    th = th1 + geom.angle_between(t1, t2)/2
+    print(geom.degrees(th1))
+    mid = (p1 + p2)/2
+    x = geom.perp(geom.direction(th))
+    if np.dot(t2, x) < 0:
+        x = -x
+    dp.draw_tangent(mid, geom.perp(x)*10, 'k')
+    return x
+    #side = geom.perp(geom.direction(th))
+
+plut.figure(3, 3)
+p2 = p2 + bisector(p1, t1, p2, t2)*0.5
+
+dp.draw_tangent(p1, t1, 'r')
+dp.draw_tangent(p2, t2, 'b')
+
+#bisector(p1, t1, p2, t2)
+w = dp.plot_cocircularity((p1,t1), (p2, t2), scale=0.5, orient=False, flip_first=True)
+plt.title('$%.3f$'%w)
+plut.show()
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+: -65.0
+: 155.0
+: /Users/colormotor/develop/autograff/strokestyles_workspace/autograff/autograff/geom/core.py:57: RuntimeWarning: invalid value encountered in true_divide
+:   return v / np.linalg.norm(v)
+[[file:./.ob-jupyter/3a363cecff57ea90ffe1fccb7c3c60807d4273c5.png]]
+:END:
+
+
 
 * Geometry
+** Split gestalt robustness
+#+BEGIN_SRC jupyter-python :session py
+import strokestyles.debug_plot as dp
+reload(dp)
+
+def sidedness(p, q, b1, b2):
+    d = geom.normalize(p - q)
+    theta = np.arctan2(d[1], d[0])
+    b1 = np.arctan2(b1[1], b1[0])
+    b2 = np.arctan2(b2[1], b2[0])
+    return np.sin(b1 - theta) * np.sin(b2 - theta)
+
+def wedge(a, b):
+    return a[0]*b[1] - a[1]*b[0]
+
+def geom_sidedness(p, q, b1, b2):
+    d = geom.normalize(q - p)
+    b1 = geom.normalize(b1)
+    b2 = geom.normalize(b2)
+    return wedge(b1, d) * wedge(-d, b2)
+
+P = np.array([[ 616.40534148, -445.47843799],
+       [ 622.70325195, -446.23802255],
+       [ 628.94164273, -447.19341861],
+       [ 631.92527036, -452.46006748],
+       [ 633.31281814, -458.64959003]])
+Q = np.array([[ 630.6376185 , -421.46762993],
+       [ 624.82080857, -418.94461329],
+       [ 620.46865739, -414.72462989],
+       [ 619.8665028 , -408.41462892],
+       [ 619.55796688, -402.08076481]])
+b1 = np.array([-0.6485105 , -0.76120571])
+b2 = np.array([0.79479676, 0.60687569])
+
+p1 = P[0]
+p2 = Q[0]
+plut.figure(3,3)
+dp.draw_tangent(p1, b1, 'r')
+dp.draw_tangent(p2, b2, 'b')
+plut.draw_line(p1, p2, 'k', linestyle=':')
+w1 = sidedness(p1, p2, b1, b2)
+w2 = geom_sidedness(p1, p2, b1, b2)
+print(w1)
+print(w2)
+plut.show()
+
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+: [120 100]
+: 0.007118051669544999
+: 0.007118051669544972
+[[file:./.ob-jupyter/c032d6134504da0b1b4f8a5fa04caef03e928f38.png]]
+:END:
+
 ** Segment fit
 #+BEGIN_SRC jupyter-python :session py
 reload(geom)
@@ -62,8 +165,12 @@ plut.show()
 
 #+END_SRC
 
+#+RESULTS:
+[[file:./.ob-jupyter/6767cced642a47220933120baead38ca3d35f4df.png]]
+
 ** Continuation curves
 *** Clothoid/Hermite comp
+Seems that using Euler spirals is much better
 #+BEGIN_SRC jupyter-python :session py
 reload(es)
 p1 = geom.vec(0,0)
@@ -87,7 +194,7 @@ plut.show()
 #+END_SRC
 
 #+RESULTS:
-[[file:./.ob-jupyter/9897ae7b41220a92b08da9accd95c17b94cd0e7d.png]]
+[[file:./.ob-jupyter/8c9f6009ada79e36b5c86fde9a7d6aa5daed7f3c.png]]
 
 *** Clothoid curvature
 #+BEGIN_SRC jupyter-python :session py
@@ -163,7 +270,7 @@ plut.show()
 #+END_SRC
 
 #+RESULTS:
-[[file:./.ob-jupyter/d087bf56f700078b9941319f7de06e627e2744b4.png]]
+[[file:./.ob-jupyter/a04954aa2ee9edbfa6a0432d22ffe9140e733755.png]]
 
 * Shape factors
 #+BEGIN_SRC jupyter-python :session py
