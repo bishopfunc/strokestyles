@@ -119,39 +119,6 @@ def draw_path_ligatures(Sd, branch_i, branch_j, draw_radii=False):
     draw_tangent(pi, ti, plut.colors.cyan)
     draw_tangent(pj, tj, plut.colors.cyan)
 
-
-def draw_adjusted_branch_path(Sd, branch_i, branch_j, adjust=True, CC=[]):
-    ''' Draws the (optionally: adjust) path connecting branch_i to branch_j'''
-    branches = [branch_i] + Sd.paths.branch_path(branch_i, branch_j)[1:-1] + [branch_j]
-    segs = [Sd.paths.get_branch_segment(branch) for branch in branches]
-    if not CC:
-
-        C = (sd.fork_concavities(Sd, branches[0][0]) |
-         sd.fork_concavities(Sd, branches[-1][0]))
-        CC = [C, C]
-
-    intermediate = segs[1:-1]
-    seg_i, seg_j = segs[0], segs[-1]
-    if adjust:
-        seg_i, intermediate, seg_j, _ = sd.adjust_continuous_segments(Sd, seg_i,
-                                                                      seg_j, *CC, intermediate_segments=intermediate)
-        segs = [seg_i] + intermediate + [seg_j]
-    for i, seg in enumerate(segs):
-        # np.ones(3)*0.5
-        draw_path_segment(Sd, seg, plut.default_color(i), linewidth=0, alpha=1, disk_color=style.color_disk, disk_alpha=0.15, sample=False)
-    for i, seg in enumerate(segs):
-        draw_path_segment(Sd, seg, plut.default_color(i), linewidth=style.lw_thick, alpha=1, disk_alpha=0.0, sample=False)
-
-def debug_path_segment_raw(Sd, path):
-    plt.cla()
-    plut.figure(3, 3)
-    Sd.fskel.draw_shape_and_skeleton()
-    for p in path:
-        plut.fill_circle(p.p, p.r, "r", alpha=0.5)
-    plut.stroke_poly(np.array([p.p for p in path]).T, "b", closed=False)
-    plut.show()
-
-
 def draw_branch_disks(disks, branches, clr=plut.colors.cyan):
     if type(branches) == set:
         branches = [branches]
@@ -160,46 +127,6 @@ def draw_branch_disks(disks, branches, clr=plut.colors.cyan):
             plut.stroke_circle(disks[n].center, disks[n].r, clr, linewidth=0.25, alpha=0.25)
             #plut.fill_circle(, clr, alpha=0.25)
 
-def draw_path_segment(Sd, seg, clr, smooth=None, linewidth=1.0, disks=True, alpha=1,
-                    disk_alpha=0.1, disk_color=None, sample=True, weight_pow=1):
-    if smooth is None:
-        smooth = sd.cfg.path_sample_smooth
-    if sample:
-        seg = sample_segment(seg, Sd.ds, smooth, weight_pow=weight_pow)
-    if disk_color is None:
-        disk_color = style.color_disk #clr
-    if disks and disk_alpha>0:
-        for p in seg:
-            plut.stroke_circle(p.p, p.r, disk_color, linewidth=0.5, alpha=disk_alpha)
-            #plut.fill_circle(p.p, p.r, disk_color, alpha=disk_alpha)
-
-    if alpha > 0:
-        #plut.stroke_poly(np.array([p.p for p in seg]).T, 'k', closed=False, alpha=alpha, linewidth=linewidth)
-        plut.stroke_poly(np.array([p.p for p in seg]).T, clr, closed=False, alpha=alpha, linewidth=linewidth)
-
-def debug_path_segment(Sd, path, clr="r", smooth=None, weight_pow=1):
-    plt.clf()
-    plut.figure(3, 3)
-    Sd.fskel.draw_shape_and_skeleton()
-    draw_path_segment(Sd, path, clr, smooth, weight_pow=weight_pow)
-    plut.show()
-
-def draw_path_segments(Sd, segs, clr, linewidth=1.0, disks=True, alpha=1):
-    for seg in segs:
-        draw_path_segment(Sd, seg, clr, linewidth, disks, alpha)
-
-
-def draw_path_segments_replace(
-    Sd, segs, replacements, clr, linewidth=1.0, disks=True, alpha=1
-):
-    ids = set([segment_to_bid(seg) for seg in replacements])
-    for seg in segs:
-        if not segment_to_bid(seg) in ids:
-            draw_path_segment(Sd, seg, clr, linewidth, disks, alpha)
-    for seg in replacements:
-        draw_path_segment(Sd, seg, clr, linewidth, disks, alpha)
-        # self.draw_path_segment(imdraw, seg)
-#endf
 
 def get_branch_colors(Sd):
     branch_colors = {}
