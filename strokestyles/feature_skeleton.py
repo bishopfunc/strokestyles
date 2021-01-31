@@ -172,8 +172,31 @@ class ForkPie:
         assert(False)
     #endf
 
-    def get_sector_bounding_branches(self, i):
+    def are_all_branches_incident(self, branches):
+        ''' Returns True if all the branches are incident to the fork'''
+        incident_bids = set([BID(b) for b in self.incident_branches])
+        bids = set([BID(b) for b in branches])
+        return not (bids - incident_bids)
+    #endf
+
+    def get_common_adjacent_branch(self, a, b):
+        if a==b:
+            return None
+        ba1, ba2 = self.get_sector_adjacent_branch_keys(a)
+        bb1, bb2 = self.get_sector_adjacent_branch_keys(b)
+        bk = set([ba1, ba2])&set([bb1, bb2])
+        if len(bk) != 1:
+            brk()
+            raise ValueError
+        bk, = bk
+        return self.key_to_branch[bk]
+
+    def get_sector_adjacent_branches(self, i):
         return self.incident_branches[i], self.incident_branches[(i+1)%3]
+    #endf
+
+    def get_sector_adjacent_branch_keys(self, i):
+        return branch_key(self.incident_branches[i]), branch_key(self.incident_branches[(i+1)%3])
     #endf
 
     def is_point_in_adjacent_sector(self, p, branch, side=1): # 1 is default for adjacent in order of traversal
@@ -601,6 +624,7 @@ class FeatureSkeleton:
         self.branches = graph_branches(self.MA)
 
         # Compute features and assignments
+        self.compute_closest_branch_endpoints()
         self.assign_outline_features()
         self.assign_branch_features()
         self.compute_ligatures()
@@ -746,6 +770,17 @@ class FeatureSkeleton:
         #endfor
     #end
 
+    def closest_branch_subsegment(self, branch):
+        ''' Returns branch subsegment closest to its initial vertex '''
+        bsub = [branch[0]]
+        vmap = self.closest_branch_endpoints
+        for v in branch[1:]:
+            if vmap[v] != branch[0]:
+                break
+            bsub.append(v)
+        return bsub
+    #endf
+
     def compute_ligature_regions(self):
         self.ligature_regions = set()
         for n in self.MA.nodes():
@@ -784,6 +819,31 @@ class FeatureSkeleton:
                 return False
         return True
 
+    def compute_closest_branch_endpoints(self):
+        MA = self.MA
+        disks = MA.graph['disks']
+        vpos = MA.graph['vpos']
+
+        vmap = {}
+        for branch in self.branches:
+            va = branch[0]
+            vb = branch[-1]
+
+            P = branch_contour(branch, vpos)
+            La = geom.cum_chord_lengths(P)
+            Lb = geom.cum_chord_lengths(P[:,::-1])[::-1]
+
+            vmap[va] = va
+            vmap[vb] = vb
+            for i, n in enumerate(branch[1:-1]):
+                da = La[i] - disks[va].r
+                db = Lb[i] - disks[vb].r
+                if da < db:
+                    vmap[n] = va
+                else:
+                    vmap[n] = vb
+        self.closest_branch_endpoints = vmap
+
     def compute_ligatures(self):
         ''' A ligature L(b, c, f) along a branch b with respect to a fork c and a concavity c
             Is the branch region going from the fork to any vertex that has a rib terminating in the concavity's
@@ -803,10 +863,11 @@ class FeatureSkeleton:
         C = [fi for fi in range(len(features)) if features[fi].sign < 0]
         assignements = {c:[] for c in C}
 
-        branches = graph_branches(self.MA)
-        vmap = {}
 
-        pies = [ForkPie(self, fork) for fork in forks]
+        pies = [ForkPie(self, fork, self.branches) for fork in forks]
+
+        # Assign to each branch vertex the closest branch end-point
+        vmap = self.closest_branch_endpoints
 
         # Compute ligatures
 
@@ -820,7 +881,7 @@ class FeatureSkeleton:
 
             for i in range(3):
                 # branches on the side of this sector
-                branches = pie.get_sector_bounding_branches(i)
+                branches = pie.get_sector_adjacent_branches(i)
 
                 # A CASA only branch does not create a valid sector
                 if (casa.is_casa_only_branch(self.MA, branches[0]) or
@@ -832,9 +893,12 @@ class FeatureSkeleton:
                 # also store the index along branches
                 C_vertex_index = [{}, {}]
                 invalid = set()
+                C_closer = set()
+
                 for j in range(2):
                     for k, v in enumerate(branches[j][1:-1]):
                         Cv = self.vertex_incident_concavities(v)
+                        closer = vmap[v] == f
                         for c in Cv:
                             if c in invalid:
                                 continue
@@ -843,6 +907,8 @@ class FeatureSkeleton:
                                 continue
                             Cb[j].add(c)
                             C_vertex_index[j][c] = k
+                            if closer:
+                                C_closer.add(c)
                         #endfor
                     #endfor
                 #endfor
@@ -854,19 +920,25 @@ class FeatureSkeleton:
                     branch = branches[j]
                     for c in C:
                         if c in C_vertex_index[j]:
-                            has_influence = (self.concavity_vertex_influence(c, branch[0]) >=
-                                             self.concavity_vertex_influence(c, branch[-1]))
-                            if c in Cboth or has_influence:
+                            if c in C_closer:
                                 k = C_vertex_index[j][c]
                                 lig = set(branches[j][:k+1])
                                 bk = branch_key(branches[j])
                                 ligatures[(bk, c)] = lig
-                                # if branch[0] == 1116:
-                                #     brk()
-                                if c in Cboth:
-                                    double_branch_concavities.add(c)
-                                else:
-                                    single_branch_ligatures.add((bk, c))
+
+                            # has_influence = (self.concavity_vertex_influence(c, branch[0]) >=
+                            #                  self.concavity_vertex_influence(c, branch[-1]))
+                            # if c in Cboth or has_influence:
+                            #     k = C_vertex_index[j][c]
+                            #     lig = set(branches[j][:k+1])
+                            #     bk = branch_key(branches[j])
+                            #     ligatures[(bk, c)] = lig
+                            #     # if branch[0] == 1116:
+                            #     #     brk()
+                            #     if c in Cboth:
+                            #         double_branch_concavities.add(c)
+                            #     else:
+                            #         single_branch_ligatures.add((bk, c))
 
                         #endif
                     #endfor
