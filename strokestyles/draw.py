@@ -138,9 +138,9 @@ def debug_skeleton(MA):
     #casa.draw_skeleton(fskel.MA, 'r', alpha=1.)
 #endf
 
-def debug_hermite_pair(fskel, hermite_pair, l=200):
+def debug_hermite_pair(fskel, hermite_pair, l=200, figsize=(4,4)):
     plt.clf()
-    plt.figure(figsize=(4,4))
+    plt.figure(figsize=figsize)
     fskel.draw_shape_and_skeleton()
     draw_tangent(*hermite_pair[0], 'r', l)
     draw_tangent(*hermite_pair[1], 'b', l)
