@@ -122,6 +122,9 @@ def diff_score(im_src, im_dst):
     else:
         return 0
 
+def subtract(a, b):
+    return np.clip(a - b, 0, 1)
+
 def fbeta_score(beta):
     ''' weighted F-score'''
     def f(im_src, im_dst):
@@ -130,7 +133,7 @@ def fbeta_score(beta):
         dst = (im_dst > 0).astype(float)
         intersection = morpho_open(src * dst)
         precision = np.sum(intersection) / (
-            np.sum(intersection) + np.sum(dst - intersection)
+            np.sum(intersection) + np.sum(subtract(dst, src))
         )
         recall = np.sum(intersection) / np.sum(src)
         return (1 + b2) * (precision * recall) / (b2 * precision + recall)
