@@ -365,7 +365,8 @@ def splits_association(Sd, H, si, sj, offset_shape, debug_draw=False):
 
     not_associated = (0.0, 0.0)  # 0.
 
-    # brk()
+    # if si==pair(13,28) or sj==pair(13,28):
+    #     brk()
     if spl.splits_intersect(si, sj, features, points):
         return not_associated
 
@@ -387,10 +388,14 @@ def splits_association(Sd, H, si, sj, offset_shape, debug_draw=False):
     ssl = (ai, bj)
     ssr = (bi, aj)
 
-    if not spl.is_split_internal(Sd, *ssl, shape=offset_shape):
-        return not_associated
-    if not spl.is_split_internal(Sd, *ssr, shape=offset_shape):
-        return not_associated
+    # This does not work for ligature-5.svg
+    # if not spl.is_split_internal(Sd, *ssl, shape=offset_shape):
+    #     #brk()
+    #     #spl.is_split_internal(Sd, *ssl, shape=offset_shape)
+    #     return not_associated
+    # if not spl.is_split_internal(Sd, *ssr, shape=offset_shape):
+    #     # brk()
+    #     return not_associated
 
     pair_l = spl.find_concavity_pair_side_hermite_pairs(fskel, *ssl)
     pair_r = spl.find_concavity_pair_side_hermite_pairs(fskel, *ssr)
@@ -521,9 +526,37 @@ def neighboring_edges(G, a, b):
                 edges.add(pair(v1, v2))
     return edges
 
-def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={}):
+def create_split_groups(Sd, H):
+    uf = UnionFind()
+
+    #brk()
+    H_components = list(connected_component_subgraphs(H))
+    for i, comp in enumerate(H_components):
+        keys = list(comp.edges())
+        if keys:
+            uf.union(*[pair(*s) for s in keys])
+
+    branch_to_splits = defaultdict(set)
+    for a, b in H.edges:
+        s = pair(a, b)
+        split = Sd.splits[s]
+        branch_to_splits[BID(split.protruding)].add(s)
+
+    for bid, keys in branch_to_splits.items():
+        if len(keys) > 1:
+            uf.union(*keys)
+
+    split_groups = {}
+    for i, keys in enumerate(uf.get_sets().values()):
+        for s in keys:
+            split_groups[s] = i
+
+    return split_groups
+
+def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
     fskel = Sd.fskel
     MA = Sd.MA
+    H = Sd.H
 
     if cfg.verbose:
         print("Labelling crossings")
@@ -532,7 +565,7 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
     disks = MA.graph["disks"]
     features = MA.graph["features"]
 
-    paired = H.graph["paired"]
+    paired = set()
     add_pair = lambda p: paired.add(pair(*p))
 
     junctions = Sd.junctions  # H.graph['junctions']
@@ -548,18 +581,15 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
         or features[b].saliency > cfg.min_crossing_concavity_saliency
     ]
 
-    # Splits can be associated only withinn connected components of H
-    uf = UnionFind()
+    # Splits can be associated only within groups
+    # consisting of splits that are part of the same connected components of H
+    # two groups are merged if they have two splits that separate the same branch (in opposite traversal directions)
 
     H_pruned = nx.Graph()
     for a, b in split_indices:
         H_pruned.add_edge(a, b)
 
-    H_components = list(connected_component_subgraphs(H_pruned))
-    split_groups = {}
-    for i, comp in enumerate(H_components):
-        for a, b in comp.edges():
-            split_groups[pair(a, b)] = i
+    split_groups = create_split_groups(Sd, H_pruned)
 
     # evaluate of combination of incident branches
     combs = list(
@@ -631,12 +661,14 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
             
     # Test all combination of splits that have degree 1 in the crossing graph
     # or are exterior
-    end_splits = [si for si in crossing_graph.nodes() 
-                  if crossing_graph.degree(si)==1 or si in exterior_splits]
+    unnested_splits = [si for si in crossing_graph.nodes()
+                       if si in exterior_splits] # or crossing_graph.degree(si)==1 ]
+    # ligature-5.svg for an example where the degree 1 heuristic breaks
     weights = []
     paths = []
     pairs = []
-    for si, sj in combinations(end_splits, 2):
+
+    for si, sj in combinations(unnested_splits, 2):
         if si & sj:
             # Again, two end splits sharing a concavity are invalid
             # this can happen still, see for example hanzi 27071
@@ -644,7 +676,6 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
 
         if nx.has_path(crossing_graph, si, sj):
             path = nx.shortest_path(crossing_graph, si, sj)
-
 
             w = 1.0
             for sa, sb in zip(path, path[1:]):
@@ -664,7 +695,6 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
 
     Sd.crossing_glue = set()
     Sd.crossing_branches = set()
-    Sd.crossings = []
 
     debug_print("%d potential pairs" % len(pairs))
 
@@ -672,14 +702,20 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
     #crossing_branch_paths = []
 
     crossings_connections_paths = []
+    protruding_nodes = [] #set()
+    splits_debug = []
 
     for i, (si, sj) in enumerate(pairs):
         # Check if nested, that is if protruding branch is covered from
         # a previously identified crossing path
+        # if pair(si, sj) == pair(frozenset({11, 21}), frozenset({32, 13})):
+        #     brk()
+
         if not split_protruding[si] - Sd.crossing_glue:
             continue
         if not split_protruding[sj] - Sd.crossing_glue:
             continue
+
         # Check if splits already part of a crossing
         passed = False
         for s in paths[i]:
@@ -689,23 +725,32 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
         if passed:
             continue
 
-        # we have a potential crossing
         split_i = splits[si]
         split_j = splits[sj]
         hermite_i = split_i.hermite_pair_flow
         hermite_j = split_j.hermite_pair_flow
-        
 
-        # Create crossing
-        # this is still an array in case we may want to use multiple branches (e.g. compound splits)
-        # in the current version the compound branches are collapsed as a preprocess
+        branch_i = split_i.protruding
+        branch_j = split_j.protruding
 
-        branch_i = splits[si].protruding
-        branch_j = splits[sj].protruding
-
-        # Create path
+        # Create resulting path
         branches = Sd.paths.branch_path(branch_i, branch_j)[1:-1]
         glue = set(sum(branches, []))
+
+        # The crossing path should not cover any previously identified protrusion
+        nested = False
+        for nodes in protruding_nodes:
+            if not nodes - glue:
+                nested = True
+                #brk()
+                break
+        if nested:
+            continue
+        # Now update the protrusions for this crossing
+        protruding_nodes += [split_protruding[si], split_protruding[sj]]
+        splits_debug += [(si, sj), (si, sj)]
+        # we have a potential crossing, which will be valid as long as it overlaps with another
+        # crossing. This is determined in the subsequent loop
 
         # A path is only valid if it does not contain any splits that share a concavity
         # neighboring_splits = neighboring_edges(H_pruned, *si) | neighboring_edges(H_pruned, *sj)
@@ -780,7 +825,12 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
         split_i, split_j = splits[si], splits[sj]
 
         crossing_output = {}
+
+        #if set([si, sj]) == set([frozenset({2, 27}), frozenset({4, 7})]):
+        #    brk()
         create_crossing_path(Sd, split_i, split_j, branch_path, crossing_output)
+        #brk()
+
         Sd.crossing_glue |= connection.glue
 
         Sd.connections[pair(si, sj)] = connection
@@ -803,8 +853,7 @@ def label_crossings(Sd, H, all_forks, debug_draw=False, step_data={}, output={})
 
         Sd,crossings.append(jun)
         Sd.junctions.append(jun)
-
-    #
+    #endfor
 
     # Discard
     for a, b in discarded:
@@ -1041,7 +1090,78 @@ def sample_segment(seg, ds, smooth_k=0, weight_pow=1):
     samples = [PathDisk(x[:2], x[2], None) for x in X.T]
     return samples
 
+def draw_adjusted_branch_path(Sd, branch_i, branch_j, adjust=True, CC=[]):
+    ''' Draws the (optionally: adjust) path connecting branch_i to branch_j'''
+    branches = [branch_i] + Sd.paths.branch_path(branch_i, branch_j)[1:-1] + [branch_j]
+    segs = [Sd.paths.get_branch_segment(branch) for branch in branches]
+    if not CC:
 
+        C = (fork_concavities(Sd, branches[0][0]) |
+         fork_concavities(Sd, branches[-1][0]))
+        CC = [C, C]
+
+    intermediate = segs[1:-1]
+    seg_i, seg_j = segs[0], segs[-1]
+    if adjust:
+        seg_i, intermediate, seg_j, _ = adjust_continuous_segments(Sd, seg_i,
+                                                                      seg_j, *CC, intermediate_segments=intermediate)
+        segs = [seg_i] + intermediate + [seg_j]
+    for i, seg in enumerate(segs):
+        # np.ones(3)*0.5
+        draw_path_segment(Sd, seg, plut.default_color(i), linewidth=0, alpha=1, disk_color=dp.style.color_disk, disk_alpha=0.15, sample=False)
+    for i, seg in enumerate(segs):
+        draw_path_segment(Sd, seg, plut.default_color(i), linewidth=dp.style.lw_thick, alpha=1, disk_alpha=0.0, sample=False)
+
+def debug_path_segment_raw(Sd, path):
+    plt.cla()
+    plut.figure(3, 3)
+    Sd.fskel.draw_shape_and_skeleton()
+    for p in path:
+        plut.fill_circle(p.p, p.r, "r", alpha=0.5)
+    plut.stroke_poly(np.array([p.p for p in path]).T, "b", closed=False)
+    plut.show()
+
+
+def draw_path_segment(Sd, seg, clr, smooth=None, linewidth=1.0, disks=True, alpha=1,
+                    disk_alpha=0.1, disk_color=None, sample=True, weight_pow=1):
+    if smooth is None:
+        smooth = cfg.path_sample_smooth
+    if sample:
+        seg = sample_segment(seg, Sd.ds, smooth, weight_pow=weight_pow)
+    if disk_color is None:
+        disk_color = dp.style.color_disk #clr
+    if disks and disk_alpha>0:
+        for p in seg:
+            plut.stroke_circle(p.p, p.r, disk_color, linewidth=0.5, alpha=disk_alpha)
+            #plut.fill_circle(p.p, p.r, disk_color, alpha=disk_alpha)
+
+    if alpha > 0:
+        #plut.stroke_poly(np.array([p.p for p in seg]).T, 'k', closed=False, alpha=alpha, linewidth=linewidth)
+        plut.stroke_poly(np.array([p.p for p in seg]).T, clr, closed=False, alpha=alpha, linewidth=linewidth)
+
+def debug_path_segment(Sd, path, clr="r", smooth=None, weight_pow=1):
+    plt.clf()
+    plut.figure(3, 3)
+    Sd.fskel.draw_shape_and_skeleton()
+    draw_path_segment(Sd, path, clr, smooth, weight_pow=weight_pow)
+    plut.show()
+
+def draw_path_segments(Sd, segs, clr, linewidth=1.0, disks=True, alpha=1):
+    for seg in segs:
+        draw_path_segment(Sd, seg, clr, linewidth, disks, alpha)
+
+
+def draw_path_segments_replace(
+    Sd, segs, replacements, clr, linewidth=1.0, disks=True, alpha=1
+):
+    ids = set([segment_to_bid(seg) for seg in replacements])
+    for seg in segs:
+        if not segment_to_bid(seg) in ids:
+            draw_path_segment(Sd, seg, clr, linewidth, disks, alpha)
+    for seg in replacements:
+        draw_path_segment(Sd, seg, clr, linewidth, disks, alpha)
+        # self.draw_path_segment(imdraw, seg)
+#endf
 # def adjust_compound_segment(Sd, protruding_seg, split):
 #     a, b = split.C
 #     pa, pb = Sd.fskel.feature_point(a), Sd.fskel.feature_point(b)
@@ -1062,9 +1182,8 @@ def adjust_crossing_path(Sd, seg_i, path, seg_j, split_i, split_j, output={}):
     # if len(split_j.branches) > 1:
     #     seg_j = adjust_compound_segment(Sd, seg_j, split_j)
 
-    C = set(split_i.C) | set(split_j.C)
     seg_i, path, seg_j, _ = adjust_continuous_segments(
-        Sd, seg_i, seg_j, C, C, intermediate_segments=path, output=output)
+        Sd, seg_i, seg_j, set(split_i.C), set(split_j.C), intermediate_segments=path, output=output)
 
     return seg_i, path, seg_j
 
@@ -1108,8 +1227,8 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
     disks = Sd.MA.graph["disks"]
     points = Sd.MA.graph['points']
 
-    # if seg_left[0].n == 2452:
-    #     brk()
+    # if seg_left[0].n == 155:
+        # brk()
 
     ligl, nonligl, pl, tl = Sd.paths.get_ligature_and_hermite_point(Sd, seg_left, C_left, consider_forks=consider_forks_l)
     ligr, nonligr, pr, tr = Sd.paths.get_ligature_and_hermite_point(Sd, seg_right, C_right, consider_forks=consider_forks_r)
@@ -1127,24 +1246,6 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
     # output['nonligr'] = nonligr
     # output['hpl'] = (pl, tl)
     # output['hpr'] = (pr, tr)
-
-    #if debug_draw:
-    if cfg.debug_plot_level==1:
-        cycle = plut.ColorCycle(dp.style.alternate_colors)
-        plut.stroke_poly(segment_to_poly(seg_left), cycle.next(), closed=False, linewidth=dp.style.lw_medium)
-        for seg in intermediate_segments:
-            plut.stroke_poly(segment_to_poly(seg), cycle.next(), closed=False, linewidth=dp.style.lw_medium)
-        plut.stroke_poly(segment_to_poly(seg_right), cycle.next(), closed=False, linewidth=dp.style.lw_medium)
-
-        plut.stroke_poly(segment_to_poly(ligl), dp.style.color_ligature, closed=False, linewidth=dp.style.lw_thick)
-        plut.stroke_poly(segment_to_poly(ligr), dp.style.color_ligature, closed=False, linewidth=dp.style.lw_thick)
-        for seg in intermediate_segments:
-            plut.stroke_poly(segment_to_poly(seg), dp.style.color_ligature, closed=False, linewidth=dp.style.lw_medium, linestyle=':')
-        plut.stroke_circle(disks[nonligl[0].n].center, disks[nonligl[0].n].r, dp.style.color_disk, linewidth=dp.style.lw_thin)
-        plut.stroke_circle(disks[nonligr[0].n].center, disks[nonligr[0].n].r, dp.style.color_disk, linewidth=dp.style.lw_thin)
-        fs.draw_tangent(pl, tl, plut.colors.cyan, dp.style.len_tangent, linewidth=dp.style.lw_medium)
-        fs.draw_tangent(pr, tr, plut.colors.cyan, dp.style.len_tangent, linewidth=dp.style.lw_medium)
-
 
     branch_association = fs.hermite_association(Sd, pl, tl, pr, tr)
 
@@ -1187,7 +1288,7 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
         # sample ligature
         t = np.linspace(0, 1, nlig)
 
-        if len(nonligl) < 2 or len(nonligr) < 2:
+        if False: # len(nonligl) < 2 or len(nonligr) < 2:
             Pgap = [pl + (pr - pl) * t_i for t_i in t]
         else:
             #Pgap = list(geom.cubic_hermite(pl, -tl * l, pr, tr * l, t).T)
@@ -1238,23 +1339,6 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
     # Add information to debug output record
     add_adjustment(output, ligl, ligr, nonligl, nonligr, intermediate_orig, (pl, tl), (pr, tr), path, Pgap, Rgap)
 
-    if cfg.debug_plot_level==2:
-        cycle = plut.ColorCycle(dp.style.alternate_colors)
-        draw_path_segment(Sd, seg_left, cycle.next(), linewidth=dp.style.lw_thick, alpha=1, disk_color=dp.style.color_disk, disk_alpha=0.5, sample=False)
-        for seg in intermediate:
-            draw_path_segment(Sd, seg, cycle.next(), linewidth=dp.style.lw_thick, alpha=1, disk_color=dp.style.color_disk, disk_alpha=0.5, sample=False)
-        draw_path_segment(Sd, seg_right, cycle.next(), linewidth=dp.style.lw_thick, alpha=1, disk_color=dp.style.color_disk, disk_alpha=0.5, sample=False)
-
-        plut.stroke_poly(segment_to_poly(ligl), dp.style.color_ligature, closed=False, linewidth=dp.style.lw_thick)
-        plut.stroke_poly(segment_to_poly(ligr), dp.style.color_ligature, closed=False, linewidth=dp.style.lw_thick)
-        for seg in intermediate_segments:
-            plut.stroke_poly(segment_to_poly(seg), dp.style.color_ligature, closed=False, linewidth=dp.style.lw_medium, linestyle=':')
-        plut.stroke_circle(disks[nonligl[0].n].center, disks[nonligl[0].n].r, dp.style.color_disk, linewidth=dp.style.lw_thin)
-        plut.stroke_circle(disks[nonligr[0].n].center, disks[nonligr[0].n].r, dp.style.color_disk, linewidth=dp.style.lw_thin)
-        fs.draw_tangent(pl, tl, plut.colors.cyan, dp.style.len_tangent, linewidth=dp.style.lw_medium)
-        fs.draw_tangent(pr, tr, plut.colors.cyan, dp.style.len_tangent, linewidth=dp.style.lw_medium)
-
-
     # Times New Roman Bold (Y-junction instead of T, well it is a corner case...)
     # p1, p2 = reorient_anchor_pair(Sd, disks[ligl[-1].n].anchors, disks[ligr[-1].n].anchors)
     # alpha1 = fs.hermite_association(Sd, points[p1[0]], tl, points[p2[0]], tr)
@@ -1291,17 +1375,6 @@ def adjust_incident_Y( Sd, seg_left, seg_right, C_left, C_right, end_radius=None
     # output['hpl'] = (pl, tl)
     # output['hpr'] = (pr, tr)
     # output['r'] = r
-
-    if cfg.debug_plot_level==1:
-        cycle = plut.ColorCycle(dp.style.alternate_colors)
-        plut.stroke_poly(segment_to_poly(seg_left), cycle.next(), closed=False, linewidth=dp.style.lw_medium)
-
-        plut.stroke_poly(segment_to_poly(seg_left), dp.style.color_ligature, closed=False, linewidth=dp.style.lw_medium)
-        plut.stroke_circle(disks[nonligl[0].n].center, disks[nonligl[0].n].r, dp.style.color_disk, linewidth=dp.style.lw_thin)
-        plut.stroke_circle(disks[nonligr[0].n].center, r, dp.style.color_disk, linewidth=dp.style.lw_thin)
-        fs.draw_tangent(pl, tl, plut.colors.cyan, dp.style.len_tangent, linewidth=dp.style.lw_medium)
-        fs.draw_tangent(pr, tr, plut.colors.cyan, dp.style.len_tangent, linewidth=dp.style.lw_medium)
-
 
     branch_association = fs.hermite_association(Sd, pl, tl, pr, tr)
 
@@ -1340,10 +1413,6 @@ def adjust_incident_Y( Sd, seg_left, seg_right, C_left, C_right, end_radius=None
     else:
         Pgap, Rgap = [], []
     add_adjustment(output, ligl, ligr, nonligl, nonligr, [], (pl, tl), (pr, tr), path, Pgap, Rgap)
-
-    if cfg.debug_plot_level==2:
-        cycle = plut.ColorCycle(dp.style.alternate_colors)
-        draw_path_segment(Sd, seg, cycle.next(), linewidth=dp.style.lw_thick, alpha=1, disk_color=dp.style.color_disk, disk_alpha=0.5, sample=False)
 
     return seg_left, branch_association
 
@@ -1540,7 +1609,7 @@ def compute_chamfer_score(rast, dist, segs):
                 visited[i,j] = 1
                 n += 1
 
-    return (1./3) * np.sqrt(d/n)
+    #return (1./3) * np.sqrt(d/n)
     return d/n
 
 def compute_shape_score(rast, im, segs):
@@ -1631,6 +1700,8 @@ def blunt_tip(rast, fork, pie, saliency, c, forkC, splits, output={}):
     # Mask
     mask = blunt_mask(seg[0].p, seg[0].r, *output['segment'], geom.normalize(seg[0].p - pold))
     rast.draw_polygon(im2, mask, color=0)
+
+    output['masks'] = mask
 
     output['support'] = local_outline_segments(Sd, rast, im1, [branch], local_outline_concavities(Sd, forkC, fork)) # branches, forkC)
 
@@ -1850,8 +1921,8 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
                 for br in Sd.fork_incident_branches(root_branch[-1])
                 if BID(br) != BID(root_branch)
             ]
-            tips, _ = get_tips(Sd, blunt_branches)
-            # tips = fit_end_segment(Sd, blunt_branches)
+            #tips, _ = get_tips(Sd, blunt_branches)
+            tips = fit_end_segment(Sd, blunt_branches)
             #tips = [disks[b[-1]].center for b in blunt_branches]
             mid_points = [(cpos + p) / 2 for p in tips]
             if geom.distance(mid_points[1], pl) < geom.distance(mid_points[0], pl):
@@ -1877,17 +1948,6 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
             output['mid_points'] = mid_points
             output['ins'] = ins
 
-        if cfg.debug_plot_level == 1 and res:
-
-            plut.stroke_poly(segment_to_poly(ligl), dp.style.color_ligature, closed=False, linewidth=dp.style.lw_thick)
-            plut.stroke_poly(segment_to_poly(ligr), dp.style.color_ligature, closed=False, linewidth=dp.style.lw_thick)
-
-            for p in tips:
-                plut.fill_circle(p, 15, plut.colors.cyan)
-            for p in mid_points:
-                plut.fill_circle(p, 15, 'r')
-            plut.draw_line(pl, ins, np.ones(3)*0.5, linestyle=':')
-            plut.draw_line(pr, ins, np.ones(3)*0.5, linestyle=':')
     else:
         # res, ins = geom.ray_intersection(pl, pl-tl*10, pr, pr-tr*10)
         r = np.min([disks[n].r for n in root_branch])
@@ -1941,7 +2001,7 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
         # res, qtip = geom.ray_intersection(ql, ql+dl, qr, qr+dr)
         # Pflex = [ql, qtip, qr, ]
         # Pflex = np.array(Pflex).T
-        def create_stroke_mask(p, t, other_t, r, other_r):
+        def create_side_stroke_mask(p, t, other_t, r, other_r):
             l = np.sin(geom.angle_between(t, other_t))
             a = p + t * other_r - other_t * (r / l)
             b = p + t * other_r + other_t * (r / l)
@@ -1965,30 +2025,21 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
         r1 = nonligl[0].r
         r2 = nonligr[0].r
 
-        mask = create_stroke_mask(ins, t1, t2, r1, r2)
-        rast.draw_path_segment(im2, path_1, output, mask=mask)
+        mask_1 = create_side_stroke_mask(ins, t1, t2, r1, r2)
+        rast.draw_path_segment(im2, path_1, output, mask=mask_1)
 
-        mask = create_stroke_mask(ins, t2, t1, r2, r1)
-        rast.draw_path_segment(im2, path_2, output, mask=mask)
+        mask_2 = create_side_stroke_mask(ins, t2, t1, r2, r1)
+        rast.draw_path_segment(im2, path_2, output, mask=mask_2)
 
-        # alpha_l = fs.hermite_association(
-        #     Sd, pl, tl, ins, geom.normalize(ins - pl)
-        # )
-        # alpha_r = fs.hermite_association(
-        #     Sd, pr, tr, ins, geom.normalize(ins - pr)
-        # )
+        if len(tips)==2:
+            miter_mask = blunt_mask(ins, max(r1, r2), *tips, geom.normalize(t1+t2))
+            rast.draw_polygon(im2, miter_mask, 0)
+            output['masks'] = [mask_1, mask_2, miter_mask]
+        else:
+            output['masks'] = [mask_1, mask_2]
 
         output['ttl'] = geom.normalize(ins - pl)
         output['ttr'] = geom.normalize(ins - pr)
-
-        if cfg.debug_plot_level == 1:
-            fs.draw_tangent(pl, tl, plut.colors.cyan, dp.style.len_tangent, linewidth=dp.style.lw_medium)
-            fs.draw_tangent(ins, ttl, plut.colors.cyan, dp.style.len_tangent, linewidth=dp.style.lw_medium)
-            fs.draw_tangent(pr, tr, 'm', dp.style.len_tangent, linewidth=dp.style.lw_medium)
-            fs.draw_tangent(ins, ttr, 'm', dp.style.len_tangent, linewidth=dp.style.lw_medium)
-            plut.stroke_circle(nonligl[0].p, nonligl[0].r, dp.style.color_disk, linewidth=dp.style.lw_thin)
-            plut.stroke_circle(nonligr[0].p, nonligr[0].r, dp.style.color_disk, linewidth=dp.style.lw_thin)
-            
 
         # alpha = cfg.combined_alpha_func([alpha_l, alpha_r])
 
@@ -2124,11 +2175,11 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
         other = int(not i)
 
         # A branching Y-junction is never valid if the protruding branch is also separated by a split
-        for split in splits:
-            if (fs.branch_key(other_branches[other]) == fs.branch_key(
-                split.protruding
-            )):
-                return (loscore, None, {}, "no_y_spl")
+        # for split in splits:
+        #     if (fs.branch_key(other_branches[other]) == fs.branch_key(
+        #         split.protruding
+        #     )):
+        #         return (loscore, None, {}, "no_y_spl")
 
         # if Sd.paths.is_multitraced(root_seg):
         #   return (loscore, None, {}, 'no_y_prot_multi')
@@ -2404,6 +2455,10 @@ def local_outline_concavities(Sd, C, fork):
     return set(C) | Sd.fork_concavities(fork)
 
 def local_outline_segments(Sd, rast, mask_image, branches, C):
+    # mask_image = rast.create_image()
+    # subs = [Sd.fskel.closest_branch_subsegment(branch) for branch in branches]
+    # rast.draw_disks(mask_image, sum(subs, []))
+
     mask_image = np.array(mask_image[0])
     mask_image = cv2.dilate(mask_image, imaging.kernel(), iterations=2)
 
@@ -2550,6 +2605,10 @@ def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split,
     host_l, host_r, alpha = adjust_continuous_segments(Sd, *host_segs, C, C,
                                                        concavity_tangents=tangents,
                                                        output=output, output_tangents=host_tangents) #['host'])
+    # This will break for certain cases, e.g. an impact R
+    # side_pair = split.hermite_pair_side
+    # alpha = max(alpha, fs.hermite_association(Sd, *side_pair[0], *side_pair[1]))
+
     host_merged = merge_segment_pair(host_l, host_r)  # [::-1] + host_root[1:]
     # de
     #if fork==1125:
@@ -2577,8 +2636,6 @@ def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split,
         | host_segs_and_hierarchy[1][-1],
     )  # pie.incident_branches)
 
-    imc = rast.create_image()
-
     if forkC:
         cr = average_concavity_distance(Sd, fork, forkC)
     else:
@@ -2591,6 +2648,8 @@ def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split,
     tl, tr = host_tangents[0]
     direction = -protruding_tangent[0]
     mask = protruding_mask(path_prot[0].p, host_l, host_r, direction, path_prot[0].r)
+    output['masks'] = [mask]
+
     rast.draw_polygon(im2, mask, color=0)
 
     # Now rasterise the host branch. Note that this might still cover the concavities
@@ -2797,7 +2856,8 @@ class DiskRasterizer:
         for seg in replacements:
             self.draw_path_segment(imdraw, seg, smooth)
 
-    def score(self, imdraw1, imdraw2, metric=imaging.recall): #fbeta_score(2)):
+    def score(self, imdraw1, imdraw2, metric=imaging.fbeta_score(2)): #imaging.recall
+        #s = metric(np.array(imdraw1[0]), np.array(imdraw2[0]))
         s = metric(np.array(imdraw1[0]), np.array(imdraw2[0]))
         if np.isnan(s):
             return 0
@@ -2861,6 +2921,7 @@ class DiskRasterizer:
 
 
 def other_junction_paths(Sd, score, jun, segments, _):
+    #brk()
     if jun.kind == "T":
         Sd.paths.set_segment(segments["protruding"])
         host_l, host_r = segments["host"]
@@ -2874,6 +2935,9 @@ def other_junction_paths(Sd, score, jun, segments, _):
         disqualify_hierarchy(Sd, jun.forks, segments["protruding"], jun.data["disqualified"])
 
     elif jun.kind == "Y":
+        if 2804 in jun.forks:
+            brk()
+
         if jun.data["subtype"] == "multi":
             # Sd.paths.multitrace_branch(jun.data['root'])
             Sd.paths.connect_segments(*segments["segs"][0])
@@ -2884,7 +2948,7 @@ def other_junction_paths(Sd, score, jun, segments, _):
         else:
             Sd.paths.set_segment(segments["protruding"])
             Sd.paths.connect_segments(*segments["host"])
-            Sd.paths.singletrace_segments(segments["host"])
+            #Sd.paths.singletrace_segments(segments["host"])
     elif jun.kind == "elbow":
         Sd.paths.connect_segments(*segments["segs"])
         # Sd.paths.disqualify(segments['segs'][0], jun.data['disqualified'])
@@ -3201,10 +3265,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
         pass  # elbow_and_Y_C.add(c)
     elif jun.kind == "blunt":
         Sd.blunt[fork] = jun
-        Sd.null_and_blunt[fork] = jun
-        Sd.blunt_tips[fork] = jun  # TODO CLEANUP!
     elif jun.kind == "null":
-        Sd.null_and_blunt[fork] = jun
         Sd.null[fork] = jun
     other_junction_paths(Sd, *junctions_and_scores[best])
 
@@ -3221,76 +3282,12 @@ def concavity_histogram(Sd, pie, C, significances):
                 histogram[i] = max(histogram[i], significances[j])
     return histogram
 
-def label_other_junctions(Sd, H, all_forks, step_data={}, output={}):
-    """Label all junctions other than crossings"""
-    fskel = Sd.fskel
-    MA = Sd.MA
-
-    features = MA.graph["features"]
-    splits = H.graph["splits"]
-    paired = H.graph["paired"]
-    discarded = set()
-
-    def add_pair(p):  # Marks a split pair as processed and also discards it from H
-        paired.add(pair(*p))
-        discarded.add(pair(*p))
-
-    i = 0
-
-    parsed_forks = set()
-
-    locally_convex = set()
-    connection_forks = set()
-
-    Sd.blunt = {}
-    Sd.null_and_blunt = {}
-    Sd.elbows = {}
-    Sd.junction_map = defaultdict(list)
-    Sd.morphological_tips = set()
-    Sd.branch_key_to_T = {}
-    Sd.null = {}
-    Sd.H = H
-
-    # Consider any concavity shared by two crossing splits and separating the same fork as locally convex
-    X = nx.Graph()
-    for jun in Sd.junctions:
-        if jun.kind == "crossing":
-            si, sj = jun.data["splits"]
-            
-            X.add_edge(*si)
-            X.add_edge(*sj)
-            connection_forks |= set(jun.glue_nodes)
-    for n in X.nodes():
-        if X.degree(n) >= 2:
-            bors = X.neighbors(n)
-            pairs = [pair(n, b) for b in bors]
-            for a, b in combinations(pairs, 2):
-                if Sd.splits[a].fork == Sd.splits[b].fork:
-                    locally_convex.add(n)
-                    break
-
-    for n in locally_convex:
-        remove_node_safe(H, n)
-
-    # Local helpers
-    def remove_visited_splits():
-        edges = list(H.edges())
-        for a, b in edges:
-            f = splits[pair(a, b)].fork
-            if Sd.paths.is_fork_fully_grouped(Sd, f):
-                remove_edge_safe(H, a, b)
-
+def preprocess_casa_null_junctions(Sd):
     def add_junction(fork, jun):
         Sd.junctions.append(jun)
         Sd.junction_map[fork].append(jun)
-        parsed_forks.add(fork)
-        if (
-            "branches" in jun.data
-        ):  # There may be more than one branch if this is a compound split
-            for branch in jun.data["branches"]:
-                parsed_forks.add(branch[0])
 
-    # Immediately consider CASA only branches as null-junctions
+    # consider CASA only branches as null-junctions
     for fork, pie in Sd.fork_pies.items():
         other_branches = []
         saliency = []
@@ -3306,7 +3303,93 @@ def label_other_junctions(Sd, H, all_forks, step_data={}, output={}):
 
             other_junction_paths(Sd, 0, jun, segs, '')
             add_junction(fork, jun)
-            Sd.null_and_blunt[fork] = jun
+            Sd.null[fork] = jun
+
+
+def label_other_junctions(Sd, all_forks, step_data={}, output={}):
+    """Label all junctions other than crossings"""
+    fskel = Sd.fskel
+    MA = Sd.MA
+    H = Sd.H
+
+    features = MA.graph["features"]
+    splits = H.graph["splits"]
+    discarded = set()
+
+    i = 0
+
+    parsed_forks = set()
+
+    locally_convex = set()
+    connection_forks = set()
+
+    Sd.branch_key_to_T = {}
+
+    # Consider any concavity shared by two crossing splits and separating the same fork as locally convex
+    X = nx.Graph()
+    for jun in Sd.junctions:
+        if jun.kind == "crossing":
+            si, sj = jun.data["splits"]
+            
+            X.add_edge(*si)
+            X.add_edge(*sj)
+            connection_forks |= set(jun.glue_nodes)
+    for n in X.nodes():
+        if X.degree(n) >= 2:
+            locally_convex.add(n)
+
+            # bors = X.neighbors(n)
+            # pairs = [pair(n, b) for b in bors]
+            # for a, b in combinations(pairs, 2):
+            #     if Sd.splits[a].fork == Sd.splits[b].fork:
+
+            #         break
+
+    for n in locally_convex:
+        remove_node_safe(H, n)
+
+    # Local helpers
+    def remove_visited_splits():
+        edges = list(H.edges())
+        for a, b in edges:
+            f = splits[pair(a, b)].fork
+            if Sd.paths.is_fork_fully_grouped(Sd, f):
+                remove_edge_safe(H, a, b)
+
+    def parse_fork(fork, jun):
+        parsed_forks.add(fork)
+        if (
+            "branches" in jun.data
+        ):  # There may be more than one branch if this is a compound split
+            for branch in jun.data["branches"]:
+                parsed_forks.add(branch[0])
+
+    def add_junction(fork, jun):
+        Sd.junctions.append(jun)
+        Sd.junction_map[fork].append(jun)
+        parse_fork(fork, jun)
+
+    # TODO clean this up, parse preprocessed null forks
+    for jun in Sd.junctions:
+        if jun.kind == 'null':
+            fork, = jun.forks
+            parse_fork(fork, jun)
+
+    for fork, pie in Sd.fork_pies.items():
+        other_branches = []
+        saliency = []
+        for b in pie.incident_branches:
+            if casa.is_casa_only_branch(Sd.MA, b):
+                branch = b
+                saliency.append(0.1)
+            else:
+                other_branches.append(b)
+                saliency.append(1)
+        if len(other_branches)==2:
+            _, jun, segs, _ = null_junction(Sd, fork, pie, saliency, None, fork_concavities(Sd, fork), None)
+
+            other_junction_paths(Sd, 0, jun, segs, '')
+            add_junction(fork, jun)
             Sd.null[fork] = jun
 
     # Stroke rasterisztion helper
@@ -3744,16 +3827,18 @@ class PathBuilder:
 
         ligature_subsegment = [segment[i] for i in ligature_inds]
         subsegment = [segment[i] for i in non_ligature_inds]
-        if len(subsegment) > 3:
+        if len(subsegment) > 2:
             P = np.array([p.p for p in subsegment]).T
             T = tangent_cover(P, self.Sd.fskel.get_sleeve_tolerance(), False)
             p = P[:, 0]
             t = T[0]
         else:
             P = np.array([p.p for p in segment]).T
-            T = tangent_cover(P, self.Sd.fskel.get_sleeve_tolerance(), False)
+            t = geom.normalize(P[:,-1] - P[:,-2])
+            #T = tangent_cover(P, self.Sd.fskel.get_sleeve_tolerance()/4, False)
             p = segment[-1].p  # P[:,0]
-            t = T[0]
+
+            #t = T[0]
 
         return ligature_subsegment, subsegment, p, t
 
@@ -4067,10 +4152,6 @@ class StrokeDecomposition:
 
         self.paths = PathBuilder(self, self.branches)
 
-        self.blunt_tips = {}
-        self.elbows = {}
-        self.elbow_concavities = set()
-
         self.concavity_radius_median = np.median(
             [f.r for f in fskel.features if f.sign < 0.0]
         )
@@ -4210,14 +4291,23 @@ class StrokeDecomposition:
             self.fork_pies[f] = pie
 
         output['junctions'] = {}
+        self.junctions = []
+        self.crossings = []
+
+        self.blunt = {}
+        self.elbows = {}
+        self.junction_map = defaultdict(list)
+        self.morphological_tips = set()
+        self.null = {}
+
+        preprocess_casa_null_junctions(self)
 
         # Compute crossings
-        self.junctions = []
-        label_crossings(self, H, all_forks, cfg.debug_crossings, step_data=step_data, output=output)
+        label_crossings(self, all_forks, cfg.debug_crossings, step_data=step_data, output=output)
 
         # Remaining junction types
         debug_print("labelling remaining junction types")
-        label_other_junctions(self, H, all_forks, step_data=step_data, output=output)
+        label_other_junctions(self, all_forks, step_data=step_data, output=output)
 
 
         # Interpret Y-junction types
@@ -4336,7 +4426,7 @@ class StrokeDecomposition:
                 plut.fill_circle(fskel.feature_point(c), radius, "r")
 
     def draw_blunt_tips(self):
-        for fork, blunt in self.blunt_tips.items():
+        for fork, blunt in self.blunt.items():
             draw_blunt_tip(self, blunt)
 
     # endf
