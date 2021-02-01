@@ -41,13 +41,13 @@ cfg.adjusted_weight = 0.1 # weight for adjusted spine positions
 cfg.junction_association_weight = 0.4 #0.3 #3 #0.5 # 0.25 # Weight of the the smoothing term when detecting topological junctions
 cfg.distance_falloff = 30 # Distance falloff term for exponential chamfer distance
 
+# Concavity term
+cfg.concavity_simplex_alpha = 1.3 # Highest value for Dirichlet parameters
+
 #cfg.T_junction_saliency_thresh = 0.0 # Optional saliency threshold for T-junctions (DISABLED)
 cfg.branch_saliency_weight = 0.75 # Test deprecated
 cfg.combined_alpha_func = np.min #np.mean #min does not work, see Kazuraki test chars
 cfg.lower_branch_saliency_bound = 0.2 #1 #2
-
-# Concavity term
-cfg.concavity_simplex_alpha = 1.3 # Highest value for Dirichlet parameters
 
 # Data term
 cfg.junction_model = 'random_forest'

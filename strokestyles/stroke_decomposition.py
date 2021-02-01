@@ -720,6 +720,7 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
             continue
 
         # # # Check if splits already part of a crossing
+        # Old London X for a case where this breaks, the test below should be sufficient
         # passed = False
         # for s in paths[i]:
         #     if s in paired:
