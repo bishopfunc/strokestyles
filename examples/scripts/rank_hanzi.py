@@ -406,5 +406,5 @@ def run_comparison(entry, path):
 
 
 if __name__ == '__main__':
-    global_args.parse('hanzi.json')
+    global_args.parse('hanzi_reduced.json')
     run('./hanzi_rank_grid.json')

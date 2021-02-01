@@ -6,6 +6,8 @@ import autograff.utils as utils
 import autograff.plut as plut
 import autograff.ttf as ttf
 import autograff.geom.clipper_wrap as clip
+from autograff.debug_utils import brk
+
 import os, sys
 import pdb
 
@@ -15,7 +17,7 @@ import cv2
 
 from collections import defaultdict
 
-brk = pdb.set_trace
+
 
 colors = lambda: None
 colors.blunt = geom.vec(0., 247., 30.)/255

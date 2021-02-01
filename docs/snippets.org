@@ -119,6 +119,9 @@ b2 = np.array([0.79479676, 0.60687569])
 p1 = P[0]
 p2 = Q[0]
 plut.figure(3,3)
+plut.plot(P.T, 'k')
+plut.plot(Q.T, 'k')
+
 dp.draw_tangent(p1, b1, 'r')
 dp.draw_tangent(p2, b2, 'b')
 plut.draw_line(p1, p2, 'k', linestyle=':')
@@ -132,10 +135,9 @@ plut.show()
 
 #+RESULTS:
 :RESULTS:
-: [120 100]
-: 0.007118051669544999
-: 0.007118051669544972
-[[file:./.ob-jupyter/c032d6134504da0b1b4f8a5fa04caef03e928f38.png]]
+: -0.06352517966220637
+: -0.06352517966220629
+[[file:./.ob-jupyter/a62e3dfaadf92e1adcf46bddbdc0d17b471f3492.png]]
 :END:
 
 ** Segment fit

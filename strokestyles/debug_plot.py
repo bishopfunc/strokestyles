@@ -8,6 +8,9 @@ import strokestyles.feature_skeleton as fs
 import strokestyles.imaging as imaging
 import matplotlib.pyplot as plt
 import csfs.casa as casa
+import autograff.geom.clipper_wrap as clip
+
+from autograff.debug_utils import brk
 
 from matplotlib.colors import ListedColormap
 reload(casa)
@@ -503,6 +506,63 @@ class OutputDraw:
         output = output['junctions'][key][kind]
         Sd.draw_shape_and_skeleton(draw_features=False)
         Sd.paths.draw_paths(alpha=0.5)
+
+    def draw_rast(self, kind,  Sd, output, key, index=0):
+
+        def create_side_stroke_mask(p, t, other_t, r, other_r):
+            l = abs(np.sin(geom.angle_between(t, other_t)))
+            side = t / l  #abs(np.sin(th/2)) #geom.perp(t)*
+            #print(np.cos(th/2))
+            a = p + t * (other_r/l) - other_t * (r / l)
+            b = p + t * (other_r/l) + other_t * (r / l)
+            c = b + t * r*2
+            d = a + t * r*2
+            #draw_tangent(p, t, 'b')
+            #plut.stroke_circle(p, r, 'k')
+            return np.array([a, b, c, d]).T
+
+
+        output = output['junctions'][key][kind]
+        b = output['bmp_comp']
+        rast = b['rast']
+        segs = b['paths']
+        areas = []
+        for seg in segs:
+            S = rast.segment_area(seg)
+            areas.append(S)
+            plut.fill_shape(S, 'k', alpha=0.25)
+        if 'masks' in output:
+            clipped_areas = areas
+            masks = output['masks']
+
+            if kind[0] == 't':
+                masks = [None, masks[0]]
+            if kind == 'elbow':
+                side_mask_info = output['side_mask_info']
+                for i in range(2):
+                    if masks[i] is not None:
+                        masks[i] = [create_side_stroke_mask(*side_mask_info[i]), masks[-1]]
+
+                pl, tl = output['hpl']
+                pr, tr = output['hpr']
+                ttl = output['ttl']
+                ttr = output['ttr']
+                ins = output['ins']
+                draw_tangent(pl, ttl, 'k')
+                draw_tangent(pr, ttr, 'k')
+                plut.fill_circle(ins, 6, 'k', zorder=1000)
+                #clipped_areas = clipped_areas[1:]
+            for mask, area in zip(masks, clipped_areas):
+                if mask is not None:
+                    area = clip.difference(area, mask)
+                plut.fill_shape(area, 'r', alpha=0.5)
+
+            for mask in masks:
+                if mask is not None:
+                    plut.stroke_shape(mask, 'k', linewidth=0.5, linestyle=':')
+
+        #Sd.paths.draw_paths(alpha=0.5)
+
 
 #%%
 from strokestyles.cocircularity import ernst_association
