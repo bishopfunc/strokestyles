@@ -681,7 +681,7 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
             w = 1.0
             for sa, sb in zip(path, path[1:]):
                 w *= crossing_graph.get_edge_data(sa, sb)["weight"]
-
+            # w = w/len(path)
             weights.append(w)
             pairs.append((si, sj))
             paths.append(path)
@@ -711,20 +711,23 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
         # a previously identified crossing path
         # if pair(si, sj) == pair(frozenset({11, 21}), frozenset({32, 13})):
         #     brk()
-
         if not split_protruding[si] - Sd.crossing_glue:
             continue
         if not split_protruding[sj] - Sd.crossing_glue:
             continue
 
-        # Check if splits already part of a crossing
-        passed = False
-        for s in paths[i]:
-            if s in paired:
-                passed = True
-                break
-        if passed:
+        if si in paired or sj in paired:
             continue
+
+        # # # Check if splits already part of a crossing
+        # passed = False
+        # for s in paths[i]:
+        #     if s in paired:
+        #         passed = True
+        #         break
+
+        # if passed:
+        #     continue
 
         split_i = splits[si]
         split_j = splits[sj]
@@ -740,11 +743,15 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
 
         # The crossing path should not cover any previously identified protrusion
         nested = False
+
         for nodes in protruding_nodes:
             if not nodes - glue:
                 nested = True
                 #brk()
                 break
+
+        #if pair([frozenset({17, 12}), frozenset({24, 4})]) == pair([si, sj]):
+
         if nested:
             continue
         # Now update the protrusions for this crossing
@@ -813,6 +820,10 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
                 continue
             if bids & crossing_to_path_bids[i]:
                 overlap = True
+
+        si, sj = jun.data['splits']
+
+
         if not overlap:
             continue
 
@@ -822,7 +833,7 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
             Sd.crossing_branches.add(fs.branch_key(branch))
             Sd.crossing_connected_branch_keys.add(fs.branch_key(branch))
 
-        si, sj = jun.data['splits']
+
         split_i, split_j = splits[si], splits[sj]
 
         crossing_output = {}
