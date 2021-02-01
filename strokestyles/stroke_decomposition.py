@@ -92,6 +92,7 @@ def debug_plot(Sd, funcs, level, figsize=(4,4), fname='', features=False):
 
 cfg.use_ligature_influence_point = True
 cfg.piecewise_elbows = True
+cfg.rasterize_disjoint_segments = True
 
 imaging.cfg.kernel_size = 5 # Kernel size for morphological opening when computing cover score
 
@@ -970,10 +971,15 @@ def get_prioritized_fork_data(Sd, H, visited):
         if split_keys[f]:
             # if f==607:
             #     brk()
-            split_scores[f] = [
-                spl.split_score(Sd, splits[pair(a, b)]) for a, b in split_keys[f]
-                #features[a].saliency + features[b].saliency for a, b in split_keys[f]
-            ]
+
+            split_scores[f] = []
+
+            for a, b in split_keys[f]:
+                split = splits[pair(a,b)]
+                s = spl.split_score(Sd, split)
+                if spl.is_split_compound(split):
+                    s += 1.
+                split_scores[f].append(s)
 
     # Fork pies and branch saliencies for each fork
     pies = {}
@@ -1013,8 +1019,10 @@ def get_prioritized_fork_data(Sd, H, visited):
 
     # Prioritization based on split saliency or concavity significance + branch saliency
     scores = []
+
     for f in forks:
         score = np.min(branch_saliencies[f]) #*cfg.branch_saliency_weight
+
         if split_scores[f]:
             score = np.max([s for s in split_scores[f]])
         elif concavities[f]:
@@ -1569,7 +1577,7 @@ def sort_ccw(pts):
     return [pts[i] for i in I]
 
 def disqualify_hierarchy(Sd, forks, seg, branches, output={}):
-    Sd.paths.disqualify(seg, branches)
+    Sd.paths.disqualify(seg, branches, keep=[seg[0].n])
 
     for b in branches:
         if not b[0] in forks:
@@ -1701,9 +1709,10 @@ def blunt_tip(rast, fork, pie, saliency, c, forkC, splits, output={}):
     mask = blunt_mask(seg[0].p, seg[0].r, *output['segment'], geom.normalize(seg[0].p - pold))
     rast.draw_polygon(im2, mask, color=0)
 
-    output['masks'] = mask
+    output['masks'] = [mask]
 
-    output['support'] = local_outline_segments(Sd, rast, im1, [branch], local_outline_concavities(Sd, forkC, fork)) # branches, forkC)
+    #output['support'] = local_outline_segments(Sd, rast, im1, [branch], local_outline_concavities(Sd, forkC, fork)) # branches, forkC)
+    output['support'] = local_outline_segments(Sd, rast, im1, branches, local_outline_concavities(Sd, forkC, fork)) # branches, forkC)
 
     score = compute_score(rast, im1, im2, output['support'], alpha=0., output=output)
     # score = ImScore(rast.score(im1, im2, imc, fbeta_score(cfg.morphological_beta)), alpha*cfg.morpho_association_weight)
@@ -1799,7 +1808,8 @@ def null_junction(rast, fork, pie, saliency, c, forkC, splits, output={}):
         #alpha = fs.hermite_association(Sd, pl, tl, pr, tr)
 
         #output['support'] = local_outline_segments(Sd, rast, im1, branches, forkC)
-        output['support'] = local_outline_segments(Sd, rast, im1, other_branches, local_outline_concavities(Sd, forkC, fork))
+        #output['support'] = local_outline_segments(Sd, rast, im1, other_branches, local_outline_concavities(Sd, forkC, fork))
+        output['support'] = local_outline_segments(Sd, rast, im1, branches, local_outline_concavities(Sd, forkC, fork))
 
         score = compute_score(rast, im1, im2, output['support'], 0., output=output)
 
@@ -2002,12 +2012,13 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
         # Pflex = [ql, qtip, qr, ]
         # Pflex = np.array(Pflex).T
         def create_side_stroke_mask(p, t, other_t, r, other_r):
-            l = np.sin(geom.angle_between(t, other_t))
-            a = p + t * other_r - other_t * (r / l)
-            b = p + t * other_r + other_t * (r / l)
-            c = b + t * r
-            d = a + t * r
+            l = abs(np.sin(geom.angle_between(t, other_t)))
+            a = p + t * (other_r/l) - other_t * (r / l)
+            b = p + t * (other_r/l) + other_t * (r / l)
+            c = b + t * r*2
+            d = a + t * r*2
             return np.array([a, b, c, d]).T
+
 
         im1 = rast.create_image()
         im2 = rast.create_image()
@@ -2025,14 +2036,26 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
         r1 = nonligl[0].r
         r2 = nonligr[0].r
 
-        mask_1 = create_side_stroke_mask(ins, t1, t2, r1, r2)
+        output['side_mask_info'] = [(ins, t1, t2, r1, r2),
+                                    (ins, t2, t1, r2, r1)]
+        if r1 > r2:
+            mask_1 = create_side_stroke_mask(ins, t1, t2, r1, r2)
+        else:
+            mask_1 = None
         rast.draw_path_segment(im2, path_1, output, mask=mask_1)
 
-        mask_2 = create_side_stroke_mask(ins, t2, t1, r2, r1)
+        if r2 > r1:
+            mask_2 = create_side_stroke_mask(ins, t2, t1, r2, r1)
+        else:
+            mask_2 = None
         rast.draw_path_segment(im2, path_2, output, mask=mask_2)
 
         if len(tips)==2:
-            miter_mask = blunt_mask(ins, max(r1, r2), *tips, geom.normalize(t1+t2))
+            a, b = tips
+            d = geom.perp(geom.normalize(b - a))
+            if np.dot(t1+t2, d) < 0:
+                d = -d
+            miter_mask = blunt_mask(ins, max(r1, r2), *tips, d)
             rast.draw_polygon(im2, miter_mask, 0)
             output['masks'] = [mask_1, mask_2, miter_mask]
         else:
@@ -2561,14 +2584,18 @@ def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split,
     branches = Sd.fork_incident_branches(
         split.fork
     )  # fork_group_incident_branches(Sd, forks)
+    #
+    #
     host_branches = [
         branch for branch in branches if BID(branch) != BID(split.protruding)
     ]
 
+    #brk()
     # Lower bound on saliency
-    for sal in saliency:
-        if sal < cfg.lower_branch_saliency_bound:
-            return (loscore, None, {}, 'nt_sal')
+    if not spl.is_split_compound(split):
+        for sal in saliency:
+            if sal < cfg.lower_branch_saliency_bound:
+                return (loscore, None, {}, 'nt_sal')
 
     # for branch in host_branches:
     #     #sal = compute_inv_speed_factor(Sd.fskel, c)
@@ -2606,8 +2633,9 @@ def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split,
                                                        concavity_tangents=tangents,
                                                        output=output, output_tangents=host_tangents) #['host'])
     # This will break for certain cases, e.g. an impact R
-    # side_pair = split.hermite_pair_side
-    # alpha = max(alpha, fs.hermite_association(Sd, *side_pair[0], *side_pair[1]))
+    if branch_length(Sd, host_branches[0]) < Sd.ds or branch_length(Sd, host_branches[1]) < Sd.ds:
+        side_pair = split.hermite_pair_side
+        alpha = fs.hermite_association(Sd, *side_pair[0], *side_pair[1])
 
     host_merged = merge_segment_pair(host_l, host_r)  # [::-1] + host_root[1:]
     # de
@@ -2647,7 +2675,7 @@ def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split,
     # And mask it's end so it does not "overshoot"
     tl, tr = host_tangents[0]
     direction = -protruding_tangent[0]
-    mask = protruding_mask(path_prot[0].p, host_l, host_r, direction, path_prot[0].r)
+    mask = protruding_mask(protruding_seg[0].p, host_l, host_r, direction, protruding_seg[0].r)
     output['masks'] = [mask]
 
     rast.draw_polygon(im2, mask, color=0)
@@ -2805,6 +2833,11 @@ class DiskRasterizer:
         draw.bitmap((0,0), imdraw_src[0], 255)
 
     def draw_path_segment(self, imdraw, seg, output={}, smooth=None, mask=None):
+        if type(seg[0])==list:
+            for s in seg:
+                self.draw_path_segment(imdraw, s, output, smooth, mask)
+            return
+
         seg = self.sample_segment(
             seg, smooth
         )  # sample_segment(seg, self.Sd.ds, smooth, get_curvature=True)
@@ -2864,6 +2897,9 @@ class DiskRasterizer:
         return s
 
     def draw_bitmap_sim(self, imdraw1, imdraw2, support_segs, segs=[]):
+        if cfg.rasterize_disjoint_segments and segs:
+            segs = sum(segs, [])
+
         src = (np.array(imdraw1[0]) > 0).astype(float)
         dst = (np.array(imdraw2[0]) > 0).astype(float)
 
@@ -2932,7 +2968,7 @@ def other_junction_paths(Sd, score, jun, segments, _):
         ) and not Sd.is_crossing_branch(jun.data["host_branches"][1]):
             Sd.paths.connect_segments(host_l, host_r)
             Sd.paths.singletrace_segments([host_l, host_r])
-        disqualify_hierarchy(Sd, jun.forks, segments["protruding"], jun.data["disqualified"])
+        #disqualify_hierarchy(Sd, jun.forks, segments["protruding"], jun.data["disqualified"])
 
     elif jun.kind == "Y":
         if 2804 in jun.forks:
@@ -3180,7 +3216,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
         best_prev = best
         best = np.argmax(scores[:start_morpho])
 
-    cell_size = (2., 2.)
+    cell_size = (1.3, 1.6)
 
     def debug_scores():
         rast.draw_errors = True
@@ -3217,6 +3253,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
                            res[0].shape,
                            simplex_likelihoods[i], #res[0].alpha,
                            score)
+                        , fontsize=4.5
                     )  # score))
                 else:
                     plt.title(
@@ -3224,9 +3261,10 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
                         + ss
                         + ": $%.2f * %.2f=%.2f$"
                         % (res[0].cover, res[0].shape, score)
+                        , fontsize=4.5
                     )  # score))
-            plut.setup(ydown=True, axis_limits=rast.box)
-        plt.tight_layout()
+            plut.setup(ydown=True, axis_limits=geom.scale_rect(rast.box, 1.))
+        #plt.tight_layout()
         mfig.end()
 
     def dbg(v=True):
@@ -3437,7 +3475,6 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
         if jun.kind == "T":
             Sd.branch_key_to_T[fs.branch_key(jun.branch)] = jun
             # Remove any split that is assigned to this fork
-            #brk()
             a, b = jun.C
             discard_C |= get_locally_convex_concavities(Sd, splits[pair(a, b)])
             for key in keys:
@@ -3771,7 +3808,7 @@ class PathBuilder:
             if bid in self.multitraced:
                 self.multitraced.remove(bid)
 
-    def disqualify(self, seg, branches):
+    def disqualify(self, seg, branches, keep=[]):
         for br in branches:
             self.grouped_directed.add(fs.branch_key(br))
             self.grouped_directed.add(fs.branch_key(br[::-1]))
@@ -3783,7 +3820,7 @@ class PathBuilder:
             self.disqualified[sid].add(BID(br))
             self.disqualified_nodes |= set(br)
             self.disqualified_branches.add(BID(br))
-
+        self.disqualified_nodes -= set(keep)
         for br in branches:
             bid = BID(br)
             if bid in self.branch_to_segments:
@@ -3921,7 +3958,9 @@ class PathBuilder:
             seg if not segment_to_bid(seg) in ids else ids[segment_to_bid(seg)]
             for seg in segs
         ]
-        segs = self.reorient_segments(segs)
+        if cfg.rasterize_disjoint_segments:
+            return segs
+        #segs = self.reorient_segments(segs)
         return segments_to_path(segs)
 
     def get_paths(self):
@@ -4074,6 +4113,7 @@ class Collapsed:
         group = set([branch[0] for branch in split.branches])
 
         # Compound split case
+
         branches = fs.fork_group_incident_branches(Sd, group, skip_glue=False)
         protruding_ids = set([BID(branch) for branch in split.branches])
         combs = combinations(group, 2)
@@ -4086,7 +4126,10 @@ class Collapsed:
         disqualified_branches = [
             branch for branch in branches if branch_fully_covered(branch, glue)
         ]
+
+
         disqualified_branches += [branch for branch in split.branches[1:]]
+
         disqualified_ids = [BID(branch) for branch in disqualified_branches]
 
         incident = [
@@ -4119,7 +4162,8 @@ class Collapsed:
         Sd.paths.set_segment(protruding_seg)
 
         # Disqualify
-        Sd.paths.disqualify(protruding_seg, disqualified_branches)
+        Sd.paths.disqualify(protruding_seg, disqualified_branches, keep=[split.protruding[0]])
+
 
     def get_fork_group(self, fork):
         if fork in self.collapsed_groups:
