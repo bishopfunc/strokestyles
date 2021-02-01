@@ -634,7 +634,7 @@ class FeatureSkeleton:
         self.protruding_directions = {}
 
         if cfg.debug_draw:
-            brk()
+            #brk()
             draw_outline_features(self, overlay=not cfg.multi_pass_draw) #cfg.multi_pass_draw)
             draw_concavity_assignment(self, merge=False, overlay=True) #not cfg.multi_pass_draw)
             #draw_all_feature_tangents(self)

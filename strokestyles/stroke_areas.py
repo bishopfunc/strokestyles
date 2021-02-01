@@ -9,6 +9,7 @@ import autograff.geom as geom
 import autograff.utils as utils
 import autograff.ttf as ttf
 import autograff.geom.clipper_wrap as clip
+from autograff.debug_utils import brk
 
 import time, copy, os, sys
 import pdb
@@ -33,7 +34,6 @@ cfg.debug_area_faces = False
 
 pair = sd.pair
 BID = sd.BID
-brk = pdb.set_trace
 
 def overlap_amt(im_src, im_dst):
     src = (np.array(im_src) > 0).astype(float)
