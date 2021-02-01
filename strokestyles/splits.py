@@ -47,8 +47,6 @@ import strokestyles.debug_plot as dp
 from strokestyles.common import *
 import cautograff as ag  # <- required for shape unions etc.
 
-import pdb
-brk = pdb.set_trace
 
 glob = {}  # globals for debug
 
@@ -483,6 +481,39 @@ def is_split_backwards(fskel, a, b):
     return False
 # endf
 
+def discard_perceptually_invalid(Sd, H):
+    discarded_edges = set()
+    perceptually_valid_splits = set()
+
+    for a, b in H.edges():
+        # if pair(a,b) == pair(32,55):
+        #     brk()
+        # if pair(a,b) == pair(31,55):
+        #     brk()
+
+        # Trying to deprecate split gestalt
+        if cfg.use_gestalt:
+            # if pair(a,b) == pair(76, 79): # CORNER CASE anchor expansion hanzi 37276
+            #     brk()
+            if not split_gestalt(Sd, a, b) > -(
+                (np.sin(geom.radians(cfg.locally_convex_thresh))) ** 2
+            ):
+                discarded_edges.add((a, b))
+                continue
+
+        # make sure that split connects two compatible concavities
+        # 1 - overlapping forks. 2 - connected by branch (this will be discarded, but available later for inferred edge splits)
+        if cfg.use_proximity and not proximity(Sd, a, b):
+            discarded_edges.add((a, b))
+            continue
+        perceptually_valid_splits.add(pair(a,b))
+
+    for a, b in discarded_edges:
+        remove_edge_safe(H, a, b)
+
+    return perceptually_valid_splits
+
+
 def create_split_and_concavity_graph(Sd, forks, callback=None, step_data={}):
     fskel = Sd.fskel
     MA = Sd.MA
@@ -517,10 +548,11 @@ def create_split_and_concavity_graph(Sd, forks, callback=None, step_data={}):
     perceptually_valid_splits = set()
     valid_splits = set()
 
-    discarded_edges = set()
 
-    #brk()
-    combs = list(H.edges())
+    # Perceptual constraints
+    # This needs to be done later if crossings use preprocessed intersections
+    # for inferred edges
+    #erceptually_valid_splits = discard_perceptually_invalid(Sd, H)
 
     # Avoiding intersections with contact regions is tricky.
     # This one removes contact regions from shape. Does not seem to be sufficiently robust
@@ -528,6 +560,37 @@ def create_split_and_concavity_graph(Sd, forks, callback=None, step_data={}):
 
     # This one offsets the shape to avoid false intersections
     # Heavy-Heap-Regular M. With higher threshold keeps a T-j
+    #
+    discarded_edges = set()
+
+    for a, b in H.edges():
+        # if pair(a,b) == pair(32,55):
+        #     brk()
+        # if pair(a,b) == pair(31,55):
+        #     brk()
+
+        # Trying to deprecate split gestalt
+        if cfg.use_gestalt:
+            # if pair(a,b) == pair(76, 79): # CORNER CASE anchor expansion hanzi 37276
+            #     brk()
+            if not split_gestalt(Sd, a, b) > -(
+                (np.sin(geom.radians(cfg.locally_convex_thresh))) ** 2
+            ):
+                discarded_edges.add((a, b))
+                continue
+
+        # make sure that split connects two compatible concavities
+        # 1 - overlapping forks. 2 - connected by branch (this will be discarded, but available later for inferred edge splits)
+        if cfg.use_proximity and not proximity(Sd, a, b):
+            discarded_edges.add((a, b))
+            continue
+        perceptually_valid_splits.add(pair(a,b))
+
+    for a, b in discarded_edges:
+        remove_edge_safe(H, a, b)
+
+
+    combs = list(H.edges())
     preprocess_shape_fn = lambda Sd, C: clip.offset(Sd.shape, ds * 0.5)
 
     # Compute interections
@@ -650,36 +713,6 @@ def create_split_and_concavity_graph(Sd, forks, callback=None, step_data={}):
     for a, b in discarded_edges:
         remove_edge_safe(H, a, b)
 
-    # Perceptual constraints
-    # This needs to be done later because crossings use preprocessed intersections
-    # for inferred edges
-    discarded_edges = set()
-
-    for a, b in H.edges():
-        # if pair(a,b) == pair(32,55):
-        #     brk()
-        # if pair(a,b) == pair(31,55):
-        #     brk()
-
-        # Trying to deprecate split gestalt
-        if cfg.use_gestalt:
-            # if pair(a,b) == pair(76, 79): # CORNER CASE anchor expansion hanzi 37276
-            #     brk()
-            if not split_gestalt(Sd, a, b) > -(
-                (np.sin(geom.radians(cfg.locally_convex_thresh))) ** 2
-            ):
-                discarded_edges.add((a, b))
-                continue
-
-        # make sure that split connects two compatible concavities
-        # 1 - overlapping forks. 2 - connected by branch (this will be discarded, but available later for inferred edge splits)
-        if cfg.use_proximity and not proximity(Sd, a, b):
-            discarded_edges.add((a, b))
-            continue
-        perceptually_valid_splits.add(pair(a,b))
-
-    for a, b in discarded_edges:
-        remove_edge_safe(H, a, b)
 
     discarded_edges = set()
 
