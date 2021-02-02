@@ -178,7 +178,7 @@ def is_protruding_branch(Sd, branch):
     return find_tip_T_junction(Sd, branch) is not None
 #endf
 
-def traverse_without_T_junctions(Sd, branch):
+def traverse_without_topo_junctions(Sd, branch):
     avoid_nodes = set()
     fork = branch[0]
     for jun in Sd.crossings:
@@ -196,7 +196,7 @@ def traverse_without_T_junctions(Sd, branch):
 #endf
 
 def traverse_disqualified_branches(Sd, branch, branches):
-    nodes = set(traverse_without_T_junctions(Sd, branch))
+    nodes = set(traverse_without_topo_junctions(Sd, branch))
     bids = set()
     for branch in branches:
         if not set(branch) - nodes:
@@ -706,6 +706,7 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
     protruding_nodes = [] #set()
     splits_debug = []
 
+
     for i, (si, sj) in enumerate(pairs):
         # Check if nested, that is if protruding branch is covered from
         # a previously identified crossing path
@@ -716,19 +717,21 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
         if not split_protruding[sj] - Sd.crossing_glue:
             continue
 
-        if si in paired or sj in paired:
-            continue
+        #brk()
 
-        # # # Check if splits already part of a crossing
+        #if si in paired or sj in paired:
+        #    continue
+
+        # Check if splits along path already part of a crossing
         # Old London X for a case where this breaks, the test below should be sufficient
-        # passed = False
-        # for s in paths[i]:
-        #     if s in paired:
-        #         passed = True
-        #         break
+        passed = False
+        for s in paths[i]:
+            if s in paired:
+                passed = True
+                break
 
-        # if passed:
-        #     continue
+        if passed:
+            continue
 
         split_i = splits[si]
         split_j = splits[sj]
@@ -773,8 +776,9 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
         # if not is_valid:
         #     continue
 
-        for s in paths[i]:
-            add_pair(s)
+        #for s in paths[i]:
+        add_pair(si)
+        add_pair(sj)
 
         branch_path = reorient_branch_sequence(branches, branch_i[0])
 
@@ -1689,11 +1693,10 @@ def blunt_tip(rast, fork, pie, saliency, c, forkC, splits, output={}):
     ]
     nodes = set.union(*[s[-1] for s in segments_and_hierarchy])
     for b in disqualified:
-        nodes |= set(traverse_without_T_junctions(Sd, b))
+        nodes |= set(traverse_without_topo_junctions(Sd, b))
 
     seg = segments_and_hierarchy[0][0][0]  # Sd.paths.get_branch_segment(branch)
     _, _, pf, tf = Sd.paths.get_ligature_and_hermite_point(Sd, seg)
-
 
     pold = seg[0].p
 
@@ -1786,7 +1789,7 @@ def null_junction(rast, fork, pie, saliency, c, forkC, splits, output={}):
     segments = [copy.deepcopy(s[0][0]) for s in segments_and_hierarchy[1:]]
 
     nodes = set.union(*[s[-1] for s in segments_and_hierarchy])
-    nodes |= set(traverse_without_T_junctions(Sd, branches[0]))
+    nodes |= set(traverse_without_topo_junctions(Sd, branches[0]))
 
     ligl, nonligl, pl, tl = Sd.paths.get_ligature_and_hermite_point(
         Sd, segments[0], forkC, consider_forks=True
@@ -1908,7 +1911,7 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
         Sd.paths.get_branch_segment_and_hierarchy(branch, output=output) for branch in branches
     ]
     nodes = set.union(*[s[-1] for s in segments_and_hierarchy])
-    nodes |= set(traverse_without_T_junctions(Sd, root_branch))
+    nodes |= set(traverse_without_topo_junctions(Sd, root_branch))
 
     # segments = [Sd.paths.get_branch_segment(branch) for branch in other_branches]
     other_segments_and_hierarchy = [
@@ -2221,6 +2224,7 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
 
         # Still the question, only consider salient concavity?
         #output['host'] = {}
+
         host_seg, host_root, alpha1 = adjust_continuous_segments( Sd,
                                                                   other_segs[i], root_seg, [c], forkC,
                                                                   concavity_tangents=[tangents[i], None],
@@ -2267,7 +2271,8 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
 
         output['support'] = local_outline_segments(Sd, rast, im1, branches, local_outline_concavities(Sd, forkC, fork))
 
-        alpha = alpha1 # cfg.combined_alpha_func([alpha1, alpha2]) #mean
+        alpha = cfg.combined_alpha_func([alpha1, alpha2]) #mean
+        #
         #alpha = alpha1
         score = compute_score(rast, im1, im2, output['support'], alpha, output=output)
         # score = ImScore(rast.score(im1, im2, imc), alpha)
@@ -2979,7 +2984,7 @@ def other_junction_paths(Sd, score, jun, segments, _):
             jun.data["host_branches"][0]
         ) and not Sd.is_crossing_branch(jun.data["host_branches"][1]):
             Sd.paths.connect_segments(host_l, host_r)
-            Sd.paths.singletrace_segments([host_l, host_r])
+            #Sd.paths.singletrace_segments([host_l, host_r])
         #disqualify_hierarchy(Sd, jun.forks, segments["protruding"], jun.data["disqualified"])
 
     elif jun.kind == "Y":
@@ -2991,27 +2996,27 @@ def other_junction_paths(Sd, score, jun, segments, _):
             Sd.paths.connect_segments(*segments["segs"][0])
             Sd.paths.multitrace_branch(jun.data["root"])
             Sd.paths.connect_segments(*segments["segs"][1])
-            Sd.paths.singletrace_branches([jun.data["root"]])
+            #Sd.paths.singletrace_branches([jun.data["root"]])
 
         else:
             Sd.paths.set_segment(segments["protruding"])
             Sd.paths.connect_segments(*segments["host"])
-            #Sd.paths.singletrace_segments(segments["host"])
+
     elif jun.kind == "elbow":
         Sd.paths.connect_segments(*segments["segs"])
         # Sd.paths.disqualify(segments['segs'][0], jun.data['disqualified'])
         disqualify_hierarchy(Sd, jun.forks, segments["segs"][0], jun.data["disqualified"])
-        Sd.paths.singletrace_segments(segments["segs"])
+        #Sd.paths.singletrace_segments(segments["segs"])
 
     elif jun.kind == "null":
         Sd.paths.connect_segments(*segments["segs"])
         disqualify_hierarchy(Sd, jun.forks, segments['segs'][0], jun.data['disqualified'])
         #Sd.paths.disqualify(segments["segs"][0], jun.data["disqualified"])
-        Sd.paths.singletrace_segments(segments["segs"])
+        #Sd.paths.singletrace_segments(segments["segs"])
     elif jun.kind == "blunt":
         Sd.paths.set_segment(segments["seg"])
         disqualify_hierarchy(Sd, jun.forks, segments["seg"], jun.data["disqualified"])
-        Sd.paths.singletrace_segments([segments["seg"]])
+        #Sd.paths.singletrace_segments([segments["seg"]])
 
 
 def preprocess_scores(x):
@@ -3821,6 +3826,11 @@ class PathBuilder:
                 self.multitraced.remove(bid)
 
     def disqualify(self, seg, branches, keep=[]):
+        # Branches that are part of a crossing cannot be disqualified
+        # (In)sanity check. This is already done in traverse_without_topo_junctions
+        # TODO assert.
+        branches = [b for b in branches if not self.Sd.is_crossing_branch(b)]
+
         for br in branches:
             self.grouped_directed.add(fs.branch_key(br))
             self.grouped_directed.add(fs.branch_key(br[::-1]))
@@ -3833,6 +3843,16 @@ class PathBuilder:
             self.disqualified_nodes |= set(br)
             self.disqualified_branches.add(BID(br))
         self.disqualified_nodes -= set(keep)
+
+        # Do not mark topological junction forks
+        # as disqualified
+        for br in branches:
+            if br[0] in self.Sd.junction_map:
+                for j in self.Sd.junction_map[br[0]]:
+                    if is_topological(j):
+                        self.disqualifed_nodes.remove(br[0])
+                        break
+
         for br in branches:
             bid = BID(br)
             if bid in self.branch_to_segments:
@@ -4349,7 +4369,7 @@ class StrokeDecomposition:
         output['junctions'] = {}
         self.junctions = []
         self.crossings = []
-
+        self.crossing_branches = set()
         self.blunt = {}
         self.elbows = {}
         self.junction_map = defaultdict(list)
