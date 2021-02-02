@@ -764,9 +764,6 @@ def compute_split(Sd, intersecting_branches, a, b):
     flow_dir = split_flow_direction(fskel, a, b)
     split_midp = (points[features[a].i] + points[features[b].i]) / 2
 
-    if pair(a,b)==pair(16,11):
-        brk()
-
     if cfg.debug_flow:
         plut.draw_line(
             fskel.feature_point(a), fskel.feature_point(b), "c", linestyle=":"
@@ -778,12 +775,13 @@ def compute_split(Sd, intersecting_branches, a, b):
             for pt in fskel.feature_hermite_pairs(c):
                 fs.draw_tangent(*pt, "c")
 
-    if cfg.debug_branch_dir and pair(a, b) == pair(
-        2, 11
-    ):  # <- hack for protruding direction figure generation
-        debug_dir = True
-    else:
-        debug_dir = False
+    # if cfg.debug_branch_dir and pair(a, b) == pair(
+    #     2, 11
+    # ):  # <- hack for protruding direction figure generation
+    #     debug_dir = True
+    # else:
+    #     debug_dir = False
+    debug_dir = False
 
     intersecting_ids = [BID(branch) for branch in intersecting_branches]
     # Bug when same branch is added twice (see Hanzi 30928)
@@ -821,7 +819,7 @@ def compute_split(Sd, intersecting_branches, a, b):
     if not FI:
         return None
 
-    # identify a potentially compound configuration
+    # identify common forks that are in FC and potentially compound configuration
     potentially_compound = False
 
     if len(intersecting_branches) > 1:
@@ -831,6 +829,9 @@ def compute_split(Sd, intersecting_branches, a, b):
         common_forks = common_forks & FI
         if not common_forks:
             potentially_compound = True
+    else:
+        # Trivial case
+        common_forks = FI
 
     if not potentially_compound:
         # Check protruding directions
@@ -838,7 +839,10 @@ def compute_split(Sd, intersecting_branches, a, b):
         B_dm = []
         B = []
 
-        for f in FI:
+        # if pair(a,b)==pair(16,21):
+        #     brk()
+
+        for f in common_forks:
             pie = fs.ForkPie(fskel, f, fskel.branches)
             sa = pie.get_feature_sector(a)
             sb = pie.get_feature_sector(b)

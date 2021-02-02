@@ -3022,9 +3022,6 @@ def other_junction_paths(Sd, score, jun, segments, _):
         #disqualify_hierarchy(Sd, jun.forks, segments["protruding"], jun.data["disqualified"])
 
     elif jun.kind == "Y":
-        if 2804 in jun.forks:
-            brk()
-
         if jun.data["subtype"] == "multi":
             # Sd.paths.multitrace_branch(jun.data['root'])
             Sd.paths.connect_segments(*segments["segs"][0])
@@ -4366,8 +4363,6 @@ class StrokeDecomposition:
             self, all_forks, callback=split_graph_callback, step_data=step_data
         )
         self.H = H
-
-        brk()
 
         # note actual splits are indexed by concavity pairs
         self.splits = H.graph["splits"]
