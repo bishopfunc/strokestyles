@@ -47,7 +47,7 @@ cfg.concavity_simplex_alpha = 1.3 # Highest value for Dirichlet parameters
 #cfg.T_junction_saliency_thresh = 0.0 # Optional saliency threshold for T-junctions (DISABLED)
 cfg.branch_saliency_weight = 0.75 # Test deprecated
 cfg.combined_alpha_func = np.min #np.mean #min does not work, see Kazuraki test chars
-cfg.lower_branch_saliency_bound = 0.2 #1 #2
+cfg.lower_branch_saliency_bound = 0.2 #2 #1 #2
 
 # Data term
 cfg.junction_model = 'random_forest'

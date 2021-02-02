@@ -764,6 +764,9 @@ def compute_split(Sd, intersecting_branches, a, b):
     flow_dir = split_flow_direction(fskel, a, b)
     split_midp = (points[features[a].i] + points[features[b].i]) / 2
 
+    if pair(a,b)==pair(16,11):
+        brk()
+
     if cfg.debug_flow:
         plut.draw_line(
             fskel.feature_point(a), fskel.feature_point(b), "c", linestyle=":"
