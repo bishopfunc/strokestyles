@@ -57,7 +57,7 @@ cfg.predict_weight = 1.75
 # Junction type weights (lower value reduces likelihood of match)
 cfg.T_junction_weight = 1.0
 cfg.Y_junction_weight = 1.0
-cfg.null_junction_weight = 0.8 #0.95 # Check Regensburg F,R, for examples where the weight is useful.
+cfg.null_junction_weight = 0.9 #0.95 # Check Regensburg F,R, for examples where the weight is useful.
 
 
 cfg.loaded = False
