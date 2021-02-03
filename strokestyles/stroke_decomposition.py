@@ -1665,6 +1665,10 @@ def compute_shape_score(rast, im, segs, normals):
         dx, dy = imaging.normalized_gradients(~im)
         d = imaging.oriented_chamfer_distance(dist, Id, dx, dy, template, dxt, dyt, 0.5, cfg.distance_falloff)
         p = np.exp(-d)
+        if np.isnan(p):
+            raise ValueError
+            imaging.oriented_chamfer_distance(dist, Id, dx, dy, template, dxt, dyt, 0.5, cfg.distance_falloff)
+
     else:
         p = imaging.exp_chamfer_score(dist, template, cfg.distance_falloff)
     return p, dist
