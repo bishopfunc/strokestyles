@@ -12,8 +12,8 @@ from scipy.ndimage.filters import gaussian_filter1d
 import autograff.plut as plut
 import autograff.geom as geom
 import autograff.geom.euler_spiral as es
-from autograff.imaging import find_contours
 from scipy.stats import dirichlet
+import autograff.imaging as imaging
 
 # from autograff.gauss import *
 
@@ -44,7 +44,6 @@ import strokestyles.feature_skeleton as fs
 import strokestyles.config as config
 import strokestyles.common as cmn
 import strokestyles.debug_plot as dp
-import strokestyles.imaging as imaging
 import strokestyles.splits as spl
 
 reload(geom)
@@ -94,6 +93,9 @@ cfg.use_ligature_influence_point = True
 cfg.piecewise_elbows = True
 cfg.rasterize_disjoint_segments = True
 cfg.fit_with_MA_disks = False
+
+cfg.use_oriented_chamfer = True
+cfg.use_simplex = False
 
 imaging.cfg.kernel_size = 5 # Kernel size for morphological opening when computing cover score
 
@@ -1618,7 +1620,21 @@ def distance_transform_exp(im, sigma):
     dim = np.exp(-(1./sigma)*cv2.distanceTransform(edgemap, cv2.DIST_L2, 5))
     return dim
 
-def compute_chamfer_score(rast, dist, segs):
+def template_coords_and_gradients(rast, segments, normals):
+    pmap = np.zeros((rast.raster_size, rast.raster_size)).astype(np.uint8)
+    dxt = np.zeros((rast.raster_size, rast.raster_size))
+    dyt = np.zeros((rast.raster_size, rast.raster_size))
+
+    for P, N in zip(segments, normals):
+        iseg = geom.affine_mul(rast.mat, P).T.astype(int)
+        for k, (j,i) in enumerate(iseg):
+            pmap[i,j] = 255
+            d = N[:,k]
+            dxt[i,j] = d[0]
+            dyt[i,j] = d[1]
+    return pmap, dxt, dyt
+
+def compute_chamfer_score(rast, dist, segs, normals):
     visited = np.zeros_like(dist).astype(int)
     n = 0
     d = 0.0
@@ -1637,17 +1653,28 @@ def compute_chamfer_score(rast, dist, segs):
     #return (1./3) * np.sqrt(d/n)
     return d/n
 
-def compute_shape_score(rast, im, segs):
+def compute_shape_score(rast, im, segs, normals):
     ''' This is based on the conventional chamfer distance, but oriented chamfer distance should be better,
     and possibly avoid the need for considering a good continuation score.
     '''
-    dist = distance_transform_exp(im, cfg.distance_falloff)
+    template, dxt, dyt = template_coords_and_gradients(rast, segs, normals)
+    edgemap = imaging.edges(im)
+    dist, Id = imaging.distance_transform(edgemap)
+
+    if cfg.use_oriented_chamfer:
+        dx, dy = imaging.normalized_gradients(~im)
+        d = imaging.oriented_chamfer_distance(dist, Id, dx, dy, template, dxt, dyt, 0.5, cfg.distance_falloff)
+        p = np.exp(-d)
+    else:
+        p = imaging.exp_chamfer_score(dist, template, cfg.distance_falloff)
+    return p, dist
+    #dist = distance_transform_exp(im, cfg.distance_falloff)
     # brk()
     return compute_chamfer_score(rast, dist, segs), dist
 
-def compute_score(rast, im1, im2, segs, alpha, output={}):
+def compute_score(rast, im1, im2, segs, normals, alpha, output={}):
     score_cover = rast.score(im1, im2, imaging.recall)
-    score_shape, chamfer_im = compute_shape_score(rast, np.array(im2[0]), segs)
+    score_shape, chamfer_im = compute_shape_score(rast, np.array(im2[0]), segs, normals)
     output['chamfer_im'] = chamfer_im
     return ImScore(score_cover, score_shape, alpha)
 
@@ -1737,10 +1764,10 @@ def blunt_tip(rast, fork, pie, saliency, c, forkC, splits, output={}):
 
     output['masks'] = [mask]
 
-    #output['support'] = local_outline_segments(Sd, rast, im1, [branch], local_outline_concavities(Sd, forkC, fork)) # branches, forkC)
-    output['support'] = local_outline_segments(Sd, rast, im1, branches, local_outline_concavities(Sd, forkC, fork)) # branches, forkC)
+    #output['support'], output['support_normals'] = local_outline_segments(Sd, rast, im1, [branch], local_outline_concavities(Sd, forkC, fork)) # branches, forkC)
+    output['support'], output['support_normals'] = local_outline_segments(Sd, rast, im1, branches, local_outline_concavities(Sd, forkC, fork)) # branches, forkC)
 
-    score = compute_score(rast, im1, im2, output['support'], alpha=0., output=output)
+    score = compute_score(rast, im1, im2, output['support'], output['support_normals'], alpha=0., output=output)
     # score = ImScore(rast.score(im1, im2, imc, fbeta_score(cfg.morphological_beta)), alpha*cfg.morpho_association_weight)
 
     if rast.debug_draw:
@@ -1843,11 +1870,11 @@ def null_junction(rast, fork, pie, saliency, c, forkC, splits, output={}):
         rast.draw_path_segment(im2, path, output)
         #alpha = fs.hermite_association(Sd, pl, tl, pr, tr)
 
-        #output['support'] = local_outline_segments(Sd, rast, im1, branches, forkC)
-        #output['support'] = local_outline_segments(Sd, rast, im1, other_branches, local_outline_concavities(Sd, forkC, fork))
-        output['support'] = local_outline_segments(Sd, rast, im1, branches, local_outline_concavities(Sd, forkC, fork))
+        #output['support'], output['support_normals'] = local_outline_segments(Sd, rast, im1, branches, forkC)
+        #output['support'], output['support_normals'] = local_outline_segments(Sd, rast, im1, other_branches, local_outline_concavities(Sd, forkC, fork))
+        output['support'], output['support_normals'] = local_outline_segments(Sd, rast, im1, branches, local_outline_concavities(Sd, forkC, fork))
 
-        score = compute_score(rast, im1, im2, output['support'], 0., output=output)
+        score = compute_score(rast, im1, im2, output['support'], output['support_normals'], 0., output=output)
 
         if casa.is_casa_only_branch(Sd.MA, branches[0]):
             score = ImScore(10, 10, 0)
@@ -2096,10 +2123,10 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
 
         # alpha = cfg.combined_alpha_func([alpha_l, alpha_r])
 
-        #output['support'] = local_outline_segments(Sd, rast, im1, branches, forkC)
-        output['support'] = local_outline_segments(Sd, rast, im1, pie.incident_branches, local_outline_concavities(Sd, forkC, fork))
+        #output['support'], output['support_normals'] = local_outline_segments(Sd, rast, im1, branches, forkC)
+        output['support'], output['support_normals'] = local_outline_segments(Sd, rast, im1, pie.incident_branches, local_outline_concavities(Sd, forkC, fork))
 
-        score = compute_score(rast, im1, im2, output['support'], 0., output=output)
+        score = compute_score(rast, im1, im2, output['support'], output['support_normals'], 0., output=output)
 
         if rast.debug_draw:
             plt.cla()
@@ -2290,12 +2317,12 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
         )  # sum([s[0] for s in host_segs_and_hierarchy],[]), [host_l, host_r])
         rast.draw_path_segment(im2, path_prot, output)
 
-        output['support'] = local_outline_segments(Sd, rast, im1, branches, local_outline_concavities(Sd, forkC, fork))
+        output['support'], output['support_normals'] = local_outline_segments(Sd, rast, im1, branches, local_outline_concavities(Sd, forkC, fork))
 
         alpha = cfg.combined_alpha_func([alpha1, alpha2]) #mean
         #
         #alpha = alpha1
-        score = compute_score(rast, im1, im2, output['support'], alpha, output=output)
+        score = compute_score(rast, im1, im2, output['support'], output['support_normals'], alpha, output=output)
         # score = ImScore(rast.score(im1, im2, imc), alpha)
 
         if rast.debug_draw:
@@ -2425,11 +2452,11 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
         # rast.draw_path_segments_replace(im2, other_segments_and_hierarchy[i], [host_seg]) # [host_merged)
         # rast.draw_path_segments_replace(im2, other_segments_and_hierarchy[iroot], [host_root]) # [host_merged)
         # rast.draw_path_segments_replace(im2, other_segments_and_hierarchy[other], [protruding_seg]) # [host_merged)
-        output['support'] = local_outline_segments(Sd, rast, im1, branches, local_outline_concavities(Sd, forkC, fork))
+        output['support'], output['support_normals'] = local_outline_segments(Sd, rast, im1, branches, local_outline_concavities(Sd, forkC, fork))
 
         # rast.draw_path_segment(im2, merge_segment_pair(*segs_1))
         # rast.draw_path_segment(im2, merge_segment_pair(*segs_2))
-        score = compute_score(rast, im1, im2, output['support'], alpha, output=output)
+        score = compute_score(rast, im1, im2, output['support'], output['support_normals'], alpha, output=output)
         # score = ImScore(rast.score(im1, im2, imc), alpha) #min(alpha1, alpha2)) # (alpha1+alpha2)/2)
 
         if rast.debug_draw:
@@ -2523,6 +2550,7 @@ def local_outline_segments(Sd, rast, mask_image, branches, C):
     # mask_image = rast.create_image()
     # subs = [Sd.fskel.closest_branch_subsegment(branch) for branch in branches]
     # rast.draw_disks(mask_image, sum(subs, []))
+    points = Sd.fskel.flat_shape.flat
 
     mask_image = np.array(mask_image[0])
     mask_image = cv2.dilate(mask_image, imaging.kernel(), iterations=2)
@@ -2536,19 +2564,28 @@ def local_outline_segments(Sd, rast, mask_image, branches, C):
         plut.show()
     
     segments = []
-    def add_segment(seg):
-        if not seg.size:
+    normals = []
+    def add_segment(inds):
+        #if not seg.size:
+        #    return
+        if not inds:
             return
-        ij = geom.affine_mul(rast.mat, seg).T.astype(int)
+        P = points[:,inds]
+        N = fskel.normals[:,inds]
+
+        ij = geom.affine_mul(rast.mat, P).T.astype(int)
         P2 = []
+        N2 = []
         for k, (j,i) in enumerate(ij):
             if mask_image[i,j]:
-                P2.append(seg[:,k])
+                P2.append(P[:,k])
+                N2.append(N[:,k])
             else:
                 if P2: # Only break if we started adding points
                     break
         if P2:
             segments.append(np.array(P2).T)
+            normals.append(np.array(N2).T)
 
     fskel = Sd.fskel
     features = fskel.features
@@ -2562,9 +2599,9 @@ def local_outline_segments(Sd, rast, mask_image, branches, C):
         for anchors in lr_anchors:
             # find first support segment
             for i in anchors[1:-1]: #[1:-1]:
-                key, seg = fskel.csf_key_and_segment(i)
-                if seg is not None and not key in visited: # and not 'contact' in key:
-                    add_segment(seg)
+                key, inds = fskel.csf_key_and_segment_indices(i)
+                if inds and key not in visited: # and not 'contact' in key:
+                    add_segment(inds)
                     visited.add(key)
 
         # for side_features in fskel.branch_features[key]:
@@ -2576,13 +2613,13 @@ def local_outline_segments(Sd, rast, mask_image, branches, C):
     # Always consider also concavities if present
     for c in C:
         if not (c, 'support_left') in visited:
-            add_segment(features[c].support[0])
+            add_segment(features[c].support_inds[0])
         if not (c, 'support_right') in visited:
-            add_segment(features[c].support[1])
+            add_segment(features[c].support_inds[1])
         if not (c, 'contact') in visited:
-           add_segment(features[c].contact)
+           add_segment(features[c].contact_inds)
 
-    return segments
+    return segments, normals
 
 def oriented_mask(pos, side, down, half_w, half_h):
     a = pos - side*half_w
@@ -2737,9 +2774,9 @@ def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split,
     )  # sum([s[0] for s in host_segs_and_hierarchy],[]), [host_l, host_r])
 
     # compute scores
-    output['support'] = local_outline_segments(Sd, rast, im1, branches, forkC)
+    output['support'], output['support_normals'] = local_outline_segments(Sd, rast, im1, branches, forkC)
 
-    score = compute_score(rast, im1, im2, output['support'], alpha, output=output)
+    score = compute_score(rast, im1, im2, output['support'], output['support_normals'], alpha, output=output)
 
     if rast.debug_draw:
         plt.cla()
@@ -2915,7 +2952,7 @@ class DiskRasterizer:
         '''
         im = self.create_image()
         self.draw_path_segment(im, seg, smooth=0)
-        ctrs = find_contours(np.array(im[0]))
+        ctrs = imaging.find_contours(np.array(im[0]))
         if not ctrs:
             return ctrs
         ctrs = geom.affine_mul(self.inv_mat, ctrs)
@@ -2940,7 +2977,7 @@ class DiskRasterizer:
         for seg in replacements:
             self.draw_path_segment(imdraw, seg, smooth)
 
-    def score(self, imdraw1, imdraw2, metric=imaging.fbeta_score(2)): #imaging.recall
+    def score(self, imdraw1, imdraw2, metric=imaging.recall): #imaging.fbeta_score(2)): #
         #s = metric(np.array(imdraw1[0]), np.array(imdraw2[0]))
         s = metric(np.array(imdraw1[0]), np.array(imdraw2[0]))
         if np.isnan(s):
@@ -3242,19 +3279,22 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
         # compute T-junction likelihoods, if any
         # This can be done by considering the likelihood of the normalised significances for each sector
         # given an "ideal" configuration. A Dirichlet distribution works well for this case.
-        jval = cfg.concavity_simplex_alpha
-        alpha_T = [jval, jval, 1.]
-        alpha_Y = [jval, 1., 1.]
-        for i, split in enumerate(splits):
-            d = T_junction_simplex(pie, histogram, split, forkC)
-            simplex_likelihoods[i] = dirichlet.pdf(d, alpha_T)
-            output[keys[i]]['concavity_simplex'] = d
-        start_y = len(splits)
-        d = Y_junction_simplex(pie, histogram, c)
-        pY = dirichlet.pdf(d, alpha_Y)
-        for i in range(3):
-            output[keys[start_y + i]]['concavity_simplex'] = d
-            simplex_likelihoods[start_y + i] = pY
+        if cfg.use_simplex:
+            jval = cfg.concavity_simplex_alpha
+            alpha_T = [jval, jval, 1.]
+            alpha_Y = [jval, 1., 1.]
+            for i, split in enumerate(splits):
+                d = T_junction_simplex(pie, histogram, split, forkC)
+                simplex_likelihoods[i] = dirichlet.pdf(d, alpha_T)
+                output[keys[i]]['concavity_simplex'] = d
+            start_y = len(splits)
+            d = Y_junction_simplex(pie, histogram, c)
+            pY = dirichlet.pdf(d, alpha_Y)
+            for i in range(3):
+                output[keys[start_y + i]]['concavity_simplex'] = d
+                simplex_likelihoods[start_y + i] = pY
+        else:
+            simplex_likelihoods = np.ones_like(scores)
 
         # Non-weighted (breaks for some cases, such as Impact Q, where influence of association is excessive)
         # scores = scores*simplex_likelihoods*psmoothness
@@ -4129,7 +4169,7 @@ class PathBuilder:
                     )
                 )
                 im = np.array(imd[0])
-                ctrs = find_contours(im)
+                ctrs = imaging.find_contours(im)
                 if ctrs:
                     ctrs = geom.affine_mul(inv_mat, ctrs)
                 if smooth > 0:

@@ -609,6 +609,7 @@ class FeatureSkeleton:
         self.CoM = np.mean([disks[n].center for n in self.MA.nodes()], axis=0)
         self.perimeter = np.max([geom.chord_length(P, closed=True) for P in shape])
 
+        self.normals = np.hstack([geom.normals_2d(P, closed=True) for P in self.shape])
         # Precompute delaunay edge lengths (for stick_out_delaunay function)
         delu_edge_lengths = {}
         delu = MA.graph['delu']
@@ -1044,6 +1045,16 @@ class FeatureSkeleton:
         return (fi, name), self.csf_segments[fi][name]
     #endf
 
+    def csf_key_and_segment_indices(self, i):
+        # sanity check, should not happen
+        if self.outline_to_csf_segments[i] is None:
+            # pdb.set_trace()
+            return 0, []
+
+        fi, name = self.outline_to_csf_segments[i]
+        return (fi, name), self.csf_segment_indices[fi][name]
+    #endf
+
     def assign_outline_features(self):
         ''' Assign CSFs to outline
             for each feature, we compute approximate tangent directions on each side of the contact arc (defined by two anchor points)
@@ -1095,6 +1106,7 @@ class FeatureSkeleton:
 
 
         self.csf_segments = []
+        self.csf_segment_indices = []
 
         for feature_index, f in enumerate(features):
             a, b = f.anchors
@@ -1110,7 +1122,10 @@ class FeatureSkeleton:
             self.csf_segments.append(dict(contact=f.contact,
                                           support_left=f.support[0],
                                           support_right=f.support[1]))
-
+            # And indices (for normals)
+            self.csf_segment_indices.append(dict(contact=f.contact_inds,
+                                          support_left=f.support_inds[0],
+                                          support_right=f.support_inds[1]))
             for j in range(m):
                 k = (ja + j)%n
                 contact_inds.append(flat.flat_index(i, k))
