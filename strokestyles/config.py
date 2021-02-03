@@ -38,7 +38,7 @@ cfg.max_crossing_angle = 70.        # <- Maximum allowed angle between two split
 cfg.path_sample_smooth = 0 # spline smoothing coefficient for constructing paths
 cfg.adjusted_weight = 0.1 # weight for adjusted spine positions
 
-cfg.junction_association_weight = 0.4 #0.3 #3 #0.5 # 0.25 # Weight of the the smoothing term when detecting topological junctions
+cfg.junction_association_weight = 0.2 #4 #0.3 #3 #0.5 # 0.25 # Weight of the the smoothing term when detecting topological junctions
 cfg.distance_falloff = 30 # Distance falloff term for exponential chamfer distance
 
 # Concavity term
@@ -57,7 +57,7 @@ cfg.predict_weight = 1.75
 # Junction type weights (lower value reduces likelihood of match)
 cfg.T_junction_weight = 1.0
 cfg.Y_junction_weight = 1.0
-cfg.null_junction_weight = 0.95 # Check Regensburg F,R, for examples where the weight is useful.
+cfg.null_junction_weight = 0.8 #0.95 # Check Regensburg F,R, for examples where the weight is useful.
 
 
 cfg.loaded = False

@@ -181,7 +181,7 @@ def draw_cover(output):
 
     imdraw1, imdraw2 = b['im1'], b['im2']
     support_segs = output['support']
-    segs = b['paths']
+    paths = b['paths']
 
     src = (np.array(imdraw1[0]) > 0).astype(float)
     dst = (np.array(imdraw2[0]) > 0).astype(float)
@@ -210,11 +210,12 @@ def draw_cover(output):
     S = [geom.affine_mul(rast.mat, P) for P in rast.Sd.shape]
     plut.stroke_shape(S, "k", closed=True, linewidth=0.25)
 
-    if segs:
-        for seg in segs:
-            seg = rast.sample_segment(seg)
-            Sp = geom.affine_mul(rast.mat, sd.segments_to_polylines([seg]))
-            plut.stroke_shape(Sp, "r", closed=False, linewidth=0.75)
+    if paths:
+        for segs in paths:
+            for seg in segs:
+                seg = rast.sample_segment(seg)
+                Sp = geom.affine_mul(rast.mat, sd.segments_to_polylines([seg]))
+                plut.stroke_shape(Sp, "r", closed=False, linewidth=0.75)
 
     # for seg in support_segs:
     #     P = geom.affine_mul(rast.mat, seg)

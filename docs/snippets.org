@@ -18,7 +18,6 @@ import matplotlib.pyplot as plt
 #+END_SRC
 
 #+RESULTS:
-: autograff
 
 * Scoring
 ** Weighted likelihood
@@ -80,6 +79,371 @@ plut.show()
 :END:
 
 
+
+** (non)Oriented chamfer matching
+#+BEGIN_SRC jupyter-python :session py
+import csfs.casa as casa
+import strokestyles.feature_skeleton as fs
+import strokestyles.stroke_decomposition as sd
+import strokestyles.common as cmn
+import strokestyles.config as config
+import strokestyles.debug_plot as dp
+reload(dp)
+reload(sd)
+
+load_font = True
+
+if load_font:
+    data_path = lambda f: os.path.join(os.path.expanduser("~/Dropbox/fontdata"), f)
+    font_db = ttf.FontDatabase(data_path('fonts'))
+    entries = [dict(name=('Ultra Regular', 'A'), Sd=None, Sd_pre=None)]
+else:
+    data_path = lambda f: os.path.join(os.path.expanduser("~/Dropbox/fontdata/svg/junctions"), f)
+    entries = [dict(name='t2.svg', Sd=None, Sd_pre=None)]
+
+mfig = plut.MultiFigure()
+mfig.begin()
+for entry in entries:
+    mfig.add_subplot()
+    plt.title(str(entry['name']))
+    if load_font:
+        Sd =  sd.create_stroke_decomposition((font_db, *entry['name']), label_junctions=False)
+    else:
+        Sd =  sd.create_stroke_decomposition(data_path(entry['name']), label_junctions=False)
+    entry['Sd_pre'] = copy.deepcopy(Sd)
+    output = {}
+    Sd.label_junctions(output=output)
+    entry['Sd'] = Sd
+    entry['output'] = output
+    Sd.draw_shape_and_skeleton(draw_features=False, draw_spokes=False)
+    fs.draw_forks(Sd.fskel, draw_ids=True)
+    for f in Sd.features:
+        plut.fill_circle(f.pos, 6, 'r')
+    #Sd.paths.draw_paths()
+    print([n for n in Sd.MA.nodes() if Sd.MA.degree(n) > 2])
+    plut.setup(axis=True)
+mfig.end()
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+: Computing voronoi skeleton: elapsed time 159.628
+: Computing concavities and convexities: elapsed time 438.719
+: [11, 58, 99, 402, 627, 686, 745, 800, 820, 906, 917, 934]
+[[file:./.ob-jupyter/90d66b8489c61d46b008648b9d89baeab00602ae.png]]
+:END:
+
+#+BEGIN_SRC jupyter-python :session py
+
+entry = entries[0]
+#fork, kind = 567, 't0'
+#fork, kind = 1235, 'y0'
+fork, kind = 800, 'y1' #Old London', 'X'
+Sd = entry['Sd']
+
+output = entry['output']['junctions'][fork][kind]
+im = np.array(output['bmp_comp']['im2'][0])
+outline_segments = output['support']
+normals = output['support_normals']
+rast = output['bmp_comp']['rast']
+
+dist = distance_transform_exp(im, 20) # output['chamfer_im']
+
+plut.figure(3,3)
+plt.imshow(dist, cmap='turbo') # + edgemap)
+for P, N in zip(outline_segments, normals):
+    P = geom.affine_mul(rast.mat, P)
+    plut.plot(P, 'w', linewidth=1)
+    for i in range(P.shape[1]):
+        t = -N[:,i] #geom.perp(N[:,i])
+        plut.draw_line(P[:,i], P[:,i] + t*20, 'k')
+
+plut.setup(ydown=False)
+plt.show()
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+# [goto error]
+:
+: NameErrorTraceback (most recent call last)
+: <ipython-input-8-934a17adf4bd> in <module>
+:      11 rast = output['bmp_comp']['rast']
+:      12
+: ---> 13 dist = distance_transform_exp(im, 20) # output['chamfer_im']
+:      14
+:      15 plut.figure(3,3)
+:
+: NameError: name 'distance_transform_exp' is not defined
+:END:
+
+Trying to adapt this from matlab:
+https://github.com/youyexie/Chess-Piece-Recognition-using-Oriented-Chamfer-Matching-with-a-Comparison-to-CNN/blob/master/recognition.m
+
+To make things fun OpenCV does not return coordinates of closest pixels in DT but "labels":
+https://stackoverflow.com/questions/26421566/pixel-indexing-in-opencvs-distance-transform
+
+Found a solution here https://github.com/alkasm/cvtools
+
+#+BEGIN_SRC jupyter-python :session py
+from autograff.utils import perf_timer
+import cv2
+
+def rasterize_edges(rast, outline):
+    im, draw = rast.create_image()
+    outline = geom.affine_mul(rast.mat, outline)
+    for P in outline:
+        P = P.T
+        draw.line([tuple(p) for p in P], width=1, fill=255)
+    return cv2.threshold(np.array(im),127,255,cv2.THRESH_BINARY)[1] #
+
+def template_coords_and_gradients(output):
+    rast = output['bmp_comp']['rast']
+    segments = output['support']
+    normals = output['support_normals']
+
+    pmap = np.zeros((rast.raster_size, rast.raster_size)).astype(np.uint8)
+    dxt = np.zeros((rast.raster_size, rast.raster_size))
+    dyt = np.zeros((rast.raster_size, rast.raster_size))
+
+    for P, N in zip(segments, normals):
+        iseg = geom.affine_mul(rast.mat, P).T.astype(int)
+        for k, (j,i) in enumerate(iseg):
+            pmap[i,j] = 255
+            d = N[:,k] #geom.perp(N[:,k]) to test
+            dxt[i,j] = d[0]
+            dyt[i,j] = d[1]
+    return pmap, dxt, dyt
+
+def distance_transform(edgemap, get_inds=True):
+    ''' Distance transform of an edge image (e.g. created with Canny)
+    Returns distance map, and an array of (flat) indices to closest coordinate
+    '''
+    flip = ~edgemap #cv2.threshold(edgemap, 0, 255, cv2.THRESH_BINARY_INV)[1]
+    d, lbl = cv2.distanceTransformWithLabels(flip, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+
+    # Faster
+    if get_inds:
+        idx = np.copy(lbl)
+        idx[flip > 0] = 0
+        place = np.argwhere(idx > 0)
+        near = place[lbl - 1, :]
+        idx = near[:, :, 0]*flip.shape[1] + near[:,:,1]
+        return d, idx
+
+    # # phew, sloooow
+    # idx = np.zeros(edgemap.shape, dtype=np.intp)
+    # idx_func = np.flatnonzero
+    # for l in np.unique(lbl):
+    #     mask = lbl == l
+    #     idx[mask] = idx_func(edgemap * mask)
+    # r
+    return d
+
+def test_dt_indices(template, idx):
+    It = template > 0
+    h, w = template.shape
+    coords = sum([[np.array([j,i]) for j in range(w)] for i in range(h)], [])
+    for i in range(h):
+        for j in range(w):
+            if template[i,j] > 0:
+                k = Id[i,j]
+                p = np.array([j, i])
+                q = coords[k] # + [10,0]
+                plut.draw_line(p, q, 'w')
+
+def chamfer_distance(dist, template):
+    I = template > 0
+    return np.sum(dist[I])
+
+def normalized_gradients(edgemap):
+    dx = cv2.Sobel(edgemap, cv2.CV_64F, 1, 0) # Find x and y gradients
+    dy = cv2.Sobel(edgemap, cv2.CV_64F, 0, 1)
+    mag = np.sqrt(dx**2.0 + dy**2.0)
+    mag[mag==0] = 1
+    return dx/mag, dy/mag
+
+def oriented_distance(Id, dx, dy, template, dxt, dyt):
+    # linear indices of template
+    It = np.hstack(template > 0)
+    # closest indices in input
+    I = np.hstack(Id)[It]
+    # Input orientations
+    ux = np.hstack(dx)[I]
+    uy = np.hstack(dy)[I]
+    # Template orientations
+    uxt = np.hstack(dxt)[It]
+    uyt = np.hstack(dyt)[It]
+
+    # cosine
+    d = uxt*ux + uyt*uy
+    dphi = np.arccos(np.abs(d))
+
+    return np.sum(dphi)
+
+def oriented_chamfer(dist, Id, dx, dy, template, dxt, dyt, lambd, tau=30):
+    n = np.sum(template)/np.max(template)
+    dist = np.minimum(dist, tau)
+    d_cham = chamfer_distance(dist, template) / (tau*n)
+    d_orient = oriented_distance(Id, dx, dy, template, dxt, dyt) / ((np.pi/2)*n)
+    return (1-lambd)*d_cham + lambd*d_orient
+
+def distance_transform_exp(im, sigma):
+    edgemap = ~cv2.Canny(im, 200, 255)
+    dim = np.exp(-(1./sigma)*cv2.distanceTransform(edgemap, cv2.DIST_L2, 5))
+    return dim
+
+def exponential_chamfer_score(dist, template, sigma=30):
+    dexp = np.exp(-(1./sigma)*dist)
+    print(np.max(dexp))
+    I = template>0
+    return np.sum(dexp[I]) / np.count_nonzero(I)
+
+mfig = plut.MultiFigure()
+mfig.begin()
+
+entry = entries[0]
+#fork, kind = 567, 't0'
+#fork, kind = 1235, 'y0'
+fork = 800
+Sd = entry['Sd']
+kinds = ['blunt', 'null'] #, 'y1', 't0']
+
+for kind in kinds:
+    mfig.add_subplot()
+    output = entry['output']['junctions'][fork][kind]
+    im = np.array(output['bmp_comp']['im2'][0])
+    outline_segments = output['support']
+    normals = output['support_normals']
+    rast = output['bmp_comp']['rast']
+
+    edgemap = cv2.Canny(im, 200, 255)
+    #template = rasterize_edges(rast, outline_segments)
+    template, dxt, dyt = template_coords_and_gradients(output)
+    with perf_timer('Dt labelling:') as tt:
+        dist, Id = distance_transform(edgemap) #template)
+    dx, dy = normalized_gradients(~im)
+    with perf_timer('Chamfer:') as tt:
+        score = oriented_chamfer(dist, Id, dx, dy, template, dxt, dyt, 0.5) # chamfer_distance(dist, template)
+    p = np.exp(-score) #1. / (1 + np.exp(-score))
+    se = exponential_chamfer_score(dist, template)
+    print(se)
+
+    #plut.figure(3,3)
+    plt.title("%s $s=%.3f$ $p=%.3f$"%(kind, score, p))
+    plt.imshow(dist, cmap='turbo') # + edgemap)
+    h, w = dx.shape
+
+    for P in outline_segments:
+        P = geom.affine_mul(rast.mat, P)
+        plut.plot(P, 'w')
+
+    if kind[0] == 't':
+        a, b = output['jun'].C
+        plut.draw_line(geom.affine_mul(rast.mat,
+                                       Sd.fskel.feature_point(a)),
+                       geom.affine_mul(rast.mat,
+                                       Sd.fskel.feature_point(b)), 'c')
+    #test_dt_indices(template, Id)
+
+    # for i in range(h):
+    #     for j in range(w):
+    #         if not template[i,j]:
+    #             continue
+    #         p = np.array([j, i])
+    #         plut.draw_line(p, p + [dxt[i,j]*20, dyt[i,j]*20], 'r', alpha=0.5)
+    # for i in range(h):
+    #     for j in range(w):
+    #         if not edgemap[i,j]:
+    #             continue
+    #         p = np.array([j, i])
+    #         plut.draw_line(p, p + [dx[i,j]*20, dy[i,j]*20], 'w', alpha=0.5)
+    # for P in outline_segments:
+    #            plut.plot(geom.affine_mul(rast.mat, P), 'w', linewidth=1)
+    plut.setup(ydown=False)
+mfig.end()
+#plut.show()
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+: Dt labelling:: elapsed time 10.673
+: Chamfer:: elapsed time 5.721
+: 1.0
+: 0.9435502254601681
+: Dt labelling:: elapsed time 10.594
+: Chamfer:: elapsed time 4.564
+: 1.0
+: 0.9102702863288649
+[[file:./.ob-jupyter/4d0e7a2182a5ef96b58f35d194851d4d4c93c422.png]]
+:END:
+
+#+BEGIN_SRC jupyter-python :session py
+import cv2
+def distance_transform_exp(im, sigma):
+    edgemap = ~cv2.Canny(im, 200, 255)
+    dim = np.exp(-(1./sigma)*cv2.distanceTransform(edgemap, cv2.DIST_L2, 5))
+    return dim
+
+def compute_chamfer_score(rast, dist, outline_segments):
+    visited = np.zeros_like(dist).astype(int)
+    n = 0
+    d = 0.0
+    if not segs:
+        return 1
+    for P in outline_segments:
+        P = geom.affine_mul(rast.mat, P).T
+        for p in P:
+            j, i = p.astype(int)
+            if not visited[i,j]:
+                #d += dist[i,j]
+                d += dist[i,j]**2
+                visited[i,j] = 1
+                n += 1
+
+    #return (1./3) * np.sqrt(d/n)
+    return d/n
+
+def compute_shape_score(rast, im, outline_segments):
+    ''' This is based on the conventional chamfer distance, but oriented chamfer distance should be better,
+    and possibly avoid the need for considering a good continuation score.
+    '''
+    dist = distance_transform_exp(im, cfg.distance_falloff)
+    # brk()
+    return compute_chamfer_score(rast, dist, outline_segments), dist
+#+END_SRC
+
+#+RESULTS:
+
+
+
+Show gradients
+#+BEGIN_SRC jupyter-python :session py
+def imgradientxy(edgemap):
+    dx = cv2.Sobel(edgemap, cv2.CV_64F, 1, 0) # Find x and y gradients
+    dy = cv2.Sobel(edgemap, cv2.CV_64F, 0, 1)
+    return dx, dy
+
+def imgradient(edgemap):
+    dx, dy = imgradientxy(edgemap)
+    mag = np.sqrt(dx**2.0 + dy**2.0)
+    mag[mag==0] = 1
+    return np.arctan2(dy/mag, dx/mag)
+
+edgemap = ~cv2.Canny(im, 200, 255)
+grad = imgradient(edgemap)
+plut.figure(3,3)
+plt.imshow(grad, cmap='turbo') # + edgemap)
+#for P in outline_segments:
+#            plut.plot(geom.affine_mul(rast.mat, P), 'w', linewidth=1)
+
+plut.show()
+
+
+#+END_SRC
+
+#+RESULTS:
+[[file:./.ob-jupyter/d0e4f400952a9abe0b26be815dae58fac52e4616.png]]
 
 * Geometry
 ** Split gestalt robustness
