@@ -653,18 +653,18 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
         # endif
     # endfor split combs
     
-    # exterior splits, do not have a protruding branch covered by glue
+    # exterior (potentially non-nested) split pairs,
+    # do not have a protruding branch covered by crossing path of another pair
     split_protruding = {}
     exterior_splits = set()
     for si in crossing_graph.nodes():
         split = splits[si]
-        P = set(split.protruding)
+        P = set(split.protruding[1:])
         split_protruding[si] = P
         if P - glue:
             exterior_splits.add(si)
             
-    # Test all combination of splits that have degree 1 in the crossing graph
-    # or are exterior
+    # Test all combination of splits that are exterior
     unnested_splits = [si for si in crossing_graph.nodes()
                        if si in exterior_splits] # or crossing_graph.degree(si)==1 ]
     # ligature-5.svg for an example where the degree 1 heuristic breaks
@@ -697,8 +697,6 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
     discarded = set()
     parsed_forks = set()
 
-    Sd.crossing_glue = set()
-    Sd.crossing_branches = set()
 
     debug_print("%d potential pairs" % len(pairs))
 
@@ -709,15 +707,17 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
     protruding_nodes = [] #set()
     splits_debug = []
 
+    crossing_glue = set()
 
+    # brk()
     for i, (si, sj) in enumerate(pairs):
         # Check if nested, that is if protruding branch is covered from
         # a previously identified crossing path
         # if pair(si, sj) == pair(frozenset({11, 21}), frozenset({32, 13})):
         #     brk()
-        if not split_protruding[si] - Sd.crossing_glue:
+        if not split_protruding[si] - crossing_glue:
             continue
-        if not split_protruding[sj] - Sd.crossing_glue:
+        if not split_protruding[sj] - crossing_glue:
             continue
 
         #brk()
@@ -754,13 +754,16 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
         for nodes in protruding_nodes:
             if not nodes - glue:
                 nested = True
-                #brk()
+                # brk()
                 break
 
         #if pair([frozenset({17, 12}), frozenset({24, 4})]) == pair([si, sj]):
-
+        #brk()
         if nested:
             continue
+
+        crossing_glue |= glue
+
         # Now update the protrusions for this crossing
         protruding_nodes += [split_protruding[si], split_protruding[sj]]
         splits_debug += [(si, sj), (si, sj)]
@@ -819,6 +822,9 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
     crossing_to_path_bids = []
     for jun, connection, branch_path in crossings_connections_paths:
         crossing_to_path_bids.append(set([BID(b) for b in branch_path]))
+
+    Sd.crossing_glue = set()
+    Sd.crossing_branches = set()
 
     for i, (jun, connection, branch_path) in enumerate(crossings_connections_paths):
 
@@ -3629,13 +3635,21 @@ class PathBuilder:
         for i, branch in enumerate(branches):
             self.branches[BID(branch)] = branch
 
+        # precompute all branch lengths
+        # this will be used to compute shortest paths,
+        # since less branches does not mean a shorter path, see branch_path(..)
+        branch_lengths = {}
+        for branch in branches:
+            branch_lengths[BID(branch)] = branch_length(Sd, branch)
+
         # Fork graph - to find paths along branches
         self.fork_graph = nx.Graph()
         for branch in branches:
             self.fork_graph.add_node(BID(branch))
             for n in [branch[0], branch[-1]]:
                 if Sd.MA.degree(n) > 2:
-                    self.fork_graph.add_edge(BID(branch), n)
+                    bid = BID(branch)
+                    self.fork_graph.add_edge(bid, n, length=branch_lengths[bid])
 
         MA = Sd.MA
         disks = MA.graph["disks"]
@@ -3682,7 +3696,9 @@ class PathBuilder:
             debug_print("No node in fork graph")
             return []
 
-        path = nx.shortest_path(self.fork_graph, na, nb)
+        # Weight the shortest path by branch length
+        # (see Hanzi 38409, and label_crossings(..), for an example where num nodes breaks)
+        path = nx.shortest_path(self.fork_graph, na, nb, weight='length')
         return [self.branches[n] for n in path if type(n) == frozenset]
 
     def is_segment_visited(self, seg):
