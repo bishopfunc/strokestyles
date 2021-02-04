@@ -1621,11 +1621,6 @@ def debug_image(im):
     plt.imshow(im, cmap='viridis')
     plut.show()
 
-def distance_transform_exp(im, sigma):
-    edgemap = 255 - cv2.Canny(im, 200, 255)
-    dim = np.exp(-(1./sigma)*cv2.distanceTransform(edgemap, cv2.DIST_L2, 5))
-    return dim
-
 def template_coords_and_gradients(rast, segments, normals):
     pmap = np.zeros((rast.raster_size, rast.raster_size)).astype(np.uint8)
     dxt = np.zeros((rast.raster_size, rast.raster_size))
@@ -1640,24 +1635,6 @@ def template_coords_and_gradients(rast, segments, normals):
             dyt[i,j] = d[1]
     return pmap, dxt, dyt
 
-def compute_chamfer_score(rast, dist, segs, normals):
-    visited = np.zeros_like(dist).astype(int)
-    n = 0
-    d = 0.0
-    if not segs:
-        return 1
-    for seg in segs:
-        P = geom.affine_mul(rast.mat, seg).T
-        for p in P:
-            j, i = p.astype(int)
-            if not visited[i,j]:
-                #d += dist[i,j]
-                d += dist[i,j]**2
-                visited[i,j] = 1
-                n += 1
-
-    #return (1./3) * np.sqrt(d/n)
-    return d/n
 
 def compute_shape_score(rast, im, segs, normals):
     ''' This is based on the conventional chamfer distance, but oriented chamfer distance should be better,
@@ -1678,9 +1655,6 @@ def compute_shape_score(rast, im, segs, normals):
     else:
         p = imaging.exp_chamfer_score(dist, template, cfg.distance_falloff)
     return p, dist
-    #dist = distance_transform_exp(im, cfg.distance_falloff)
-    # brk()
-    return compute_chamfer_score(rast, dist, segs), dist
 
 def compute_score(rast, im1, im2, segs, normals, alpha, output={}):
     score_cover = rast.score(im1, im2, imaging.recall)
@@ -1712,6 +1686,41 @@ def average_concavity_distance(Sd, fork, C):
         dists.append(geom.distance(disks[fork].center, Sd.fskel.feature_point(c)))
     return np.mean(dists)
 
+# Stroke masking utils
+def oriented_mask(pos, side, down, half_w, half_h):
+    a = pos - side*half_w
+    b = pos + side*half_w
+    c = b + down*half_h
+    d = a + down*half_h
+    return np.array([a, b, c, d]).T
+
+def protruding_mask(pos, seg_left, seg_right, d, r):
+    sides = []
+    for seg in [seg_left, seg_right]:
+        sides.append([])
+        for disk in seg:
+            sides[-1].append(disk.p)
+            if geom.distance(pos, disk.p) > r:
+                break
+
+    P = sides[0][::-1] + sides[1]
+    P.append(P[-1] + d*r)
+    P.append(P[0] + d*r)
+    return np.array(P).T
+
+def blunt_mask(p, r, a, b, d):
+    P = [a, b]
+    P.append(P[-1] + d*r*1.1)
+    P.append(P[0] + d*r*1.1)
+    return np.array(P).T
+
+def create_side_stroke_mask(p, t, other_t, r, other_r):
+    l = abs(np.sin(geom.angle_between(t, other_t)))
+    a = p + t * (other_r/l) - other_t * (r / l)
+    b = p + t * (other_r/l) + other_t * (r / l)
+    c = b + t * r*2
+    d = a + t * r*2
+    return np.array([a, b, c, d]).T
 
 def blunt_tip(rast, fork, pie, saliency, c, forkC, splits, output={}):
     Sd = rast.Sd
@@ -1858,11 +1867,9 @@ def null_junction(rast, fork, pie, saliency, c, forkC, splits, output={}):
 
     merged = merge_segment_pair(*segments)
 
-
     path = Sd.paths.path_with_replacements(
         segments_and_hierarchy[1][0][::-1] + segments_and_hierarchy[2][0], segments
     )
-
 
     output['hpl'] = (pl, tl)
     output['hpr'] = (pr, tr)
@@ -2071,16 +2078,6 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
             segments[0][: len(ligl)] = straighten_segment(segments[0][: len(ligl)])
         if ligr:
             segments[1][: len(ligr)] = straighten_segment(segments[1][: len(ligr)])
-
-        # "miter" masking helper
-        def create_side_stroke_mask(p, t, other_t, r, other_r):
-            l = abs(np.sin(geom.angle_between(t, other_t)))
-            a = p + t * (other_r/l) - other_t * (r / l)
-            b = p + t * (other_r/l) + other_t * (r / l)
-            c = b + t * r*2
-            d = a + t * r*2
-            return np.array([a, b, c, d]).T
-
 
         im1 = rast.create_image()
         im2 = rast.create_image()
@@ -2631,33 +2628,6 @@ def local_outline_segments(Sd, rast, mask_image, branches, C):
 
     return segments, normals
 
-def oriented_mask(pos, side, down, half_w, half_h):
-    a = pos - side*half_w
-    b = pos + side*half_w
-    c = b + down*half_h
-    d = a + down*half_h
-    return np.array([a, b, c, d]).T
-
-
-def protruding_mask(pos, seg_left, seg_right, d, r):
-    sides = []
-    for seg in [seg_left, seg_right]:
-        sides.append([])
-        for disk in seg:
-            sides[-1].append(disk.p)
-            if geom.distance(pos, disk.p) > r:
-                break
-
-    P = sides[0][::-1] + sides[1]
-    P.append(P[-1] + d*r)
-    P.append(P[0] + d*r)
-    return np.array(P).T
-
-def blunt_mask(p, r, a, b, d):
-    P = [a, b]
-    P.append(P[-1] + d*r*1.1)
-    P.append(P[0] + d*r*1.1)
-    return np.array(P).T
 
 
 def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split, pie):
