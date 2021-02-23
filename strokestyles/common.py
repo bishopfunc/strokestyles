@@ -198,7 +198,9 @@ def load_glyph(db, font_index, char, size=150, resample=True):
                       'width': db.char_width(font_index, char), 
                       'ratio': ratio, 
                       'target_size': size,
-                      'type': 'ttf'}
+                      'type': 'ttf',
+                      'id': font_index,
+                      'char': char}
 
 
     except (KeyError, IOError) as err:
@@ -361,7 +363,10 @@ def load_svg(path, size, flip_y=True, union=True):
                   'width': size, 
                   'ratio': ratio, 
                   'target_size': size,
-                  'type': 'svg'}
+                  'type': 'svg',
+                  'id': utils.filename_without_ext(path),
+                  'char': ' '}
+
     if union:
         glyph_data['original_shapes'] = Sorig
         
