@@ -25,7 +25,7 @@ from autograff.graph import (graph_branches,
                              remove_node_safe,
                              remove_edge_safe,
                              traverse_directed_nodes)
-
+import autograff.geom.comp_geom as cgeom
 import autograff.plut as plut
 import autograff.geom as geom
 import autograff.utils as utils
@@ -58,6 +58,7 @@ cfg.debug_fork_assignements = True
 cfg.multi_pass_draw = True
 
 cfg.fork_subset = set() # <- debug only
+cfg.use_planar_sectors = True
 
 pair = lambda a, b: frozenset([a, b])
 
@@ -128,7 +129,7 @@ class ForkPie:
                                  {branch_key(incident[I[i]]): (i)%len(I) for i in range(len(I))}]
 
         # Map from branch key to spokes
-        self.spokes = {branch_key(incident[I[i]]): spokes[i] for i in range(len(I))}
+        self.spokes = spokes
         self.sectors = [(self.sorted_angles[i], self.sorted_angles[(i+1)%len(I)]) for i in range(len(I))]
         self.sector_angle = [sector_angle(th1, th2) for th1, th2 in self.sectors]
 
@@ -148,7 +149,23 @@ class ForkPie:
         self.key_to_branch = {branch_key(branch):branch for branch in incident}
         self.incident_branches = [incident[I[i]] for i in range(len(I))]
         self.sector_indices = {branch_key(incident[I[i]]):i for i in range(len(I))}
+
+        if cfg.use_planar_sectors:
+            self.sector_polygons = [self.sector_visibility_polygon(i) for i in range(3)]
+            self.sector_rasters = []
+            for P in self.sector_polygons:
+                im, mat = rasterize_shape([P], 512, src_rect=fskel.rect)
+                self.sector_rasters.append(im)
+            self.sector_mat = mat
+
     #endf
+
+    def sector_visibility_polygon(self, i):
+        p = self.sector_arc_midpoint(i, 0.5)
+        P = cgeom.visibility_polygon_vertices(p, self.fskel.planar_map)
+        if P:
+            return np.array(P).T
+        return np.zeros((2,0))
 
     def spoke(self, branch):
         return self.spokes[branch_key(branch)]
@@ -161,15 +178,28 @@ class ForkPie:
 
     def is_feature_in_sector(self, f, index):
         p = self.fskel.feature_point(f)
-        th1, th2 = self.sectors[index]
-        return point_in_circular_sector(p, self.center, th1, th2)
+        return self.is_point_in_sector(p, index)
+
+    def is_point_in_sector(self, p, index):
+        if cfg.use_planar_sectors:
+            im = self.sector_rasters[index]
+            p = geom.affine_mul(self.sector_mat, p).astype(int)
+            return im[p[1], p[0]] > 0
+
+            P = self.sector_polygons[index]
+            if not P.shape[1]:
+                return False
+            return geom.point_in_poly(p, P)
+        else:
+            th1, th2 = self.sectors[index]
+            return point_in_circular_sector(p, self.center, th1, th2)
     #endf
 
     def get_feature_sector(self, f):
         for i in range(3):
             if self.is_feature_in_sector(f, i):
                 return i
-        assert(False)
+        return None
     #endf
 
     def are_all_branches_incident(self, branches):
@@ -201,28 +231,33 @@ class ForkPie:
 
     def is_point_in_adjacent_sector(self, p, branch, side=1): # 1 is default for adjacent in order of traversal
         if side > 1:
-            th1, th2 = self.sectors[self.opposite_sectors[branch_key(branch)]]
+            return self.is_point_in_sector(p, self.opposite_sectors[branch_key(branch)])
+            #th1, th2 = self.sectors[self.opposite_sectors[branch_key(branch)]]
         else:
-            th1, th2 = self.sectors[self.adjacent_sectors[side][branch_key(branch)]]
-        return point_in_circular_sector(p, self.center, th1, th2)
+            return self.is_point_in_sector(p, self.adjacent_sectors[side][branch_key(branch)])
+            #th1, th2 = self.sectors[self.adjacent_sectors[side][branch_key(branch)]]
+        #return point_in_circular_sector(p, self.center, th1, th2)
     #endf
 
-    def get_feature_opposite_branch(self, c):
-        B = [b for b in self.incident_branches if self.is_feature_in_opposite_sector(c, b)]
-        return B[0]
+    def is_point_in_opposite_sector(self, p, branch):
+        return self.is_point_in_sector(p, self.opposite_sectors[branch_key(branch)])
+        #th1, th2 = self.sectors[self.opposite_sectors[branch_key(branch)]]
+       # return point_in_circular_sector(p, self.center, th1, th2)
     #endf
 
     def is_feature_in_opposite_sector(self, c, branch, use_center=True):
-        if use_center:
+        if use_center and not cfg.use_planar_sectors:
             p = self.fskel.features[c].center
         else:
             p = self.fskel.feature_point(c)
         return self.is_point_in_opposite_sector(p, branch)
     #endf
-
-    def is_point_in_opposite_sector(self, p, branch):
-        th1, th2 = self.sectors[self.opposite_sectors[branch_key(branch)]]
-        return point_in_circular_sector(p, self.center, th1, th2)
+    #
+    def get_feature_opposite_branch(self, c):
+        B = [b for b in self.incident_branches if self.is_feature_in_opposite_sector(c, b)]
+        if not B:
+            return None
+        return B[0]
     #endf
 
     def get_opposite_sector_angle(self, branch):
@@ -250,6 +285,12 @@ class ForkPie:
         fill_circular_sector(self.center, self.r, th1, th2, clr, alpha=0.5)
         stroke_circular_sector(self.center, self.r, th1, th2, 'k', linewidth=2.) #plut.default_color(i))
     #endf
+
+    def sector_arc_midpoint(self, id, amt=1.):
+        th1, th2 = self.sectors[id]
+        r = min(np.linalg.norm(self.spokes[id]),
+                np.linalg.norm(self.spokes[(id+1)%3]))
+        return sector_arc_midpoint(self.center, r, th1, th2)
 
     def draw_sector(self, id, amt, clr, alpha=1., linewidth=0.75):
         if type(id) == list:
@@ -309,6 +350,13 @@ def mod_2pi(th):
     return 2 * np.pi * (u - np.floor(u + 0.5))
 #end
 
+
+def sector_arc_midpoint(center, r, theta1, theta2):
+    dth = theta2 - theta1
+    if dth < 0:
+        dth = dth + np.pi*2
+    th = mod_2pi(theta1 + 0.5*dth)
+    return center + [np.cos(th)*r, np.sin(th)*r]
 
 def fill_circular_sector(center, r, theta1, theta2, clr, alpha=1., n=100):
     ''' Fill a circular sector, assumes positive offset between angles'''
@@ -377,7 +425,10 @@ def get_incident_radial_angles_sorted(fskel, fork, sign=1, branches=None, incide
             pos = disks[n].center
             if geom.distance(pos, center) >= r:
                 break
-        spokes.append(geom.normalize(pos - center))
+        if cfg.use_planar_sectors:
+            spokes.append(pos - center)
+        else:
+            spokes.append(geom.normalize(pos - center))
         d = pos - center
         theta = np.arctan2(d[1], d[0])
         if theta < 0:
@@ -572,6 +623,22 @@ def shortest_path_safe(MA, a, b):
 
     return []
 
+def debug_branch(fskel, branch, MA=None):
+    plt.clf()
+    plut.figure(3, 3)
+    fskel.draw_shape_and_skeleton()
+    if MA is None:
+        MA = fskel.MA
+    disks = MA.graph['disks']
+    points = MA.graph['points']
+    for n in branch:
+        plut.fill_circle(disks[n].center, disks[n].r, "r", alpha=0.5)
+        for p in disks[n].anchors:
+            plut.draw_line(disks[n].center, points[p], 'k')
+    plut.stroke_poly(np.array([disks[n].center for n in branch]).T, "b", closed=False)
+    plut.show()
+
+
 # 8""""8 8"""88 8"""8  8""""
 # 8    " 8    8 8   8  8
 # 8e     8    8 8eee8e 8eeee
@@ -623,6 +690,10 @@ class FeatureSkeleton:
 
         # Precompute branches
         self.branches = graph_branches(self.MA)
+        # brk()
+        # Planar map of interior medial axis
+        # This will be recomputed once we merge forks due to compound splits
+        self.compute_branch_planar_map(self.branches)
 
         # Compute features and assignments
         self.compute_closest_branch_endpoints()
@@ -795,6 +866,13 @@ class FeatureSkeleton:
         return self.fork_branch_concavities[key][side] is not None
     #endf
 
+    def compute_branch_planar_map(self, branches):
+        vpos = self.MA.graph['vpos']
+        branch_shape = [branch_contour(branch, vpos) for branch in branches]
+        self.planar_map = cgeom.compute_planar_map(branch_shape +
+                                    [geom.rect_polyline(geom.scale_rect(self.rect, 1.1), close=True)])
+
+
     def influence_func(self, cos_theta):
         k = cfg.concavity_influence_k
         return np.exp(k*cos_theta-k)
@@ -879,7 +957,6 @@ class FeatureSkeleton:
 
         for pie, f in zip(pies, forks):
             incident = pie.incident_branches #incident_branches(MA, v, branches=branches)
-
             for i in range(3):
                 # branches on the side of this sector
                 branches = pie.get_sector_adjacent_branches(i)
@@ -988,11 +1065,11 @@ class FeatureSkeleton:
 
         is_fork = self.MA.degree(branch[0]) > 2
 
-        ligature = self.ligature_region(C) & set(branch)
-        # ligature = set()
-        # for c in C:
-        #     if (bk, c) in self.ligatures:
-        #         ligature |= self.ligatures[(bk, c)]
+        # ligature = self.ligature_region(C) & set(branch)
+        ligature = set()
+        for c in C:
+            if (bk, c) in self.ligatures:
+                ligature |= self.ligatures[(bk, c)]
 
         # Considering fork only if there is no ligature seems
         # to fix some thick cases such as Impact R
