@@ -1,0 +1,779 @@
+#!/usr/bin/env python3
+from importlib import reload
+import copy
+from collections import namedtuple, defaultdict
+import networkx as nx
+import numpy as np
+import matplotlib.pyplot as plt
+
+from autograff.debug_utils import brk
+from autograff.graph import (
+    remove_node_safe,
+    traverse_directed_nodes,
+    connected_component_subgraphs,
+)
+import autograff.geom as geom
+import autograff.plut as plut
+from autograff.geom.tangent_cover import tangent_cover
+import autograff.imaging as imaging
+
+import strokestyles.feature_skeleton as fs
+import strokestyles.debug_plot as dp
+import strokestyles.junctions as jn
+import strokestyles.config as config
+cfg = config.cfg
+
+def debug_print(s):
+    if cfg.verbose:
+        print(s)
+
+BID = fs.BID
+
+def segment_to_branch_key(seg):
+    return fs.branch_key([p.n for p in seg])
+#endf
+
+def segment_to_bid(seg):
+    return BID([p.n for p in seg])
+#endf
+
+def segments_to_path(segs):
+    # Converts a series of path-segments to a single path
+    if len(segs) == 1:
+        return segs[0]
+    # Note that it is important to always consider the first
+    # disk for segment, since elbows can result in a discontinuous width profile
+    # and glyph export considers the first vertex for the per-segment widths (W entry)
+    path = []
+    for seg in segs[:-1]:
+        path = path + seg[:-1]
+    path = path + segs[-1]
+    return path
+#endf
+
+def branch_to_path(Sd, branch):
+    disks = Sd.MA.graph["disks"]
+    return [[disks[n].center, disks[n].r, n] for n in branch]
+# endf
+
+def sample_segment(seg, ds, smooth_k=0, get_derivatives=False):
+    X = np.array([p.p for p in seg]).T
+    X = np.vstack([X, [p.r for p in seg]])
+
+    X = geom.uniform_sample(X, ds)
+
+    # Uniform sample if we do not have sufficient points
+    n = X.shape[1]
+    if n < 4:
+        X = geom.uniform_sample(X, geom.chord_length(X)/5)
+        n = X.shape[1]
+
+    # Quartic spline
+    X = geom.smoothing_spline(0, X, ds=ds, der=[0,2,3], smooth_k=smooth_k, degree=4) #
+    # Positions and radii
+    Pr = X[0]
+    samples = [PathDisk(x[:2], x[2], None) for x in Pr.T]
+    # Velocity and jerk
+    if get_derivatives:
+        return samples, X[1], X[2]
+    return samples
+
+def segments_to_polylines(segs):
+    return [np.array([p.p for p in seg]).T for seg in segs]
+#endf
+
+
+class PathDisk:
+    '''Adjusted disk of a stroke segment'''
+    def __init__(self, p, r, n, w=1):
+        self.p = p # center
+        self.r = r # radius
+        self.n = n # node in MA graph
+        self.w = w # weight for smoothing
+
+    def __repr__(self):
+        return str((self.p, self.r, self.n, self.w))
+
+class StrokeGraph:
+    def __init__(self, Sd, branches):
+        self.Sd = Sd
+
+        self.branches = {}
+        for i, branch in enumerate(branches):
+            self.branches[BID(branch)] = branch
+
+        # precompute all branch lengths
+        # this will be used to compute shortest paths,
+        # since less branches does not mean a shorter path, see branch_path(..)
+        branch_lengths = {}
+        for branch in branches:
+            branch_lengths[BID(branch)] = Sd.branch_length(branch)
+
+        # Fork graph - to find paths along branches
+        self.fork_graph = nx.Graph()
+        for branch in branches:
+            self.fork_graph.add_node(BID(branch))
+            for n in [branch[0], branch[-1]]:
+                if Sd.MA.degree(n) > 2:
+                    bid = BID(branch)
+                    self.fork_graph.add_edge(bid, n, length=branch_lengths[bid])
+
+        MA = Sd.MA
+        disks = MA.graph["disks"]
+        nodes = list(MA.nodes())
+        self.cur_node = np.max(nodes)
+
+        # segment graph
+        self.G = nx.Graph()  # nodes are indices in self.segments
+        # branch_id -> {segment_ids}
+        self.branch_to_segments = defaultdict(set)
+        # segment_id -> branch_id
+        self.segment_to_branch = {}
+        # segment_id -> segment
+        self.segments = []
+
+        # multitraced segments can have multiple entries in branch_to_segments
+        self.multitraced = set()
+
+        # Disqualified branches are linked to path segments
+        self.disqualified = defaultdict(set)
+        # grouped branches, directed to handle loops
+        self.grouped_directed = set()
+
+        # Create single segments (no forks no junctions)
+        for n in self.fork_graph.nodes():
+            if self.fork_graph.degree(n) == 0:
+                branch = self.branches[n]
+                self.set_segment(self.segment_from_branch(branch))
+
+        self.disqualified_nodes = set()
+        # All disqualified branches, by ID
+        self.disqualified_branches = set()
+    # endf
+
+    def original_segment(self, seg):
+        ''' Convert a segment to its original branch form'''
+        branch = [p.n for p in seg]
+        return self.segment_from_branch(branch)
+
+    def branch_path(self, ba, bb):
+        na = BID(ba)
+        nb = BID(bb)
+        if not self.fork_graph.has_node(na) or not self.fork_graph.has_node(nb):
+            debug_print("No node in fork graph")
+            return []
+
+        # Weight the shortest path by branch length
+        # (see Hanzi 38409, and label_crossings(..), for an example where num nodes breaks)
+        path = nx.shortest_path(self.fork_graph, na, nb, weight='length')
+        return [self.branches[n] for n in path if type(n) == frozenset]
+
+    def is_segment_visited(self, seg):
+        ''' Returns if a segment has been visited/adjuested by a labelled junction'''
+        return segment_to_bid(seg) in self.branch_to_segments
+
+    def is_branch_grouped(self, branch):
+        return (
+            fs.branch_key(branch) in self.grouped_directed
+            or BID(branch) in self.multitraced
+            or BID(branch) in self.disqualified_branches
+        )
+
+    def is_fork_fully_grouped(self, Sd, fork):
+        incident = Sd.fork_incident_branches(fork)
+        for branch in incident:
+            if not self.is_branch_grouped(branch):
+                return False
+        return True
+
+    def is_branch_multitraced(self, branch):
+        return BID(branch) in self.multitraced
+
+    def is_multitraced(self, seg):
+        return segment_to_bid(seg) in self.multitraced
+
+    def is_branch_multitraced(self, branch):
+        return BID(branch) in self.multitraced
+
+    def branch_to_segment(self, bid):
+        ids = list(self.branch_to_segments[bid])
+        return max(ids)
+
+    def set_segment(self, seg):
+        """Adds or replaces a path segment"""
+        self.grouped_directed.add(segment_to_branch_key(seg))
+        # Branch id for segment
+        bid = segment_to_bid(seg)
+        # If the branch is multitraced
+        # or if the segment does not exist yet
+        # add it
+        if bid in self.multitraced or not bid in self.branch_to_segments:
+            sid = len(self.segments)
+            self.segments.append(seg)
+            self.branch_to_segments[bid].add(sid)
+            self.G.add_node(sid)
+        else:
+            # Otherwise just set
+            sid = self.branch_to_segment(bid)  # list(self.branch_to_segments[bid])[-1]
+            self.segments[sid] = seg
+
+        self.segment_to_branch[sid] = bid
+        return sid
+
+    def segment_from_branch(self, branch):
+        disks = self.Sd.MA.graph["disks"]
+        return [PathDisk(disks[n].center, disks[n].r, n) for n in branch]
+
+    def get_branch_segment(self, branch):
+        bid = BID(branch)
+        # if bid in self.multitraced or not BID(branch) in self.branch_to_segments:
+        if not BID(branch) in self.branch_to_segments:
+            # Note we ignore any modification applied to multitraced segments
+            return self.segment_from_branch(branch)
+
+        seg = copy.deepcopy(self.segments[self.branch_to_segment(bid)])
+        # reorient if necessary
+        if segment_to_branch_key(seg) != fs.branch_key(branch):
+            seg = seg[::-1]
+        if segment_to_branch_key(seg) != fs.branch_key(branch):
+            pdb.set_trace()  # sanity check
+        return seg
+
+    def get_segment_hierarchy_for_branch(self, branch):
+        bid = BID(branch)
+        a = self.branch_to_segment(bid)
+        bors = list(self.G.neighbors(a))
+        if not bors:
+            return [a]
+        found = False
+        for b in bors:
+            seg = self.segments[b]
+            if seg[0].n == branch[-1] or seg[-1].n == branch[-1]:
+                found = True
+                break
+
+        if not found or a == b:
+            return [a]
+
+        segs = traverse_directed_nodes(self.G, a, b)
+
+        return segs
+
+    def reorient_segments(self, segs, branch=None, stop_at_flexure=0):
+        # First segment
+        seg = segs[0]
+
+        if branch is not None:
+            if segment_to_branch_key(seg) != fs.branch_key(branch):
+                seg = seg[::-1]
+
+        if len(segs) < 2:
+            return [seg]
+
+        def stop_cond(seg):
+            if not stop_at_flexure:
+                return False
+            if seg[0].n in self.Sd.elbows:
+                return True
+            if stop_at_flexure > 1 and seg[0].n in self.Sd.null:
+                return True
+            return False
+
+        # If no reference branch is given, find a direction that is consistent with
+        # the following segment
+        if branch is None:
+            a, b = seg[0].n, seg[-1].n
+            next_ends = [segs[1][0].n, segs[1][-1].n]
+            if b not in next_ends:
+                seg = seg[::-1]
+
+        oriented = [seg]
+        for s1, s2 in zip(segs, segs[1:]):
+            if s2[0].n != seg[-1].n:
+                seg = s2[::-1]
+            else:
+                seg = s2
+            # if stop_at_null and (seg[0].n in self.Sd.flexures  or
+            #                       seg[0].n in self.Sd.null):
+            #     break
+            if stop_cond(seg):
+                break
+            oriented.append(seg)
+        return oriented
+
+    def get_nodes_for_segment_ids(self, ids, disqualified=[]):
+        nodes = set()
+        visited = set()
+        for s in ids:
+            bid = self.segment_to_branch[s]
+            nodes |= set(self.branches[bid])
+            if s in self.disqualified:
+                for bid in self.disqualified[s]:
+                    if not bid in visited:
+                        disqualified.append(self.branches[bid])
+                        visited.add(bid)
+                    nodes |= set(self.branches[bid])
+        return nodes
+
+    def get_branch_segment_and_hierarchy(self, branch, output={}):
+        ''' Returns a hierarchy of segments and the MA nodes traced by these.
+        The hierarchy starts from the segment traced by the given branch.
+        If the segment does not exist returns a dummy segment and the corresponding nodes.
+        The nodes always cotain ones disualified by a juction that touched a segment'''
+        bid = BID(branch)
+
+        if not 'hierarchy' in output:
+            output['hierarchy'] = []
+
+        # Segment does not exist, create a dummy one and return
+        if bid not in self.branch_to_segments:
+            seg = self.segment_from_branch(branch)
+            output['hierarchy'].append({
+            'segs':[copy.deepcopy(seg)],
+                'branches':[branch],
+                'disqualified':[]})
+
+            return [seg], set(branch)
+
+        sid = self.branch_to_segment(bid)
+
+        seg_ids = self.get_segment_hierarchy_for_branch(branch)
+        nodes = set()
+        segs = []
+        for s in seg_ids:
+            segs.append(copy.deepcopy(self.segments[s]))
+
+        # Usually we terminate the hierarchy at any elbow
+        segs = self.reorient_segments(segs, branch, stop_at_flexure=1)
+
+        # But in the case of loops, we need to terminate early, otherwise the stroke
+        # will be repeated twice which can lead to problems (Only in the case of smoothing).
+        # (e.g. UnYetgul D, last blunt tip giving high cover)
+        # A loop is esily detected once that path has been ordered, since it will begin and end with the same node
+        if segs[0][0].n == segs[-1][-1].n:
+            segs = self.reorient_segments(segs, branch, stop_at_flexure=2)
+
+        # This also gives us any disqualified segment along the path
+        disqualified = []
+        nodes = self.get_nodes_for_segment_ids(seg_ids[: len(segs)], disqualified)
+
+        output['hierarchy'].append({
+            'segs':[copy.deepcopy(seg) for seg in segs],
+            'branches':[self.branches[segment_to_bid(seg)] for seg in segs],
+            'disqualified':disqualified})
+
+        return segs, nodes
+
+    def multitrace_segment(self, seg):
+        self.multitraced.add(segment_to_bid(seg))
+
+    def multitrace_branch(self, branch):
+        self.multitraced.add(BID(branch))
+
+    def singletrace_segments(self, segs):
+        for seg in segs:
+            bid = segment_to_bid(seg)
+            if bid in self.multitraced:
+                self.multitraced.remove(bid)
+
+    def singletrace_branches(self, branches):
+        for branch in branches:
+            bid = BID(branch)
+            if bid in self.multitraced:
+                self.multitraced.remove(bid)
+
+    def disqualify(self, seg, branches, keep=[]):
+        # Branches that are part of a crossing cannot be disqualified
+        # (In)sanity check. This is already done in traverse_without_topo_junctions
+        # TODO assert.
+        branches = [b for b in branches if not self.Sd.is_branch_protruding_from_crossing(b)]
+
+        for br in branches:
+            self.grouped_directed.add(fs.branch_key(br))
+            self.grouped_directed.add(fs.branch_key(br[::-1]))
+
+        sid = self.branch_to_segment(
+            segment_to_bid(seg)
+        )  # list(self.branch_to_segments[segment_to_bid(seg)])[0]
+        for br in branches:
+            self.disqualified[sid].add(BID(br))
+            self.disqualified_nodes |= set(br)
+            self.disqualified_branches.add(BID(br))
+        self.disqualified_nodes -= set(keep)
+
+        # Do not mark topological junction forks
+        # as disqualified
+        for br in branches:
+            if br[0] in self.Sd.junction_map:
+                for j in self.Sd.junction_map[br[0]]:
+                    if jn.is_topological(j):
+                        self.disqualified_nodes.remove(br[0])
+                        break
+
+        for br in branches:
+            bid = BID(br)
+            if bid in self.branch_to_segments:
+                for sid in self.branch_to_segments[bid]:
+                    self.discard_existing_segment(sid)
+
+    def discard_existing_segment(self, sid):
+        if not self.G.has_node(sid):
+            debug_print("Trying to discard non-exisiting segment/node")
+            # pdb.set_trace()
+            return
+
+        bors = list(self.G.neighbors(sid))
+        remove_node_safe(self.G, sid)
+
+        if bors:
+            newsid = bors[0]
+            self.disqualified[newsid] = (
+                self.disqualified[newsid] | self.disqualified[sid]
+            )
+
+    def get_ligature_and_hermite_point(self, Sd, segment, C=set(), consider_forks=False):
+        MA = self.Sd.MA
+        vpos = MA.graph["vpos"]
+        branch = [p.n for p in segment]
+        ligature_inds, non_ligature_inds = fs.ligature_and_non_ligature_segments(
+            self.Sd, branch, C, consider_fork=consider_forks, get_indices=True
+        )
+        # if not ligature_inds:
+        #    ligature_inds, non_ligature_inds = ligature_and_non_ligature_segments(self.Sd, branch, C, consider_fork=True, get_indices=True)
+
+        # if len(non_ligature_inds) < 2:
+        #     non_ligature_inds = list(range(len(branch)))
+        #     ligature_inds = []
+
+        if len(non_ligature_inds) <= 2:
+            non_ligature_inds = [len(branch) - 1]  # list(range(1, len(branch)))
+            ligature_inds = list(range(len(branch) - 1))
+            # non_ligature_inds = list(range(len(branch))) #range(1, len(branch)))
+            # ligature_inds = [0] #list(range(len(branch)-1))
+
+        ligature_subsegment = [segment[i] for i in ligature_inds]
+        subsegment = [segment[i] for i in non_ligature_inds]
+        if len(subsegment) > 2:
+            P = np.array([p.p for p in subsegment]).T
+            T = tangent_cover(P, self.Sd.fskel.get_sleeve_tolerance(), False)
+            p = P[:, 0]
+            t = T[0]
+        else:
+            P = np.array([p.p for p in segment]).T
+            t = geom.normalize(P[:,-1] - P[:,-2])
+            #T = tangent_cover(P, self.Sd.fskel.get_sleeve_tolerance()/4, False)
+            p = segment[-1].p  # P[:,0]
+
+            #t = T[0]
+
+        return ligature_subsegment, subsegment, p, t
+
+    def connect_segments(self, seg1, seg2):
+        s1 = self.set_segment(seg1)
+        s2 = self.set_segment(seg2)
+        self.G.add_edge(s1, s2)
+
+    def connect_path(self, segs):
+        sids = [self.set_segment(seg) for seg in segs]
+        for s1, s2 in zip(sids, sids[1:]):
+            self.G.add_edge(s1, s2)
+
+    def draw_paths_plt(self, linewidth=3.0, alpha=1, only=set()):
+        comps = list(connected_component_subgraphs(self.G))
+        for i, comp in enumerate(comps):
+            clr = plut.default_color(i)
+            for si in comp.nodes():
+                dp.draw_path_segment(
+                    self.Sd, self.segments[si], clr, linewidth=linewidth, alpha=alpha
+                )
+
+    def debug_paths_plt(self, linewidth=2.0, alpha=1, only=set()):
+        plt.clf()
+        plut.figure(3, 3)
+        self.Sd.draw_shape_and_skeleton(skel_alpha=0.25)
+        self.draw_paths(linewidth, alpha, only)
+        plut.show()
+
+    # endf
+
+    def sort_nodes_top_left(self, candidate_nodes):
+        MA = self.Sd.MA
+        disks = MA.graph["disks"]
+        pos = {n: disks[n].center for n in candidate_nodes}
+        candidate_nodes = sorted(candidate_nodes, key=lambda n: pos[n][0] + pos[n][1])
+        n = candidate_nodes[0]
+        return n
+
+    def find_path(self, comp):
+        if len(comp) == 1:
+            return [n for n in comp.nodes()]
+
+        ends = [n for n in comp.nodes() if comp.degree(n) == 1]
+        if not ends:
+            nodes = defaultdict(list)
+            for sid in comp.nodes():
+                seg = self.segments[sid]
+                nodes[seg[0].n].append(sid)
+                nodes[seg[-1].n].append(sid)
+            candidate_elbows = [
+                n
+                for n in nodes
+                if n in self.Sd.elbows
+            ]
+            if candidate_elbows:
+                start_node = self.sort_nodes_top_left(candidate_elbows)
+            else:
+                # No elbows, use NULL junctions as candidate flexures
+                candidate_flexures = [
+                    n
+                    for n in nodes
+                    if n in self.Sd.null
+                ]
+                if candidate_flexures:
+                    start_node = self.sort_nodes_top_left(candidate_flexures)
+                else:
+                    start_node = self.sort_nodes_top_left(list(nodes.keys()))
+            start = nodes[start_node][0]
+        else:
+            start = ends[0]
+
+        next = list(comp.neighbors(start))[0]
+        path = traverse_directed_nodes(comp, start, next)
+        return path
+
+    def path_with_replacements(self, segs, replacements=[]):
+        ids = {segment_to_bid(seg): seg for seg in replacements}
+        segs = [
+            seg if not segment_to_bid(seg) in ids else ids[segment_to_bid(seg)]
+            for seg in segs
+        ]
+        if cfg.rasterize_disjoint_segments:
+            return segs
+        segs = self.reorient_segments(segs)
+        return segments_to_path(segs)
+
+    def get_paths(self):
+        comps = list(connected_component_subgraphs(self.G))
+        paths = []
+        for comp in comps:
+            path = self.find_path(comp)
+            segs = self.reorient_segments([self.segments[sid] for sid in path])
+            path = segments_to_path(segs)
+            paths.append(path)
+        return paths
+
+    def get_piecewise_segments(self, path):
+        segs = self.reorient_segments([self.segments[sid] for sid in path])
+        pieces = [[segs[0]]]
+        for seg in segs[1:]:
+            if (
+                seg[0].n in self.Sd.elbows
+            ):
+                pieces.append([seg])
+            else:
+                pieces[-1].append(seg)
+        return pieces
+
+    def discard_glue_paths(self):
+        ''' After segmentations, some paths can remain that only cover the multitraced branches of crossings
+        These should be removed to finalise segmentation'''
+        comps = list(connected_component_subgraphs(self.G))
+        discarded = set()
+        for comp in comps:
+            ids = list(comp.nodes())
+            nodes = self.get_nodes_for_segment_ids(ids)
+            if not nodes - self.Sd.crossing_glue:
+                discarded |= set(ids)
+        debug_print("Discarding %d glue only segments" % (len(discarded)))
+        for sid in discarded:
+            remove_node_safe(self.G, sid)
+
+    def get_scaffolds(self):
+        comps = list(connected_component_subgraphs(self.G))
+        scaffolds = []
+        for i, comp in enumerate(comps):
+            branches = []
+            for s in comp.nodes():
+                branch = self.branches[self.segment_to_branch[s]]
+                branches.append(list(branch))
+                if s in self.disqualified:
+                    for bd in self.disqualified[s]:
+                        branches.append(list(self.branches[bd]))
+            scaffolds.append(branches)
+        return scaffolds
+
+    def draw_scaffold(self, linewidth=2.0, alpha=1, ioffset=1):
+        comps = list(connected_component_subgraphs(self.G))
+        if not comps:
+            for i, branch in enumerate(self.Sd.branches):
+                clr = plut.default_color(i + ioffset)
+                draw_branch(self.Sd, branch, clr, linewidth=linewidth)
+            return
+
+        for i, comp in enumerate(comps):
+            clr = plut.default_color(i + ioffset)
+            for s in comp.nodes():
+                branch = self.branches[self.segment_to_branch[s]]
+                draw_branch(self.Sd, branch, clr, linewidth=linewidth)
+                if s in self.disqualified:
+                    for bd in self.disqualified[s]:
+
+                        draw_branch(
+                            self.Sd,
+                            self.branches[bd],
+                            clr,
+                            linewidth=linewidth,
+                            linestyle=":",
+                        )
+
+    def draw_paths(self, linewidth=1.0, alpha=0.8, smooth=0, path_smooth=None, ioffset=0, color=None):
+        from strokestyles.disk_rasterizer import DiskRasterizer
+
+        rast = DiskRasterizer(self.Sd, raster_size=1024)
+        inv_mat = np.linalg.inv(rast.mat)
+        comps = list(connected_component_subgraphs(self.G))
+        k = 0
+
+        for i, comp in enumerate(comps):
+            if color is None:
+                clr = np.array(plut.default_color(i + ioffset))
+            else:
+                clr = color
+                white = np.ones(3)
+                clr = np.clip(clr + (white - clr) * (-0.4), 0, 1)
+                alpha = 1
+            path = self.find_path(comp)
+            pieces = self.get_piecewise_segments(path)
+            Ps = []
+            for segs in pieces:
+                # clr = plut.default_color(k)
+                # k += 1
+                # dp.draw_path_segments(self.Sd, segs, clr, linewidth=linewidth, alpha=alpha)
+                # continue
+
+                imd = rast.create_image()
+                Ps.append(
+                    rast.draw_path_segment(
+                        imd, segments_to_path(segs), smooth=path_smooth
+                    )
+                )
+                im = np.array(imd[0])
+                ctrs = imaging.find_contours(im)
+                if ctrs:
+                    ctrs = geom.affine_mul(inv_mat, ctrs)
+                if smooth > 0:
+                    ctrs = [geom.gaussian_smooth_contour(P, smooth) for P in ctrs]
+                    # ctrs = [geom.uniform_sample_spline(P, self.Sd.ds, smooth_k=smooth) for P in ctrs]
+                plut.fill_shape(ctrs, clr, alpha=alpha)
+
+            plut.stroke_shape(
+                Ps, 'k', closed=False, linewidth=linewidth
+            ) #np.array(clr) * 0.5
+
+    def debug_paths(self, linewidth=2.0, alpha=1, smooth=0, only=set()):
+        plt.clf()
+        plut.figure(3, 3)
+        self.Sd.draw_shape_and_skeleton(skel_alpha=0.25)
+        self.draw_paths(linewidth, alpha, smooth)
+        plut.show()
+    # endf
+
+# endcls
+
+def draw_adjusted_branch_path(Sd, branch_i, branch_j, adjust=True, CC=[]):
+    ''' Draws the (optionally: adjust) path connecting branch_i to branch_j'''
+    import strokestyles.junctions as jn
+    branches = [branch_i] + Sd.paths.branch_path(branch_i, branch_j)[1:-1] + [branch_j]
+    segs = [Sd.paths.get_branch_segment(branch) for branch in branches]
+    if not CC:
+
+        C = (Sd.fork_concavities(branches[0][0]) |
+             Sd.fork_concavities(branches[-1][0]))
+        CC = [C, C]
+
+    intermediate = segs[1:-1]
+    seg_i, seg_j = segs[0], segs[-1]
+    if adjust:
+        seg_i, intermediate, seg_j, _ = jn.adjust_continuous_segments(Sd, seg_i,
+                                                                      seg_j, *CC, intermediate_segments=intermediate)
+        segs = [seg_i] + intermediate + [seg_j]
+    for i, seg in enumerate(segs):
+        # np.ones(3)*0.5
+        draw_path_segment(Sd, seg, plut.default_color(i), linewidth=0, alpha=1, disk_color=dp.style.color_disk, disk_alpha=0.15, sample=False)
+    for i, seg in enumerate(segs):
+        draw_path_segment(Sd, seg, plut.default_color(i), linewidth=dp.style.lw_thick, alpha=1, disk_alpha=0.0, sample=False)
+#endf
+
+def debug_branch(Sd, branch):
+    plt.cla()
+    plut.figure(3, 3)
+    Sd.fskel.draw_shape_and_skeleton()
+    disks = Sd.MA.graph['disks']
+    for n in branch:
+        plut.fill_circle(disks[n].center, disks[n].r, "r", alpha=0.5)
+    plut.stroke_poly(np.array([disks[n].center for n in branch]).T, "b", closed=False)
+    plut.show()
+#endf
+
+def debug_path_segment_raw(Sd, path):
+    plt.cla()
+    plut.figure(3, 3)
+    Sd.fskel.draw_shape_and_skeleton()
+    for p in path:
+        plut.fill_circle(p.p, p.r, "r", alpha=0.5)
+    plut.stroke_poly(np.array([p.p for p in path]).T, "b", closed=False)
+    plut.show()
+#endf
+
+def draw_path_segment(Sd, seg, clr, smooth=None, linewidth=1.0, disks=True, alpha=1,
+                    disk_alpha=0.1, disk_color=None, sample=True):
+    if smooth is None:
+        smooth = cfg.path_sample_smooth
+    if sample:
+        seg = sample_segment(seg, Sd.ds, smooth)
+    if disk_color is None:
+        disk_color = dp.style.color_disk #clr
+    if disks and disk_alpha>0:
+        for p in seg:
+            plut.stroke_circle(p.p, p.r, disk_color, linewidth=0.5, alpha=disk_alpha)
+            #plut.fill_circle(p.p, p.r, disk_color, alpha=disk_alpha)
+
+    if alpha > 0:
+        #plut.stroke_poly(np.array([p.p for p in seg]).T, 'k', closed=False, alpha=alpha, linewidth=linewidth)
+        plut.stroke_poly(np.array([p.p for p in seg]).T, clr, closed=False, alpha=alpha, linewidth=linewidth)
+#endf
+
+def debug_path_segment(Sd, path, clr="r", smooth=None, sample=True):
+    plt.clf()
+    plut.figure(3, 3)
+    Sd.fskel.draw_shape_and_skeleton()
+    draw_path_segment(Sd, path, clr, smooth, sample=sample)
+    plut.show()
+#endf
+
+def draw_path_segments(Sd, segs, clr, linewidth=1.0, disks=True, alpha=1):
+    for seg in segs:
+        draw_path_segment(Sd, seg, clr, linewidth, disks, alpha)
+#endf
+
+def draw_path_segments_replace(
+    Sd, segs, replacements, clr, linewidth=1.0, disks=True, alpha=1
+):
+    ids = set([segment_to_bid(seg) for seg in replacements])
+    for seg in segs:
+        if not segment_to_bid(seg) in ids:
+            draw_path_segment(Sd, seg, clr, linewidth, disks, alpha)
+    for seg in replacements:
+        draw_path_segment(Sd, seg, clr, linewidth, disks, alpha)
+        # self.draw_path_segment(imdraw, seg)
+#endf
+# def adjust_compound_segment(Sd, protruding_seg, split):
+#     a, b = split.C
+#     pa, pb = Sd.fskel.feature_point(a), Sd.fskel.feature_point(b)
+#     protruding_seg[0].p = (pa + pb) / 2
+#     protruding_seg[0].r = geom.distance(pa, pb) / 2
+#     _, tip = get_tips(Sd, split.branches)
+#     protruding_seg[-1].p = tip
+#     protruding_seg[-1].r = protruding_seg[0].r
+#     protruding_seg = straighten_segment(protruding_seg)
+#     return protruding_seg
