@@ -61,7 +61,8 @@ cfg.debug_crossings = False
 
 
 cfg.use_gestalt = True
-cfg.use_proximity = True
+cfg.use_proximity = True #True
+cfg.simple_gestalt = True
 
 # intersections
 cfg.use_sweepline = (
@@ -495,11 +496,16 @@ def discard_perceptually_invalid(Sd, H):
         if cfg.use_gestalt:
             # if pair(a,b) == pair(76, 79): # CORNER CASE anchor expansion hanzi 37276
             #     brk()
-            if not split_gestalt(Sd, a, b) > -(
+            if cfg.simple_gestalt:
+                if not concavity_visibility(Sd, a, b):
+                    discarded_edges.add((a, b))
+                    continue
+            else:
+                if not split_gestalt(Sd, a, b) > -(
                 (np.sin(geom.radians(cfg.locally_convex_thresh))) ** 2
-            ):
-                discarded_edges.add((a, b))
-                continue
+                ):
+                    discarded_edges.add((a, b))
+                    continue
 
         # make sure that split connects two compatible concavities
         # 1 - overlapping forks. 2 - connected by branch (this will be discarded, but available later for inferred edge splits)
@@ -684,7 +690,6 @@ def create_split_and_concavity_graph(Sd, forks, callback=None, step_data={}):
     perceptually_valid_splits = set()
     valid_splits = set()
 
-
     # Perceptual constraints first
     # More efficient to this first, but needs to be done later if crossings use intersections
     perceptually_valid_splits = discard_perceptually_invalid(Sd, H)
@@ -846,14 +851,25 @@ def compute_split(Sd, intersecting_branches, a, b):
             pie = fs.ForkPie(fskel, f, fskel.branches)
             sa = pie.get_feature_sector(a)
             sb = pie.get_feature_sector(b)
+            # if pair(a, b) == pair(1, 16):
+            #     brk()
+
+
+            if sa is None or sb is None:
+                continue
+
             # The branch is the one shared by (adjacent to) both sectors
             common_branch = pie.get_common_adjacent_branch(sa, sb)
             if common_branch is None: # sa==sb
                 continue
 
             considered = [common_branch]
+            # This is more robust, due to issues that can arise from "sectors" (e.g. see top left split in 38804 hanzi)
+            # Again wander if "split" gestalt is even necessary and where
+            if (common_branch[-1] in fskel.concavity_forks[a] and
+                common_branch[-1] in fskel.concavity_forks[b]):
             # If the other branch end is in FC, consider other direciton of traversal also
-            if common_branch[-1] in FC:
+            #if common_branch[-1] in FC:
                 considered.append(common_branch[::-1])
 
             for branch in considered:
@@ -982,10 +998,21 @@ def split_score(Sd, split):
     
     dm = fs.branch_protruding_direction(Sd, split.protruding, set([a, b]))
     flow = split.flow_dir
-    score = (beta +
-             features[a].saliency + features[b].saliency + # + features[b].saliency)/2 +
-             shortcut_saliency +
-             association)
+
+    distance_to_fork_saliency = np.exp(-geom.point_line_distance(fork_pos,
+                                                                 fskel.feature_point(a),
+                                                                 fskel.feature_point(b)) / (2*std_shortcut))
+    # score = (beta +
+    #          features[a].saliency + features[b].saliency + # + features[b].saliency)/2 +
+    #          shortcut_saliency +
+    #          association)
+    # Doing this will require taking good continuation when prioritizing splits
+    # See HeavyHeap R
+    score = (shortcut_saliency * distance_to_fork_saliency)
+    # score = (beta *
+    #          features[a].saliency * features[b].saliency *
+    #          shortcut_saliency *
+    #          np.dot(dm, flow))
     return score
 #endf
 
@@ -1131,6 +1158,22 @@ def sidedness(p, q, b1, b2):
     return wedge(b1, d) * wedge(-d, b2)
 #endf
 
+def concavity_visibility(Sd, a, b):
+    fskel = Sd.fskel
+
+
+    pair_a = fskel.feature_hermite_pairs(a)
+    pair_b = fskel.feature_hermite_pairs(b)
+    for pa, ta in pair_a:
+        for pb, tb in pair_b:
+            # if pair(a, b) == pair(1, 22):
+            #     brk()
+
+            res, ins = geom.ray_intersection(pa, pa-ta, pb, pb-tb)
+            if res:
+                return True
+    return False
+
 def split_gestalt(Sd, a, b):
     fskel = Sd.fskel
 
@@ -1139,6 +1182,12 @@ def split_gestalt(Sd, a, b):
     b1 = feature_bisector(fskel, a)
     b2 = feature_bisector(fskel, b)
     mid = split_midpoint(fskel, a, b)
+    d = geom.normalize(p2 - p1)
+    #if pair(a,b) == pair(20,6):
+    #    brk()
+    # if cfg.simple_gestalt:
+    #     return sidedness(p1, p2, b1, b2)
+
 
     # This method works but could be refined, there are rare (need to list concrete examples)
     # in which the bisectors point 'inwards' towards the split, which still results in a positive value
@@ -1166,7 +1215,10 @@ def local_convexity(Sd, a, b):
     TB = fskel.feature_tangents[b]
     pa = fskel.feature_point(a)
     pb = fskel.feature_point(b)
+    b1 = feature_bisector(fskel, a)
+    b2 = feature_bisector(fskel, b)
     d = geom.normalize(pb - pa)
+    #return abs(geom.angle_between()
     n = geom.perp(d)
     # brk()
     c = [[np.dot(n, ta) * np.dot(n, tb) for tb in TB] for ta in TA]
