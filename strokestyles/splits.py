@@ -985,7 +985,8 @@ def split_score(Sd, split):
     fork_pos = disks[split.protruding[0]].center
 
     beta = fs.branch_saliency(Sd, split.protruding)
-    l = split_length(Sd, a, b)
+    #l = split_length(Sd, a, b)
+    l= geom.distance(hermite_pair[0][0], hermite_pair[1][0])
     std_shortcut = Sd.fskel.median_radius #Sd.fskel.median_radius #Sd.max_radius # #Sd.max_radius
     shortcut_saliency = cfg.shortcut_weight * np.exp(
         -l / (2*std_shortcut) #*split.num_intersecting_branches) #(Sd.mean_radius) # See cross-tester for why we need 2 max radius
@@ -994,7 +995,7 @@ def split_score(Sd, split):
     #
     d = geom.distance(fskel.feature_point(a), fskel.feature_point(b))
     association = fs.hermite_association(Sd, *hermite_pair[0], *hermite_pair[1])  #
-    association *= features[a].saliency * features[b].saliency
+    #association *= features[a].saliency * features[b].saliency
     
     dm = fs.branch_protruding_direction(Sd, split.protruding, set([a, b]))
     flow = split.flow_dir
@@ -1008,7 +1009,7 @@ def split_score(Sd, split):
     #          association)
     # Doing this will require taking good continuation when prioritizing splits
     # See HeavyHeap R
-    score = (shortcut_saliency * distance_to_fork_saliency)
+    score = shortcut_saliency * association # (shortcut_saliency * distance_to_fork_saliency)
     # score = (beta *
     #          features[a].saliency * features[b].saliency *
     #          shortcut_saliency *

@@ -4,6 +4,7 @@ import numpy as np
 import autograff.geom as geom
 import autograff.plut as plut
 import strokestyles.stroke_decomposition as sd
+import strokestyles.stroke_graph as sg
 import strokestyles.feature_skeleton as fs
 import strokestyles.imaging as imaging
 import matplotlib.pyplot as plt
@@ -34,10 +35,12 @@ style.bmp_clr_dst = np.array([0.0, 0.0, 0.0])
 style.bmp_clr_conc = np.array([1, 0.75, 0])
 style.bmp_clr_cins = np.array([1., 0., 1.])
 
-def draw_branch(Sd, branch, color, linestyle='-', alpha=1.):
+def draw_branch(Sd, branch, color, linewidth=None, linestyle='-', alpha=1.):
     vpos = Sd.MA.graph['vpos']
     P = sd.branch_contour(branch, vpos)
-    plut.stroke_poly(P, color, linewidth=style.lw_segment, linestyle=linestyle, closed=False, alpha=alpha)
+    if linewidth is None:
+        linewidth = style.lw_segment
+    plut.stroke_poly(P, color, linewidth=linewidth, linestyle=linestyle, closed=False, alpha=alpha)
 #endf
 
 def draw_image(im, clr=np.zeros(3), alpha=1):
@@ -214,7 +217,7 @@ def draw_cover(output):
         for segs in paths:
             for seg in segs:
                 seg = rast.sample_segment(seg)
-                Sp = geom.affine_mul(rast.mat, sd.segments_to_polylines([seg]))
+                Sp = geom.affine_mul(rast.mat, sg.segments_to_polylines([seg]))
                 plut.stroke_shape(Sp, "r", closed=False, linewidth=0.75)
 
     # for seg in support_segs:

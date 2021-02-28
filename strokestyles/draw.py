@@ -42,6 +42,7 @@ def draw_branch(MA, branch, clr='r', linewidth=1.):
 
 ##############################################################################
 ## Debug-draw utils, useful for plotting while in PDB
+
 def debug_branches(MA, branch):
     plt.cla()
     plt.figure(figsize=(4,4))

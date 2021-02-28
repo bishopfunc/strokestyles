@@ -103,6 +103,7 @@ class DiskRasterizer:
     def draw_path_segment(self, imdraw, seg, output={}, smooth=None, mask=None):
         if type(seg[0])==list:
             path = []
+            # Concatenate into one path
             for i, s in enumerate(seg):
                 if i==0:
                     path += s
@@ -126,7 +127,7 @@ class DiskRasterizer:
         #)  # sample_segment(seg, self.Sd.ds, smooth, get_curvature=True)
         if smooth is None:
             smooth = cfg.path_sample_smooth
-        seg, ddX, dddX  = sg.sample_segment(seg, self.Sd.ds, smooth, get_derivatives=True) #
+        seg, dX, ddX, dddX  = sg.sample_segment(seg, self.Sd.ds, smooth, get_derivatives=True) #
         if mask is None:
             dst = imdraw
         else:
@@ -143,9 +144,10 @@ class DiskRasterizer:
             output['rast_steps'] = []
         if not 'stroke_info' in output:
             output['stroke_info'] = []
-        output['stroke_info'].append([seg, ddX, dddX])
+
         output['rast_steps'].append(copy.deepcopy(imdraw[0]))
-        return np.array([p.p for p in seg]).T
+        return {'path':seg, 'dX':dX, 'ddX':ddX, 'dddX':dddX}
+
 
     def segment_area(self, seg):
         ''' Return the (approximate) area covered by the disks of a segment as a contours
@@ -224,7 +226,7 @@ class DiskRasterizer:
 
         for seg in support_segs:
             P = geom.affine_mul(self.mat, seg)
-            plut.plot(P, 'r', linewidth=0.5)
+            plut.plot(P, 'k', linewidth=0.5)
 
     def draw_shape_and_skeleton(self):
         pos = self.Sd.MA.graph['vpos']

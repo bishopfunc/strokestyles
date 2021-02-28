@@ -23,6 +23,7 @@ import strokestyles.common as cmn
 import strokestyles.config as config
 import strokestyles.debug_plot as dp
 import strokestyles.splits as spl
+import strokestyles.junctions as jn
 
 reload(config)
 
@@ -53,7 +54,7 @@ def compute_stroke_areas(Sd, planar_offset=1, debug_points=False):
     for jun in Sd.junctions:
         #if jun.kind == 'T' and BID(jun.branch) in Sd.paths.disqualified_branches:
         #    continue
-        if sd.is_topological(jun) or (not set(jun.forks) & Sd.morphological_tips):
+        if jn.is_topological(jun) or (not set(jun.forks) & Sd.morphological_tips):
             valid_junctions.append(jun)
 
     # Compute all cuts

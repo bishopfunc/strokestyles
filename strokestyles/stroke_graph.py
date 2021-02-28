@@ -69,13 +69,14 @@ def sample_segment(seg, ds, smooth_k=0, get_derivatives=False):
         n = X.shape[1]
 
     # Quartic spline
-    X = geom.smoothing_spline(0, X, ds=ds, der=[0,2,3], smooth_k=smooth_k, degree=4) #
+    sk = n*smooth_k
+    X = geom.smoothing_spline(0, X, ds=ds, der=[0,1,2,3], smooth_k=sk, degree=3) #
     # Positions and radii
     Pr = X[0]
     samples = [PathDisk(x[:2], x[2], None) for x in Pr.T]
     # Velocity and jerk
     if get_derivatives:
-        return samples, X[1], X[2]
+        return samples, X[1], X[2], X[3]
     return samples
 
 def segments_to_polylines(segs):
@@ -607,18 +608,18 @@ class StrokeGraph:
         if not comps:
             for i, branch in enumerate(self.Sd.branches):
                 clr = plut.default_color(i + ioffset)
-                draw_branch(self.Sd, branch, clr, linewidth=linewidth)
+                dp.draw_branch(self.Sd, branch, clr, linewidth=linewidth)
             return
 
         for i, comp in enumerate(comps):
             clr = plut.default_color(i + ioffset)
             for s in comp.nodes():
                 branch = self.branches[self.segment_to_branch[s]]
-                draw_branch(self.Sd, branch, clr, linewidth=linewidth)
+                dp.draw_branch(self.Sd, branch, clr, linewidth=linewidth)
                 if s in self.disqualified:
                     for bd in self.disqualified[s]:
 
-                        draw_branch(
+                        dp.draw_branch(
                             self.Sd,
                             self.branches[bd],
                             clr,
@@ -652,11 +653,11 @@ class StrokeGraph:
                 # continue
 
                 imd = rast.create_image()
-                Ps.append(
-                    rast.draw_path_segment(
+                stroke_info = rast.draw_path_segment(
                         imd, segments_to_path(segs), smooth=path_smooth
                     )
-                )
+                Ps.append(np.array([p.p for p in stroke_info['path']]).T)
+
                 im = np.array(imd[0])
                 ctrs = imaging.find_contours(im)
                 if ctrs:

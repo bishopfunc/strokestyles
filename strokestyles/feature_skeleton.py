@@ -672,6 +672,7 @@ class FeatureSkeleton:
         self.max_radius = np.max([disks[n].r for n in self.MA.nodes()])
         self.mean_radius = np.mean([disks[n].r for n in self.MA.nodes()])
         self.mean_radius = np.mean([disks[n].r for n in self.MA.nodes()])
+        self.std_radius = np.std([disks[n].r for n in self.MA.nodes()])
         self.median_radius = np.median([disks[n].r for n in self.MA.nodes()])
         self.CoM = np.mean([disks[n].center for n in self.MA.nodes()], axis=0)
         self.perimeter = np.max([geom.chord_length(P, closed=True) for P in shape])
