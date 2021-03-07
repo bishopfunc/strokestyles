@@ -664,8 +664,12 @@ class FeatureSkeleton:
         self.exterior_MA_no_ext = exterior_MA
         # Extend MA to CSF tips,
         # this can results in additional forks that map to either flexures or NULL junctions
-        self.MA = casa.compute_casa(MA, MA.graph['features'])
-        self.exterior_MA = casa.compute_casa(exterior_MA, MA.graph['features'], sign=-1)
+        casaf = casa.compute_casa
+        if False: #not cfg.casa_has_flexures:
+            casaf = casa.compute_casa_null
+
+        self.MA = casaf(MA, MA.graph['features'])
+        self.exterior_MA = casaf(exterior_MA, MA.graph['features'], sign=-1)
 
         disks = self.MA.graph['disks']
         # Stats
@@ -1042,18 +1046,13 @@ class FeatureSkeleton:
 
     #endf
 
-    def ligature_region(self, C):
-        forks = set()
+    def ligature_region(self, branches, C):
         ligature = set()
-        for c in C:
-            for f, lig in self.concavity_forks_and_ligatures[c]:
-                ligature |= lig
-                forks.add(f)
-        if len(forks) > 1:
-            combs = combinations(forks, 2)
-            for a, b in combs:
-                path = shortest_path_safe(self.MA, a, b)
-                ligature |= set(path)
+        for branch in branches:
+            bk = branch_key(branch)
+            for c in C:
+                if (bk, c) in self.ligatures:
+                    ligature |= self.ligatures[(bk, c)]
         return ligature
 
     def ligature_and_non_ligature_segments(self, branch, C, consider_fork=False, get_indices=False):
@@ -1528,21 +1527,22 @@ def bisector_offset(p1, t1, p2, t2):
         x = -x
     return x
 
-def hermite_association(Sd, pl, tl, pr, tr):
-    d = geom.distance(pl, pr)
-    # See Amador A (1116) as an example
-    # With no ligature, the tangents have the same origin,
-    # which will always result in an arbitrarily small association.
-    # As a workaround, shift the origins along the tangents by an arbitrarily small amount.
-    # This will increase association, and will result in a small degree of smoothing with
-    # the presence of a corner
-    if d < Sd.ds*2:
-        pr = pr + bisector_offset(pl, tl, pr, tr)*Sd.ds*2
-        #th = geom.angle_between(tl, tr)/
-        #pl = pl + tl * Sd.ds * 0.5
-        #pr = pr + tr * Sd.ds * 0.5
-    d = geom.distance(pl, pr)
-    a = ernst_association(pl, tl, pr, tr, d, flip_first=True)
+def hermite_association(Sd, pl, tl, pr, tr, d=None, use_exp_dist=True):
+    if d is None:
+        d = geom.distance(pl, pr)
+        # See Amador A (1116) as an example
+        # With no ligature, the tangents have the same origin,
+        # which will always result in an arbitrarily small association.
+        # As a workaround, shift the origins along the tangents by an arbitrarily small amount.
+        # This will increase association, and will result in a small degree of smoothing with
+        # the presence of a corner
+        if d < Sd.ds*2:
+            pr = pr + bisector_offset(pl, tl, pr, tr)*Sd.ds*2
+            #th = geom.angle_between(tl, tr)/
+            #pl = pl + tl * Sd.ds * 0.5
+            #pr = pr + tr * Sd.ds * 0.5
+        d = geom.distance(pl, pr)
+    a = ernst_association(pl, tl, pr, tr, d, flip_first=True, use_exp_dist=use_exp_dist)
     return a  # first=True)
 
 

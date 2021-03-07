@@ -190,11 +190,28 @@ class StrokeGraph:
     def is_branch_multitraced(self, branch):
         return BID(branch) in self.multitraced
 
-    def is_multitraced(self, seg):
+    def is_segment_multitraced(self, seg):
         return segment_to_bid(seg) in self.multitraced
+
+    def is_multitraced(self, seg_id):
+        return self.segment_to_branch[seg_id] in self.multitraced
 
     def is_branch_multitraced(self, branch):
         return BID(branch) in self.multitraced
+
+    def get_original_segments(self, segments):
+        visited = set()
+        segs = []
+        for seg in segments:
+            bid = segment_to_bid(seg)
+            if bid in visited:
+                continue
+            if bid in self.branch_to_segments[bid]:
+                segs.append(segments[self.branch_to_segment(bid)])
+            else:
+                segs.append(self.original_segment(seg))
+            visited.add(bid)
+        return segs
 
     def branch_to_segment(self, bid):
         ids = list(self.branch_to_segments[bid])
@@ -408,7 +425,8 @@ class StrokeGraph:
             if br[0] in self.Sd.junction_map:
                 for j in self.Sd.junction_map[br[0]]:
                     if jn.is_topological(j):
-                        self.disqualified_nodes.remove(br[0])
+                        if br[0] in self.disqualified_nodes:
+                            self.disqualified_nodes.remove(br[0])
                         break
 
         for br in branches:
@@ -577,7 +595,7 @@ class StrokeGraph:
 
     def discard_glue_paths(self):
         ''' After segmentations, some paths can remain that only cover the multitraced branches of crossings
-        These should be removed to finalise segmentation'''
+        and Y-junctions these should be removed to finalise segmentation'''
         comps = list(connected_component_subgraphs(self.G))
         discarded = set()
         for comp in comps:
@@ -585,6 +603,11 @@ class StrokeGraph:
             nodes = self.get_nodes_for_segment_ids(ids)
             if not nodes - self.Sd.crossing_glue:
                 discarded |= set(ids)
+
+        for n in self.G.nodes():
+            if self.G.degree(n) == 0 and self.is_multitraced(n):
+                discarded.add(n)
+
         debug_print("Discarding %d glue only segments" % (len(discarded)))
         for sid in discarded:
             remove_node_safe(self.G, sid)

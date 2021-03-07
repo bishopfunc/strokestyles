@@ -62,7 +62,7 @@ cfg.debug_crossings = False
 
 cfg.use_gestalt = True
 cfg.use_proximity = True #True
-cfg.simple_gestalt = True
+cfg.simple_gestalt = False
 
 # intersections
 cfg.use_sweepline = (
@@ -983,6 +983,9 @@ def split_score(Sd, split):
     a, b = split.features
     hermite_pair = split.hermite_pair_side
     fork_pos = disks[split.protruding[0]].center
+
+    sigma_d = Sd.max_radius * 2 * np.sqrt(2)
+    return fs.hermite_association(Sd, *hermite_pair[0], *hermite_pair[1], sigma_d)*fs.branch_saliency(Sd, split.protruding)
 
     beta = fs.branch_saliency(Sd, split.protruding)
     #l = split_length(Sd, a, b)

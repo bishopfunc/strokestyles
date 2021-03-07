@@ -187,6 +187,23 @@ class DiskRasterizer:
             return 0
         return s
 
+    def get_subsegment_indices_in_area(self, im, pts):
+        if type(im) != np.ndarray:
+            im = np.array(im[0])
+        P = np.array(pts).T
+        ij = geom.affine_mul(self.mat, P).T.astype(int)
+        I = []
+        for k, (j,i) in enumerate(ij):
+            # if geom.distance(P[:,k], fork_center) > fork_radius*2:
+            #     break
+            if i >= self.raster_size or j >= self.raster_size or not im[i,j]:
+                if I: # Only break if we started adding points
+                    break
+            else:
+                I.append(k)
+
+        return I
+
     def draw_bitmap_sim(self, imdraw1, imdraw2, support_segs, segs=[]):
         if cfg.rasterize_disjoint_segments and segs:
             segs = sum(segs, [])
@@ -219,14 +236,14 @@ class DiskRasterizer:
         plut.stroke_shape(S, "k", closed=True, linewidth=0.25)
 
         if segs:
-            for seg in segs:
+            for i, seg in enumerate(segs):
                 seg = self.sample_segment(seg)
                 Sp = geom.affine_mul(self.mat, sg.segments_to_polylines([seg]))
-                plut.stroke_shape(Sp, "r", closed=False, linewidth=0.75)
+                plut.stroke_shape(Sp, ['r','c'][i%2], closed=False, linewidth=0.75)
 
         for seg in support_segs:
             P = geom.affine_mul(self.mat, seg)
-            plut.plot(P, 'k', linewidth=0.5)
+            plut.plot(P, 'r', linewidth=0.5)
 
     def draw_shape_and_skeleton(self):
         pos = self.Sd.MA.graph['vpos']

@@ -306,6 +306,7 @@ def splits_association(Sd, H, si, sj, offset_shape, debug_draw=False):
     if spl.splits_intersect(si, sj, features, points):
         return not_associated
 
+
     if split_i.fork == split_j.fork:
         return not_associated
 
@@ -323,6 +324,11 @@ def splits_association(Sd, H, si, sj, offset_shape, debug_draw=False):
     # Edges, ssl, ssr (|)
     ssl = (ai, bj)
     ssr = (bi, aj)
+
+    if not spl.concavity_visibility(Sd, *ssl):
+        return not_associated
+    if not spl.concavity_visibility(Sd, *ssr):
+        return not_associated
 
     # This does not work for ligature-5.svg
     # if not spl.is_split_internal(Sd, *ssl, shape=offset_shape):
@@ -619,6 +625,7 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
     parsed_forks = set()
 
 
+    #brk()
     debug_print("%d potential pairs" % len(pairs))
 
     crossings = []
@@ -758,8 +765,8 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
         si, sj = jun.data['splits']
 
 
-        # if not overlap:
-        #     continue
+        #if not overlap:
+        #    continue
 
         # Store branches covered by crossing
         # This will be used later to determine which forks might still need to be processed
@@ -875,7 +882,7 @@ def get_locally_convex_concavities(Sd, split):
 
 
 #     for i in range(2):
-#         v = (np.dot(hpair[i][1], n)*np.dot(n, f))/abs(np.dot(n, f))
+#         v = (np.dot(hpair[i][1], n)*np.dot(s, f))/abs(np.dot(n, f))
 #         if v < np.sin(cfg.locally_convex_thresh): #abs(v)
 #             convex.add(split.C[i])
 #     return convex
@@ -978,10 +985,10 @@ def get_prioritized_fork_data(Sd, H, visited):
     scores = []
 
     for f in forks:
-        score = np.min(branch_saliencies[f]) #*cfg.branch_saliency_weight
+        score = 2*np.min(branch_saliencies[f]) #*cfg.branch_saliency_weight
         #brk()
         if split_scores[f]:
-            score += np.max([s for s in split_scores[f]])
+            score += np.mean([s for s in split_scores[f]])
         if concavities[f]:
             score += np.mean([features[c].saliency for c in concavities[f]]) # concavity_significances[f])
 
@@ -1064,11 +1071,11 @@ def average_branch_radius(Sd, incident_branches):
     return np.median([disks[n].r for n in nodes])
 
 
-def other_junction_paths(Sd, score, jun, segments):
+def other_junction_paths(Sd, jun, segments):
     #brk()
     if jun.kind == "T":
-        Sd.paths.set_segment(segments[0]) #"protruding"])
-        host_l, host_r = segments[1:] #"host"]
+        Sd.paths.set_segment(segments[-1]) #"protruding"])
+        host_l, host_r = segments[:2] #"host"]
         # RULE: Re-joining the protruding branch of a crossing with another branch, will create an ambiguos branch
         # See 'old-london-A-1' in test_svgs
         if not Sd.is_branch_protruding_from_crossing(
@@ -1079,16 +1086,29 @@ def other_junction_paths(Sd, score, jun, segments):
         #disqualify_hierarchy(Sd, jun.forks, segments["protruding"], jun.data["disqualified"])
 
     elif jun.kind == "Y":
+        # brk()
         if jun.data["subtype"] == "multi":
             # Sd.paths.multitrace_branch(jun.data['root'])
             Sd.paths.connect_segments(*segments["segs"][0])
-            Sd.paths.multitrace_branch(jun.data["Proot"])
+            Sd.paths.multitrace_branch(jun.data["root"])
             Sd.paths.connect_segments(*segments["segs"][1])
             #Sd.paths.singletrace_branches([jun.data["root"]])
-
         else:
-            Sd.paths.set_segment(segments[0]) #"protruding"])
-            Sd.paths.connect_segments(*segments[1:]) #"host"])
+            # Check order here. Keep the host last and use for further connections
+            # brk()
+            Sd.paths.connect_segments(*segments[:2])
+            Sd.paths.multitrace_branch(jun.data["root"])
+            Sd.paths.connect_segments(*segments[2:])
+            Sd.paths.singletrace_branches([jun.data["root"]])
+            # Sd.paths.multitrace_branch(jun.data["root"])
+            # Sd.paths.connect_segments(*segments["segs"][1])
+
+            # Sd.paths.set_segment(segments[0]) #"protruding"])
+            # host_l, host_r = segments[1:] #"host"]
+            # if not Sd.is_branch_protruding_from_crossing(
+            #         jun.data["host_branches"][0]
+            # ) and not Sd.is_branch_protruding_from_crossing(jun.data["host_branches"][1]):
+            #     Sd.paths.connect_segments(host_l, host_r)
 
     elif jun.kind == "elbow":
         Sd.paths.connect_segments(*segments) #["segs"])
@@ -1107,9 +1127,6 @@ def other_junction_paths(Sd, score, jun, segments):
         #Sd.paths.singletrace_segments([segments["seg"]])
 
 
-def preprocess_scores(x):
-    x = np.array(x)
-    return x
 
 def junction_plot(Sd, *args):
     import strokestyles.debug_plot as dp
@@ -1210,6 +1227,18 @@ def compute_shape_score(rast, im, segs, normals):
         p = imaging.exp_chamfer_score(dist, template, cfg.distance_falloff)
     return p, dist
 
+def compute_shape_distance(rast, im, segs, normals):
+    ''' This is based on the conventional chamfer distance, but oriented chamfer distance should be better,
+    and possibly avoid the need for considering a good continuation score.
+    '''
+    template, dxt, dyt = template_coords_and_gradients(rast, segs, normals)
+    edgemap = imaging.edges(im)
+    dist, Id = imaging.distance_transform(edgemap)
+
+    dx, dy = imaging.normalized_gradients(~im)
+    d = imaging.oriented_chamfer_distance(dist, Id, dx, dy, template, dxt, dyt, 0.5, cfg.distance_falloff)
+    return d, dist
+
 def compute_cover_and_shape_score(rast, output):
     im1 = output['score_data']['im_shape']
     im2 = output['score_data']['im_stroke']
@@ -1220,6 +1249,23 @@ def compute_cover_and_shape_score(rast, output):
     output['chamfer_im'] = chamfer_im
     return score_cover, score_shape
     #return ImScore(score_cover, score_shape, alpha)
+
+def compute_cover_and_shape_costs(rast, output):
+    im1 = output['score_data']['im_shape']
+    im2 = output['score_data']['im_stroke']
+    outline = output['score_data']['outline']
+    normals = output['score_data']['outline_normals']
+    #E_cover = 1. - imaging.recall(np.array(im1[0]), np.array(im2[0]))
+    #E_cover = np.exp(-imaging.recall(np.array(im1[0]), np.array(im2[0])))
+    E_cover = (1. - imaging.recall(np.array(im1[0]), np.array(im2[0]))**2)
+    E_shape, chamfer_im = compute_shape_distance(rast, np.array(im2[0]), outline, normals)
+    if np.isnan(E_shape):
+        E_shape = 1 #10 #10000
+    E_shape =  E_shape**2 #1 - np.exp(-E_shape)
+    output['chamfer_im'] = chamfer_im
+    return E_cover, E_shape
+    #return ImScore(score_cover, score_shape, alpha)
+
 
 def debug_signal(y):
     plt.clf()
@@ -1278,51 +1324,9 @@ def curvature(dP, ddP):
 
 _store = {}
 
-def debug_tangent_cover(Sd, P, Pp, T, l=50):
-    plt.clf()
-    plut.figure(3,3)
-    Sd.draw_shape_and_skeleton()
-    plut.plot(P, 'k')
-    for p, t in zip(Pp, T):
-        plut.draw_line(p, p + t*l, 'r')
-    plut.show()
-
-def dcurvature_cost(Sd, output):
-    stroke_infos = output['score_data']['stroke_infos']
-    cost = 0
-    mags = []
-    n = 0
-    for info in stroke_infos:
-        seg, dX, ddX = info['path'], info['dX'], info['ddX']
-        P = np.array([p.p for p in seg]).T
-        Ps, I = dce(P, 0, 0.5, get_indices=True)
-        d = geom.turning_angles(Ps)
-        cost += np.sum(np.exp(np.cos(d) - 1))/len(d)
-        # Pp, T = tangent_cover(P, Sd.ds, get_pos=True)
-        # #brk()
-        # if len(T) > 1:
-        #     d = np.array([geom.degrees
-        #         (geom.angle_between(t1, t2)) for t1, t2 in zip(T, T[1:])])p**2
-        #     d = d/len(d)
-        # else:
-        #     d = [0]
-        # c = np.sum(d)
-        # cost += c #np.sum(d)
-        #
-        #brk()
-        #n += len(d)
-
-        #kappa = curvature(dX[:2,:], ddX[:2,:])
-        #dkappa = np.gradient(kappa)*10
-        #mags.append(dkappa/len(dkappa)) #(j**2)/(l**3))
-        #cost += (np.sum(dkappa**2)) #/len(dkappa)) # (l**2))
-        #brk()
-        #n += len(dkappa)
-    return cost/len(stroke_infos) #, mags
-
 from scipy.stats import multivariate_normal
 
-def turning_angle_and_radius_scores(Sd, output):
+def turning_angle_and_radius_scores(Sd, output, fork, key):
     from changepy import pelt
     from changepy.costs import normal_mean, normal_meanvar, normal_var
 
@@ -1334,19 +1338,22 @@ def turning_angle_and_radius_scores(Sd, output):
     n_p = 0
     n_r = 0
 
-    sigma_a = geom.radians(25)
-    sigma_da = geom.radians(10) #25)
-
-    sigma_r = Sd.mean_radius
+    sigma_a = geom.radians(27.59)
+    ro = 0.27
+    Sigma_a_da = np.array([[sigma_a**2, ro*sigma_a**2],
+                           [ro*sigma_a**2, sigma_a**2]])
+    sigma_r = Sd.std_radius/5#Sd.mean_radius
 
     a_mean = [0, 0]
-    N_a_da = multivariate_normal(a_mean, np.diag([sigma_a**2, sigma_da**2]))
-    N_a_da_1 = multivariate_normal([a_mean[0]], [[sigma_a**2]])
-    N_a_da_2 = multivariate_normal([a_mean[1]], [[sigma_da**2]])
+    N_a_da = multivariate_normal(a_mean, Sigma_a_da)
+    N_a_da_0 = multivariate_normal(a_mean, Sigma_a_da@np.diag([0.1**2]*2))
+    #N_a_da_1 = multivariate_normal([a_mean[0]], [[sigma_a**2]])
+    #N_a_da_2 = multivariate_normal([a_mean[1]], [[sigma_da**2]])
 
 
 
-    N_dr = multivariate_normal([0], [[Sd.std_radius**2]])
+    N_dr = multivariate_normal([0], [[sigma_r**2]])
+
 
     La0, La = 1, 1
     Lr0, Lr = 1, 1
@@ -1354,8 +1361,17 @@ def turning_angle_and_radius_scores(Sd, output):
     La0, La = 0, 0
     Lr0, Lr = 0, 0
 
+    nLa0, nLr0 = 0, 0
     score = 0
     rscore = 0
+    lengths = []
+    phi_scores = []
+    r_scores = []
+    Las = 0
+    N = 0
+
+    # Data points
+    data = {'A':[], 'dA':[], 'dR':[]}
     for info in stroke_infos:
         seg, dX, ddX = info['path'], info['dX'], info['ddX']
         P = np.array([p.p for p in seg]).T
@@ -1366,49 +1382,53 @@ def turning_angle_and_radius_scores(Sd, output):
         A = geom.turning_angles(Ps)
         dA = np.gradient(A)
         dR = np.gradient(R)
-        #L0 *= (1./3)**len(A)
-        # La0_i = np.prod([N_a_da.pdf(a_mean) for i in range(len(A))])
-        # La_i = np.prod([N_a_da.pdf([a, da]) for a, da in zip(A, dA)])
 
-        # Lr0_i = np.prod([N_dr.pdf([0]) for i in range(len(R))])
-        # Lr_i = np.prod([N_dr.pdf([dr]) for dr in dR])
+        data['dR'].append(dR)
+        data['A'].append(A)
+        data['dA'].append(dA)
 
-        # #brk()
+        da_s = np.std(dA)
+        da_mu = 0 #np.mean(dA)
+        a_s = np.std(A)
+        a_mu = 0 #
+        #np.mean(A)
+        N_dr_0 = multivariate_normal([a_mu, da_mu], np.diag([a_s**2, da_s**2]))
 
-        # La0 *= La0_i
-        # La *= La_i
-        # Lr0 *= Lr0_i
-        # Lr *= Lr_i
-
-
-        # La0_i = np.sum([np.log(N_a_da.pdf(a_mean)) for i in range(len(A))])
-        # La_i = np.sum([np.log(N_a_da.pdf([a, da])) for a, da in zip(A, dA)])
-
-        # Lr0_i = np.sum([np.log(N_dr.pdf([0])) for i in range(len(R))])
-        # Lr_i = np.sum([np.log(N_dr.pdf([dr])) for dr in dR])
-
-        La0_i = N_a_da.logpdf(a_mean)*len(A)
+        #La0_i = N_a_da.logpdf(a_mean)*len(A)
+        La0_i = np.log(1./(2*np.pi*sigma_a**2*np.sqrt(1-ro**2)))*len(A)
+        nLa0_i = len(A)*np.log(0.3**2)
         La_i = np.sum(N_a_da.logpdf(np.vstack([A, dA]).T))
+        Las += np.sum(N_a_da.pdf(np.vstack([A, dA]).T))
 
-        Lr0_i = N_dr.logpdf([0])*len(R)
+        Lr0_i = np.log(1./(sigma_r*np.sqrt(2*np.pi)))*len(R)
+        nLr0_i = len(R)*np.log(0.001)
         Lr_i = np.sum(N_dr.logpdf(dR.reshape(-1,1)))
+        N += len(R)
         #len(R)*np.log(1/3)#
 
+        lengths.append(geom.chord_length(Ps))
 
-        #brk()
+        # if fork==107:
+        #     brk()
 
         La0 += La0_i
+        nLa0 += nLa0_i
         La += La_i
         Lr0 += Lr0_i
         Lr += Lr_i
+        nLr0 += nLr0_i
 
-        score += np.exp(La - La0)
-        rscore += np.exp(Lr - Lr0)
+        #brk()
+
+        phi_scores += [np.exp(La_i - La0_i)] #np.log(len(A)*2)) # - La0)
+        r_scores += [np.exp(Lr_i - Lr0_i)] #np.log(len(R))) # - Lr0)
         #score += La/L0
         #brk()
+
+        v = 0
         # Ir = np.linspace(1, len(R), len(R))
         # Cp = pelt(normal_mean(R, 0.5), len(R))
-        # brk()
+
         #Pp, Ip = dce(P, 0, 0.5, get_indices=True)
         #Pr, Ir = dce(Rp, 0, 1, get_indices=True)
         # Pp, Ip = dp_simplify(P, 30, get_indices=True)
@@ -1423,11 +1443,285 @@ def turning_angle_and_radius_scores(Sd, output):
         # #brk()
         # pscore += np.sum(np.cos(dp) - 1) #/len(d)
         # rscore += np.sum(np.cos(dr) - 1) #/len(d)
-    return score/len(stroke_infos), rscore/len(stroke_infos)
-    #return np.exp(La - La0 + np.log(1./len(stroke_infos))), np.exp(Lr - Lr0 + np.log(1./len(stroke_infos)))
+        #
+
+    data['dR'] = np.concatenate(data['dR'])
+    data['dA'] = np.concatenate(data['dA'])
+    data['A'] = np.concatenate(data['A'])
+
+    # segments = output['score_data']['segments']
+    # sLa = 0
+    # sLa0 = 0
+    # sLr = 0
+    # sLr0 = 0
+    # for seg in segments:
+    #     P = np.array([p.p for p in seg]).T
+    #     Rs = np.array([p.r for p in seg])
+    #     #Rp = np.vstack([geom.cum_chord_lengths(P), R])
+
+    #     Ps, R = geom.uniform_sample(P, Sd.ds, data=Rs)
+    #     A = geom.turning_angles(Ps)
+    #     dA = np.gradient(A)
+    #     dR = np.gradient(R)
+
+    #     La0_i = np.log(1./(2*np.pi*sigma_a**2*np.sqrt(1-ro**2)))*len(A)
+    #     # La0_i = len(A)*np.log((1/3)**2)
+
+    #     La_i = np.sum(N_a_da.logpdf(np.vstack([A, dA]).T))
+
+    #     Lr0_i = np.log(1./(sigma_r*np.sqrt(2*np.pi)))*len(R)
+    #     # Lr0_i = len(R)*np.log((1/3))
+
+    #     Lr_i = np.sum(N_dr.logpdf(dR.reshape(-1,1)))
+
+    #     sLa0 += La0_i
+    #     sLa += La_i
+    #     sLr0 += Lr0_i
+    #     sLr += Lr_i
+
+    phi_scores = np.array(phi_scores)
+    r_scores = np.array(r_scores)
+    #w = np.ones_like(lengths) np.array(lengths) / np.sum(lengths)
+    if fork==4210 or fork==617:
+        brk()
+    # return np.sum(phi_scores)/len(phi_scores), np.sum(r_scores)/len(r_scores)
+    #return np.sum(np.array(phi_scores)/w), np.sum(np.array(r_scores)*w) #score/len(stroke_infos), rscore/len(stroke_infos)
+    return La - nLa0, Lr - nLr0 #lr - lRnp.exp(La - La0), np.exp(Lr - Lr0) #sLa) , np.exp(Lr - sLr)
+    #return np.exp(La - La0) / np.exp(sLa - sLa0), np.exp(Lr - Lr0) / np.exp(sLr - sLr0)
 
     #return (La/La0), (Lr/Lr0)
     #return np.exp(pscore/n_p), 1 #np.exp(rscore/n_r)
+
+# def turning_angle_and_radius_energies(Sd, output):
+#     from changepy import pelt
+#     from changepy.costs import normal_mean, normal_meanvar, normal_var
+
+#     stroke_infos = output['score_data']['stroke_infos']
+#     pscore = 0
+#     rscore = 0
+#     phi = 0
+#     mags = []
+#     n_p = 0
+#     n_r = 0
+
+#     sigma_a = geom.radians(25)
+#     sigma_da = geom.radians(10) #25)
+
+#     sigma_r = Sd.std_radius
+
+#     a_mean = [0, 0]
+#     N_a_da = multivariate_normal(a_mean, np.diag([sigma_a**2, sigma_da**2]))
+#     N_a_da_1 = multivariate_normal([a_mean[0]], [[sigma_a**2]])
+#     N_a_da_2 = multivariate_normal([a_mean[1]], [[sigma_da**2]])
+
+
+
+#     N_dr = multivariate_normal([0], [[sigma_r**2]])
+
+#     La0, La = 1, 1
+#     Lr0, Lr = 1, 1
+
+#     La0, La = 0, 0
+#     Lr0, Lr = 0, 0
+
+#     E_phi = 0
+#     E_r = 0
+#     for info in stroke_infos:
+#         seg, dX, ddX = info['path'], info['dX'], info['ddX']
+#         P = np.array([p.p for p in seg]).T
+#         Rs = np.array([p.r for p in seg])
+#         #Rp = np.vstack([geom.cum_chord_lengths(P), R])
+
+#         Ps, R = geom.uniform_sample(P, Sd.ds, data=Rs)
+#         A = geom.turning_angles(Ps)
+#         dA = np.gradient(A)
+#         dR = np.gradient(R)
+
+#         E_phi += np.sum(A**2 + dA**2)/(len(dA)*2)
+#         E_r += np.sum(dR**2)/(len(dR))
+#     return E_phi, E_r #score/len(stroke_infos), rscore/len(stroke_infos)
+
+store = {}
+
+from scipy.special import logsumexp
+
+def turning_angle_and_radius_proba(Sd, rast, output, fork, key):
+    from changepy import pelt
+    from changepy.costs import normal_mean, normal_meanvar, normal_var
+
+    mask_im = output['score_data']['im_ligature']
+    stroke_infos = output['score_data']['stroke_infos']
+    stroke_weights = output['score_data']['stroke_weights']
+
+    pscore = 0
+    rscore = 0
+    phi = 0
+    mags = []
+    n_p = 0
+    n_r = 0
+
+    sigma_a = geom.radians(27.59)
+    ro = 0.27
+    Sigma_a_da = np.array([[sigma_a**2, ro*sigma_a**2],
+                           [ro*sigma_a**2, sigma_a**2]])
+    sigma_r = Sd.std_radius/15#Sd.mean_radius
+
+    N_a_da = multivariate_normal([0,0], Sigma_a_da)
+    N_dr = multivariate_normal([0], [[sigma_r**2]])
+
+
+
+    La = []
+    Lr = []
+    Acount = []
+    Rcount = []
+    na = 0
+    nr = 0
+
+    #if len(stroke_infos)==1:
+    #    stroke_infos = stroke_infos + stroke_infos
+    #    stroke_weights = stroke_weights + stroke_weights
+
+    #stroke_weights = np.ones_like(stroke)
+    for w, info in zip(stroke_weights, stroke_infos):
+        seg, dX, ddX = info['path'], info['dX'], info['ddX']
+        #brk()
+        I = rast.get_subsegment_indices_in_area(mask_im, [p.p for p in seg])
+        if len(I) > 1:
+            seg = [seg[i] for i in I]
+        # brk()
+        Ps = np.array([p.p for p in seg]).T
+        Rs = np.array([p.r for p in seg])
+
+        #c
+        #c
+        P, R = geom.uniform_sample(Ps, Sd.ds, data=Rs)
+
+        #P, I = dce(Ps, 0, 0.2, get_indices=True)
+        #R = Rs[I]
+        a = geom.turning_angles(P)
+        da = np.gradient(a)
+        dr = np.gradient(R)
+        Acount.append(len(a))
+        Rcount.append(len(dr))
+        na += len(a)
+        nr += len(dr)
+        La_i = np.sum(N_a_da.logpdf(np.vstack([a, da]).T)) # + np.log(w)
+        #+ np.log(1./len(stroke_infos)) #+ np.log(w)
+        Lr_i = np.sum(N_dr.logpdf(dr.reshape(-1,1)))# + np.log(w) #+ np.log(1./len(stroke_infos)) # + np.log(w)
+        #Lr_i = np.sum(N_a_da.logpdf(np.vstack([a, da]).T)) + np.log(w)
+
+        La.append(La_i)
+        Lr.append(Lr_i)
+
+    La = np.array(La)
+    Lr = np.array(Lr)
+    #la = np.sum(La)
+    #lr = np.sum(Lr)
+    #la = np.sum(La) - logsumexp(La + [2*n*np.log(0.333) for n in Acount])
+    #lr = np.sum(Lr) - logsumexp(Lr + [n*np.log(0.03) for n in Rcount])
+    #return la, lr
+    #return la, lr #np.sum(La), np.sum(Lr)
+    brk()
+    return logsumexp(La), logsumexp(Lr)
+
+
+def debug_draw_radii(Sd, P, R):
+    plt.clf()
+    plut.figure(3, 3)
+    Sd.fskel.draw_shape_and_skeleton()
+    for p, r in zip(P.T, R):
+        plut.stroke_circle(p, r, 'c', linewidth=0.5, alpha=0.5)
+    plut.stroke_poly(P, 'r', closed=False)
+    plut.show()
+#endf
+
+
+def turning_angle_and_radius_cost(Sd, rast, output, fork, key):
+    from changepy import pelt
+    from changepy.costs import normal_mean, normal_meanvar, normal_var
+
+    mask_im = output['score_data']['im_ligature']
+    stroke_infos = output['score_data']['stroke_infos']
+    stroke_weights = output['score_data']['stroke_weights']
+
+    pscore = 0
+    rscore = 0
+    phi = 0
+    mags = []
+    n_p = 0
+    n_r = 0
+
+    sigma_a = geom.radians(27.59)  #20.) #geom.radians(27.59)
+    ro = 0.27
+    Sigma_a_da = np.array([[sigma_a**2, ro*sigma_a**2],
+                           [ro*sigma_a**2, sigma_a**2]])
+    Lambda_a_da = np.linalg.inv(Sigma_a_da)
+    sigma_r = Sd.std_radius #/5#Sd.mean_radius
+    Sigma_dr_ddr = np.array([[sigma_r**2, 0],
+                           [0, sigma_r**2]])
+    Lambda_dr_ddr = np.linalg.inv(Sigma_dr_ddr)
+
+    def d2(A, dA, Lambda):
+        d = 0
+        for a, da in zip(A, dA):
+            v = np.array([a, da])
+            d += v @ Lambda @ v
+        return d
+
+
+    A = []
+    dA = []
+    dR = []
+
+    n = 0
+    DL_A = 0
+    DL_R = 0
+
+    for w, info in zip(stroke_weights, stroke_infos):
+        seg, dX, ddX = info['path'], info['dX'], info['ddX']
+
+        I = rast.get_subsegment_indices_in_area(mask_im, [p.p for p in seg])
+        if len(I) > 1:
+            seg = [seg[i] for i in I]
+
+           # brk()
+        n += len(seg)
+        Ps = np.array([p.p for p in seg]).T
+        Rs = np.array([p.r for p in seg])
+
+        P, R = geom.uniform_sample(Ps, Sd.ds, data=Rs)  # , kind='cubic')
+        Pr = geom.smoothing_spline(0, np.vstack([Ps, Rs]), ds=Sd.ds, smooth_k=len(seg)*5, degree=min(len(seg), 3))
+        P = Pr[:2, :]
+        R = Pr[2, :]
+        # P, R = geom.uniform_sample(P, Sd.ds, data=R) #, kind='cubic')
+        #
+        # P, I = dce(Ps, 0, 0.5, get_indices=True)
+        # R = Rs[I]
+        a = geom.turning_angles(P)
+        da = np.gradient(a)
+        dr = np.gradient(R)
+        ddr = np.gradient(dr)
+        # Rp = np.vstack([geom.cum_chord_lengths(P), R])
+        DL_A += d2(a, da, Lambda_a_da)*w*(1./n)
+        #DL_R += d2(dr, ddr, Lambda_dr_ddr)*w*(1./n)
+
+        DL_R += (np.dot(dr, dr)/(sigma_r**2))*w*(1./n)
+        # if fork==194:
+        #    brk()
+
+        A.append(a)
+        dA.append(da)
+        dR.append(dr)
+
+    dR = np.concatenate(dR)
+    dA = np.concatenate(dA)
+    A = np.concatenate(A)
+
+    #DL_A = d2(A, dA) + 5*np.log(len(stroke_infos)) #len(A))
+    #DL_R = np.dot(dR, dR)/sigma_r**2 + 2*np.log(len(stroke_infos)) #len(R))
+
+    return DL_A, DL_R
 
 
 def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histogram, add_junctionf, output={}):
@@ -1507,7 +1801,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
     funcs += [
         y(0, output['y0']),
         y(1, output['y1']),
-        #y(2, output['y2']),
+        y(2, output['y2']),
         elb(output['elbow']),
         blunt(saliency, output['blunt']),
         null(saliency, output['null']),
@@ -1517,7 +1811,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
 
     weights += [cfg.Y_junction_weight,
                 cfg.Y_junction_weight,
-                #cfg.Y_junction_weight,
+                cfg.Y_junction_weight,
                 1, # elbow
                 1., # blunt
                 cfg.null_junction_weight,
@@ -1533,92 +1827,121 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
     labels = []
     valid = []
     score_terms = []
+    energy_terms = []
     upper = 1e20
     si = []
+    valid_funcs = []
+    start_morpho = 0
+
+    k = 0
+
+    use_proba = False
+
+    if use_proba:
+        def preprocess_scores(x):
+            x = np.array(x) - logsumexp(x)
+            return np.exp(x)
+    else:
+        def preprocess_scores(x):
+            x = np.array(x) # / np.median(x) #np.sum(x)
+            return x
+
 
     for key, f in zip(keys, funcs):
         res, jun, o, name = f()
-        valid.append(res)
-        junctions.append(jun)
-        outputs.append(o)
-        labels.append(name)
         if res:
-            cover, shape = compute_cover_and_shape_score(rast, o)
+            # E_cover, E_shape = compute_cover_and_shape_energies(rast, o)
+            # E_phi, E_r = turning_angle_and_radius_energies(Sd, o)
             #curvature = curv_score(Sd, o)
-            jerk = jerk_cost(Sd, o)
+
             #dcurv = dcurvature_cost(Sd, o)
-            turning, radius = turning_angle_and_radius_scores(Sd, o)
+            #cover, shape = compute_cover_and_shape_score(rast, o)
+            if not jn.is_topological(jun):
+                start_morpho = k
+            k += 1
+
+
+            if use_proba:
+                turning, radius = turning_angle_and_radius_proba(Sd, rast, o, fork, key)
+                cover, shape = compute_cover_and_shape_score(rast, o)
+                cover = np.log(cover)
+                shape = np.log(shape)
+            else:
+                cover, shape = compute_cover_and_shape_costs(rast, o)
+                turning, radius = turning_angle_and_radius_cost(Sd, rast, o, fork, key)
+
             #radius = radius_cost(Sd, o)
             si.append(o['score_data']['stroke_infos'])
-        else:
-            cover, shape, turning, radius  = 0, 0, 0, 0
-            si.append({}) #o['score_data']['stroke_infos'])
-        score_terms.append(dict(cover=cover,
+            valid.append(res)
+            junctions.append(jun)
+            outputs.append(o)
+            labels.append(name)
+            valid_funcs.append(f)
+            score_terms.append(dict(cover=cover,
                                 shape=shape,
                                 #dcurv=dcurv,
                                 turning=turning,
                                 radius=radius))
+
+        
         output[key]['jun'] = jun
         output[key]['output'] = o
 
 
-    # Index where morphological junctions start, this may vary depending on the number of splits
-    start_morpho = len(splits) + 3
-
-    # Compute score for each junction
-    junctions_and_scores = [f() for f in funcs]
-    # and store for debug output
-    #for i, key in enumerate(keys):
-    #    output[key]['jun'] = junctions_and_scores[i][1]
-        #output[key]['segments'] = junctions_and_scores[i][2]
 
     # Terms
     pcover = preprocess_scores([s['cover'] for s in score_terms])
-    pcover = np.ones_like(pcover)  #pcover / pcover[-1]
-    # pcover = preprocess_scores([1. for j in junctions_and_scores])
+    #pcover = pcover / pcover[-1]
     pshape = preprocess_scores([s['shape'] for s in score_terms])
-    pshape = pshape / pshape[-1]
+    #pshape = pshape / pshape[-1]
 
-    #cdcurv = preprocess_scores([s['dcurv'] for s in score_terms])
+    # #cdcurv = preprocess_scores([s['dcurv'] for s in score_terms])
     psmoothness = preprocess_scores([s['turning'] for s in score_terms]) #**cfg.junction_association_weight
-
     pradius = preprocess_scores([s['radius'] for s in score_terms]) #**cfg.junction_association_weight
-    psmoothness = psmoothness/psmoothness[-1]
-    pradius = pradius/pradius[-1]
-    #kstd = np.min(cdcurv)+1 #100**3 #np.mean(jcosts)
-    #rstd = np.min(cradius)+1 #10**3 #np.mean(rcosts)
+    #psmoothness = (psmoothness/psmoothness[-1]) #**0.3
+    #pradius = (pradius/pradius[-1]) #**0.3
 
-    #brk()
-    #psmoothness = np.exp(-cdcurv/kstd)
-    #pradius = np.exp(-cradius/rstd)
+    # E_cover = np.array([e['E_cover'] for e in energy_terms])
+    # E_shape = np.array([e['E_shape'] for e in energy_terms])
+    # E_phi = np.array([e['E_phi'] for e in energy_terms])
+    # E_r = np.array([e['E_r'] for e in energy_terms])
+    # E_cover = 0*(E_cover / E_cover[-1])
+    # E_shape = (E_shape / E_shape[-1])
+    # E_phi = 0.1*(E_phi / E_phi[-1])
+    # E_r = 0.1*(E_r / E_r[-1])
 
+    # E = E_cover + E_shape + E_phi + E_r
     # Data-term if used
-    sectors = [pie.opposite_sectors[fs.branch_key(pie.incident_branches[i])] for i in range(3)]
-    I = np.argsort(saliency)
-    feature_vec = np.concatenate([[saliency[i] for i in I], [histogram[sectors[i]] for i in I]])
-    pred = datastore.predict(feature_vec)  #covers + conc + alpha)
-    if pred > -1:
-        prob = datastore.predict_proba(feature_vec) #covers + conc + alpha)
-        # scores[:4] *= prob[0]
-        # scores[4:] *= prob[1]
-        #if prob[pred] >= 0.7:
-        if pred==0:
-            pcover[:start_morpho] *= cfg.predict_weight #1.5
-        else:
-            pcover[start_morpho] *= cfg.predict_weight #1.5
+    # sectors = [pie.opposite_sectors[fs.branch_key(pie.incident_branches[i])] for i in range(3)]
+    # I = np.argsort(saliency)
+    # feature_vec = np.concatenate([[saliency[i] for i in I], [histogram[sectors[i]] for i in I]])
+    # pred = datastore.predict(feature_vec)  #covers + conc + alpha)
+    # if pred > -1:
+    #     prob = datastore.predict_proba(feature_vec) #covers + conc + alpha)
+    #     # scores[:4] *= prob[0]
+    #     # scores[4:] *= prob[1]
+    #     #if prob[pred] >= 0.7:
+    #     if pred==0:
+    #         pcover[:start_morpho] *= cfg.predict_weight #1.5
+    #     else:
+    #         pcover[start_morpho] *= cfg.predict_weight #1.5
 
     # Compute scores considering topological junctions as a general class.
     #scores = pcover * pshape * weights * (psmoothness**cfg.junction_association_weight)
-    scores = pcover * pshape * weights * psmoothness * pradius
-    scores_morpho = np.array(scores)
-    simplex_likelihoods = np.zeros(len(scores)) #+ 1e-10
+    #scores_morpho = np.array(scores)
+    #simplex_likelihoods = np.zeros(len(scores)) #+ 1e-10
 
-    best = np.argmax(scores)
-
+    if use_proba:
+        V = pcover * pshape * psmoothness * pradius
+        best = np.argmax(V) #np.argmax(scores)
+    else:
+        V = pcover + pshape + psmoothness + pradius
+        best = np.argmin(V) #np.argmax(scores)
+    #best = np.argmax(scores)
     # Workaround for degenerate CASA branches that can produce 0 scores for all junction types (all radii are 0)
     # see "Kazuraki SP2N L", "来". Need to investigate
-    if not np.max(scores) > 0:
-        best = start_morpho + 2
+    #if not np.max(scores) > 0:
+    #   best = len(scores)-1 #start_morpho + 2
 
     output['C'] = forkC
 
@@ -1667,7 +1990,8 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
         mfig = plut.MultiFigure()
         mfig.begin(size=cell_size, max_cols=4)
         plt.suptitle('fork=%d'%fork)
-        for i, (f, score) in enumerate(zip(funcs, scores)):
+        for i, (f, score) in enumerate(zip(valid_funcs, V)):
+        #for i, (f, e) in enumerate(zip(funcs, E)):
             mfig.add_subplot()
             # plut.fill_circle(np.zeros(2), 3, 'r')
             res = f()
@@ -1676,25 +2000,39 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
             else:
                 ss = " "
             # score = fbeta(res[0].shape, res[0].cover)
-            if score < 0:
-                plt.title(res[-1])
-            else:
-                plt.title(
-                        str(i)
-                        +
-                        ' '
-                        +
-                        res[-1]
-                        + ss
-                        #+ ": $%.2f * %.2f * %.2f=%.2f$"
-                        + ": $%.2f * %.2f * %.2f * %.2f=%.2f$"
-                        % (pcover[i],
-                            pshape[i],
-                           psmoothness[i], #res[0].alpha,
-                           pradius[i],
-                           score)
-                        , fontsize=4.5
-                    )  # score))
+            plt.title(
+                    str(i)
+                    +
+                    ' '
+                    +
+                    res[-1]
+                    + ss
+                    #+ ": $%.2f * %.2f * %.2f=%.2f$"
+                    + ": $%.2f * %.2f * %.2f * %.2f=%.2f$"
+                    % (pcover[i],
+                        pshape[i],
+                        psmoothness[i], #res[0].alpha,
+                        pradius[i],
+                        score)
+                    , fontsize=4.5
+                )  # score))
+                # plt.title(
+                #         str(i)
+                #         +
+                #         ' '
+                #         +
+                #         res[-1]
+                #         + ss
+                #         #+ ": $%.2f * %.2f * %.2f=%.2f$"
+                #         + ": $%.2f + %.2f + %.2f + %.2f=%.2f$"
+                #         % (E_cover[i],
+                #            E_shape[i],
+                #            E_phi[i], #res[0].alpha,
+                #            E_r[i],
+                #            e)
+                #         , fontsize=4.5
+                #     )  # score))
+
             plut.setup(ydown=True, axis_limits=geom.scale_rect(rast.box, 1.))
         #plt.tight_layout()
         mfig.end()
@@ -1773,8 +2111,8 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
         debug_scores()
         brk()
 
-    _, jun, segments, _ = junctions_and_scores[best]
-
+    #_, jun, segments, _ = junctions_and_scores[best]
+    jun = junctions[best]
     add_junctionf(fork, jun)
 
     if jun.kind == "elbow":
@@ -1785,7 +2123,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
     elif jun.kind == "null":
         Sd.null[fork] = jun
 
-    other_junction_paths(Sd, scores[best], junctions[best], outputs[best]['segments'])
+    other_junction_paths(Sd, junctions[best], outputs[best]['segments'])
 
     # brk()
 
@@ -1818,7 +2156,7 @@ def preprocess_casa_null_junctions(Sd):
                 saliency.append(1)
         if len(other_branches)==2:
             res, jun, o, _ = jn.null_junction(Sd, fork, pie, saliency, None, Sd.fork_concavities(fork), None)
-            other_junction_paths(Sd, 0., jun, o['segments'])
+            other_junction_paths(Sd, jun, o['segments'])
             #other_junction_paths(Sd, 0, jun, segs, '')
             add_junction(fork, jun)
             Sd.null[fork] = jun
@@ -1905,7 +2243,7 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
                 saliency.append(1)
         if len(other_branches)==2:
             res, jun, o, _ = jn.null_junction(Sd, fork, pie, saliency, None, Sd.fork_concavities(fork), None)
-            other_junction_paths(Sd, 0., jun, o['segments'])
+            other_junction_paths(Sd, jun, o['segments'])
 
             #other_junction_paths(Sd, 0, jun, segs, '')
             add_junction(fork, jun)
@@ -1952,19 +2290,24 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
         candidate_split  = []
         if keys:
             candidate_split = [keys[np.argmax(split_saliencies)]]
-        #candidate_split = keys
+        candidate_split = keys
         # [pair(a,b)]
         jun = detect_other_junction(
                 rast, fork, pie, branch_saliencies, c, forkC, candidate_split, histogram, add_junction, output=output['junctions'][fork]
                 )
 
         discard_C = set()
+        # if fork==1260:
+        #     brk()
+
         if jun.kind == "T":
             Sd.branch_key_to_T[fs.branch_key(jun.branch)] = jun
             # Remove any split that is assigned to this fork
             a, b = jun.C
             Sd.visited_concavities.add(a)
             Sd.visited_concavities.add(b)
+            # Kegger M for examples where this useful, with respct to just ignoring split concavities
+            # (Nested elbow)
             #discard_C |= get_locally_convex_concavities(Sd, splits[pair(a, b)])
             for key in keys:
                 remove_edge_safe(H, *key)
@@ -1972,7 +2315,7 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
 
         elif jun.kind == "Y":
             if c is not None:
-               discard_C.add(c)
+               #discard_C.add(c)
                Sd.visited_concavities.add(c)
             pass  # group_Y_junction(Sd, jun)
 
@@ -2221,10 +2564,20 @@ class StrokeDecomposition:
         return None
     #endf
 
-    def label_junctions(self, split_graph_callback=None, step_data={}, output={}):
-        # Fork groups
+    def compute_splits(self, split_graph_callback=None):
+        # Build split graph (vertices are concavities)
         all_forks = [n for n in self.MA.nodes() if self.MA.degree(n) > 2]
+        H = spl.create_split_and_concavity_graph(
+            self, all_forks,
+            callback=split_graph_callback)
+        self.H = H
+        # note actual splits are indexed by concavity pairs
+        self.splits = H.graph["splits"]
 
+    def label_junctions(self,
+                      split_graph_callback=None,
+                      step_data={},
+                      output={}):
         # # Fork graph, used to check if two forks are connected
         # forkG = nx.Graph()
         # for f in all_forks:
@@ -2236,14 +2589,10 @@ class StrokeDecomposition:
         #             forkG.add_edge(f, b[-1])
         # self.forkG = forkG
 
-        # Build split graph (vertices are concavities)
-        H = spl.create_split_and_concavity_graph(
-            self, all_forks, callback=split_graph_callback, step_data=step_data
-        )
-        self.H = H
+        all_forks = [n for n in self.MA.nodes() if self.MA.degree(n) > 2]
 
-        # note actual splits are indexed by concavity pairs
-        self.splits = H.graph["splits"]
+        self.compute_splits(split_graph_callback=split_graph_callback)
+        H = self.H
 
         # split length and concavity radius stats
         features = self.fskel.features

@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 
 import autograff.svg as svg
 import autograff.plut as plut
-import autograff.geom as geom
+import autograff.geom as geomn
 import autograff.utils as utils
 import autograff.ttf as ttf
 reload(ttf)
@@ -43,15 +43,16 @@ reload(global_args)
 plut.set_theme()
 
 def save_datastore(path):
-    sd.datastore_gt.save(path)
-    
+    sd.datastore_train.save(path)
+
 def run():
     cfg = config.cfg
     # cfg.stop_at_junctions = True
-    # cfg.crossing_association = 10
+    cfg.crossing_association = 0.3 #0.2 #14
+    cfg.distance_falloff = 20
     # cfg.T_junction_weight = 1.1
     # cfg.Y_junction_weight = 0.95
-    #
+    # cfg.null_junction_weight = 1
     # junction labelling data
     sd_data = FontDataSource(os.path.join(cfg.output, 'data/labelling'), 'sd')
     # output images
@@ -69,7 +70,13 @@ def run():
         src = FontIterator(cfg.input_path)
         iterator = src.iterate(fonts=cfg.items, chars=cfg.chars,
                                char_map=cfg.char_map, size=cfg.shape_size)
-        
+
+
+    if False: #sd.cfg.training_path:
+        print('Using model: ' + sd.cfg.junction_model)
+        print('model path: ' + sd.cfg.training_path)
+        sd.datastore.load(sd.cfg.training_path, sd.cfg.junction_model)
+
     def junction_labelling(gp, S, name, char, glyph_data):
         ''' Callback from GridPlot'''
 
@@ -91,23 +98,27 @@ def run():
         # Labelling
         with perf_timer('Junction labelling:') as tt:
             Sd = sd.StrokeDecomposition(fskel)
+
             Sd.label_junctions()
         gp.add_timing(tt.name, tt.elapsed)
 
         # # Draw CSFs
         gp.begin_draw('CSFs')
+        plt.title(name + ' ' + char)
         casa.draw_shape_and_skeleton(MA, draw_spokes=False, convexities=True, draw_areas=True)
         fs.draw_forks_and_bisectors(fskel)
         gp.end_draw()
         #pdb.set_trace()
         # Drawq splits
         gp.begin_draw('splits')
+        plt.title(name + ' ' + char)
         Sd.draw_shape_and_skeleton(draw_forks=False)
         sd.plot_edges(Sd.fskel, Sd.selected_splits)
         gp.end_draw()
 
         # Draw scaffolds
         gp.begin_draw('scaffold')
+        plt.title(name + ' ' + char)
         Sd.draw_shape_and_skeleton(draw_forks=False, draw_spokes=False, draw_features=False, skel_alpha=0.9)
         Sd.paths.draw_scaffold(alpha=0.5, linewidth=1.5)
         fs.draw_forks(Sd.fskel, draw_ids=True)
@@ -120,7 +131,7 @@ def run():
         Sd.draw_shape_and_skeleton(draw_forks=False, draw_spokes=False, draw_features=False, skel_alpha=0.25)
         #Sd.grouper.draw_groups(Sd, alpha=0.5)
         #Sd.paths.draw_scaffold()
-        Sd.paths.draw_paths(alpha=0.5, linewidth=1.5, path_smooth=1000)
+        Sd.paths.draw_paths(alpha=0.5, linewidth=1.5, path_smooth=10)
         #Sd.draw_junctions()
         gp.end_draw()
 
@@ -140,8 +151,8 @@ def run():
         print('done')
 
         # Save
-        if cfg.save_data:
-            sd_data.add_entry(Sd, name, char)
+        #if cfg.save_data:
+        #    sd_data.add_entry(Sd, name, char)
     #endf
     #
     # Kegger B - null, Kegger M - null, Impact M, HeavyHeap-Regular R is a mess
@@ -155,9 +166,46 @@ def run():
 
 if __name__ == '__main__':
     # global_args.parse('./hanzi_debug.json')
+    # global_args.parse('./hanzi_train.json')
     # global_args.parse('./svg_test.json')
-    global_args.parse('./fonts_debug.json')
-    # global_args.parse('./fonts_test.json')
+    # global_args.parse('./fonts_debug.json')
+    # global_args.parse('./fonts.json')
+    # global_args.parse('./silhouettes.json')
+
+    global_args.parse('./fonts_test.json')
+
 
     run()
 
+#%%
+#
+def save_datastore(path):
+    sd.datastore_train.save(path + ".json")
+    sd.datastore_test.save(path + "_test.json")
+
+
+save_datastore('./training_data/datastore_histo_sort_1')
+
+#%%
+
+#%%
+import matplotlib as pyplot
+import numpy as np
+
+import pdb
+for i in range(2):
+    plt.figure(figsize=(3,10))
+    plt.plot(np.sin(np.linspace(0, 10, 100)))
+    plt.show()
+    plt.figure(figsize=(3,10))
+    plt.plot(np.sin(np.linspace(0, 10, 100)))
+    plt.show()
+    plt.figure(figsize=(3,10))
+    plt.plot(np.sin(np.linspace(0, 10, 100)))
+    plt.show()
+    # Some longer code
+    pdb.set_trace()
+    print('press n in pdb minibuffer')
+
+#%%
+print('hello world')

@@ -27,6 +27,8 @@ import strokestyles.splits as spl
 import strokestyles.config as config
 cfg = config.cfg
 
+cfg.use_stroke_masks = False
+
 def debug_print(s):
     if cfg.verbose:
         print(s)
@@ -149,6 +151,17 @@ def create_side_stroke_mask(p, t, other_t, r, other_r):
 def invalid_junction(cause):
     return (False, None, {}, cause)
 
+def create_ligature_image(rast, fork, branches, forkC):
+    im_ligature = rast.create_image()
+    ligature_disks = rast.Sd.fskel.ligature_region(branches, forkC)
+    ligature_disks.add(fork)
+    rast.draw_disks(im_ligature, ligature_disks)
+    return im_ligature
+
+def normalize_weights(w):
+    w = np.array(w)
+    return w / np.sum(w)
+
 def blunt_tip(rast, fork, pie, saliency, c, forkC, splits, output={}):
 
 
@@ -206,21 +219,30 @@ def blunt_tip(rast, fork, pie, saliency, c, forkC, splits, output={}):
     stroke_info = rast.draw_path_segment(im2, path, output)
 
     # Mask
-    mask = blunt_mask(seg[0].p, seg[0].r, *output['segment'], geom.normalize(seg[0].p - pold))
-    rast.draw_polygon(im2, mask, color=0)
+    if cfg.use_stroke_masks:
+        mask = blunt_mask(seg[0].p, seg[0].r, *output['segment'], geom.normalize(seg[0].p - pold))
+        rast.draw_polygon(im2, mask, color=0)
+    else:
+        mask = None
 
     output['masks'] = [mask]
 
+    im_ligature = create_ligature_image(rast, fork, pie.incident_branches, forkC)
+
     #output['support'], output['support_normals'] = local_outline_segments(Sd, rast, im1, [branch], local_outline_concavities(Sd, forkC, fork)) # branches, forkC)
-    local_outline, local_outline_normals = local_outline_segments(Sd, rast, im1, pie.incident_branches, forkC) #local_outline_concavities(Sd, forkC, fork)) # branches, forkC)
+    local_outline, local_outline_normals = local_outline_segments(Sd, rast, im_ligature, pie.incident_branches, forkC) #local_outline_concavities(Sd, forkC, fork)) # branches, forkC)
 
     #alpha = curv_score(Sd, [P]) #+ curv_score(Sd, P_prot)
 
     output['score_data'] = {'im_shape':im1,
                               'im_stroke':im2,
+                              'im_ligature':im_ligature,
                               'outline': local_outline,
                               'outline_normals': local_outline_normals,
-                              'stroke_infos':[stroke_info]}
+                              'stroke_infos':[stroke_info],
+                              'stroke_weights':normalize_weights([1]),
+                              'segments':[path]
+                            }
 
     output['segments'] = [seg]
 
@@ -326,14 +348,18 @@ def null_junction(rast, fork, pie, saliency, c, forkC, splits, output={}):
 
         #output['support'], output['support_normals'] = local_outline_segments(Sd, rast, im1, branches, forkC)
         #output['support'], output['support_normals'] = local_outline_segments(Sd, rast, im1, other_branches, local_outline_concavities(Sd, forkC, fork))
+        im_ligature = create_ligature_image(rast, fork, pie.incident_branches, forkC)
 
-        local_outline, local_outline_normals = local_outline_segments(Sd, rast, im1, pie.incident_branches, forkC) #branches, local_outline_concavities(Sd, forkC, fork))
+        local_outline, local_outline_normals = local_outline_segments(Sd, rast, im_ligature, pie.incident_branches, forkC) #branches, local_outline_concavities(Sd, forkC, fork))
 
         output['score_data'] = {'im_shape':im1,
                                   'im_stroke':im2,
+                                  'im_ligature':im_ligature,
                                   'outline': local_outline,
                               'outline_normals': local_outline_normals,
-                              'stroke_infos':[stroke_info]}
+                                'stroke_infos':[stroke_info],
+                                'stroke_weights':normalize_weights([1.]),
+                                'segments':[path]}
 
 
 
@@ -420,6 +446,8 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
     #     return (loscore, None, {}, "elb_align")
 
     # Root must be aligned with concavity
+    #if fork==107:
+    #    brk()
     if not is_root_aligned(Sd, root_branch, forkC, c):
         invalid_junction('elb_align')
 
@@ -474,6 +502,7 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
         mid_points = [ins, ins]
     else:
         # Otherwise the root is either branching, or not
+        #brk()
         if MA.degree(root_branch[-1]) > 1:
             # branching case
             blunt_branches = [
@@ -562,13 +591,13 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
 
         output['side_mask_info'] = [(ins, t1, t2, r1, r2),
                                     (ins, t2, t1, r2, r1)]
-        if r1 > r2:
+        if r1 > r2 and cfg.use_stroke_masks:
             mask_1 = create_side_stroke_mask(ins, t1, t2, r1, r2)
         else:
             mask_1 = None
         stroke_info_1 = rast.draw_path_segment(im2, path_1, output, mask=mask_1)
 
-        if r2 > r1:
+        if r2 > r1 and cfg.use_stroke_masks:
             mask_2 = create_side_stroke_mask(ins, t2, t1, r2, r1)
         else:
             mask_2 = None
@@ -579,8 +608,11 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
             d = geom.perp(geom.normalize(b - a))
             if np.dot(t1+t2, d) < 0:
                 d = -d
-            miter_mask = blunt_mask(ins, max(r1, r2), *tips, d)
-            rast.draw_polygon(im2, miter_mask, 0)
+            if cfg.use_stroke_masks:
+                miter_mask = blunt_mask(ins, max(r1, r2), *tips, d)
+                rast.draw_polygon(im2, miter_mask, 0)
+            else:
+                miter_mask = None
             output['masks'] = [mask_1, mask_2, miter_mask]
         else:
             output['masks'] = [mask_1, mask_2]
@@ -591,13 +623,18 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
         # alpha = cfg.combined_alpha_func([alpha_l, alpha_r])
 
         #local_outline, local_outline_normals = local_outline_segments(Sd, rast, im1, branches, forkC)
-        local_outline, local_outline_normals = local_outline_segments(Sd, rast, im1, pie.incident_branches, forkC) #pie.incident_branches, local_outline_concavities(Sd, forkC, fork))
+        im_ligature = create_ligature_image(rast, fork, pie.incident_branches, forkC)
+
+        local_outline, local_outline_normals = local_outline_segments(Sd, rast, im_ligature, pie.incident_branches, forkC) #pie.incident_branches, local_outline_concavities(Sd, forkC, fork))
 
         output['score_data'] = {'im_shape':im1,
                                   'im_stroke':im2,
+                                'im_ligature':im_ligature,
                                   'outline': local_outline,
                               'outline_normals': local_outline_normals,
-                              'stroke_infos':[stroke_info_1, stroke_info_2]}
+                                'stroke_infos':[stroke_info_1, stroke_info_2],
+                                'stroke_weights':normalize_weights([0.5,0.5]),
+                                'segments':[path_1 + path_2]}
 
         output['segments'] = segments
 
@@ -681,9 +718,9 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
     if (fs.branch_saliency(Sd, root_branch) < cfg.branch_saliency_thresh):
         return invalid_junction('ny_sal')
 
-    # Protruding direction of root, and concavity process direction must be pointing in same general direction
-    if not is_root_aligned(Sd, root_branch, forkC, c):
-        return invalid_junction('ny_align')
+    ## Protruding direction of root, and concavity process direction must be pointing in same general direction
+    #if not is_root_aligned(Sd, root_branch, forkC, c):
+    #    return invalid_junction('ny_align')
 
 
     weight = 1
@@ -741,31 +778,34 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
         # Still the question, only consider salient concavity?
         #output['host'] = {}
 
+
         host_seg, host_root, alpha1 = adjust_continuous_segments( Sd,
                                                                   other_segs[i], root_seg, [c], forkC,
                                                                   concavity_tangents=[], #tangents[i], None],
                                                                   consider_forks_r=consider_fork,
                                                                   output=output #['host']
         )  # forkC)
+        #
         host_merged = merge_segment_pair(host_seg, host_root)  # [::-1] + host_root[1:]
 
-        if True: #not Sd.is_branch_protruding_from_crossing(other_branches[other]):
-            #output['prot'] = {}
-            protruding_seg, alpha2 = adjust_incident_Y(Sd, other_segs[other],
-                                                       root_seg, [c], forkC, #, end_radius=min_r,
-                                                       output=output, consider_forks_r=consider_fork) #['prot'])
-            if alpha2 < 0.001:
-                return invalid_junction("no_y_too_short")
-            # protruding_seg = adjust_incident_segment(
-            #     Sd, other_segs[other], [c], host_merged, end_radius=min_r
-            # )
-        else:
-            protruding_seg = other_segs[other]
-            alpha2 = alpha1
 
-        if protruding_seg is None:
-            return invalid_junction("no_y_ins")
+        protruding_seg, protruding_root, alpha2 = adjust_continuous_segments( Sd,
+                                                                other_segs[other], root_seg, [c], forkC,
+                                                                concavity_tangents=[], #tangents[i], None],
+                                                                consider_forks_r=consider_fork,
+                                                                    output=output,
+                                                                    shorten_root=True)
 
+                                                                    #
+        # protruding_seg, alpha2 = adjust_incident_Y(Sd, other_segs[other],
+        #                                             root_seg, [c], forkC, #, end_radius=min_r,
+        #                                             output=output, consider_forks_r=consider_fork) #['prot'])
+
+        # if alpha2 < 0.001:
+        #     return invalid_junction("no_y_too_short")
+        # protruding_seg = adjust_incident_segment(
+        #     Sd, other_segs[other], [c], host_merged, end_radius=min_r
+        # )
 
         # influence = Sd.fskel.concavity_influence(c, protruding_seg[0].p)
         # if influence < Sd.fskel.influence_func(np.cos(geom.radians(60))):
@@ -782,24 +822,34 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
             other_segments_and_hierarchy[i][0][::-1] + root_segments,
             [host_seg, host_root],
         )
+        # if root_seg[0].n == 194:
+        #     brk()
+
         path_prot = Sd.paths.path_with_replacements(
-            other_segments_and_hierarchy[other][0], [protruding_seg]
+            other_segments_and_hierarchy[other][0][::-1] + [root_segments[0]], [protruding_seg, protruding_root]
         )
+
 
         stroke_info_host = rast.draw_path_segment(
             im2, path_host, output
         )  # sum([s[0] for s in host_segs_and_hierarchy],[]), [host_l, host_r])
         stroke_info_prot = rast.draw_path_segment(im2, path_prot, output)
 
-        local_outline, local_outline_normals = local_outline_segments(Sd, rast, im1, pie.incident_branches, forkC) #branches, local_outline_concavities(Sd, forkC, fork))
+        im_ligature = create_ligature_image(rast, fork, pie.incident_branches, forkC)
+
+        local_outline, local_outline_normals = local_outline_segments(Sd, rast, im_ligature, pie.incident_branches, forkC) #branches, local_outline_concavities(Sd, forkC, fork))
 
         output['score_data'] = {'im_shape':im1,
                               'im_stroke':im2,
+                                'im_ligature':im_ligature,
                               'outline': local_outline,
                               'outline_normals': local_outline_normals,
-                              'stroke_infos':[stroke_info_prot,stroke_info_host]} #
+                                'stroke_infos':[stroke_info_host, stroke_info_prot],
+                                'stroke_weights':normalize_weights(cfg.branching_junction_weights),
+                                'segments':[path_host + path_prot]
+                                } #
 
-        output['segments'] = [protruding_seg, host_seg, host_root]
+        output['segments'] = [host_seg, host_root, protruding_seg, protruding_root]
 
         #alpha = cfg.combined_alpha_func([alpha1, alpha2]) #mean
         # if fork == 1010:
@@ -860,30 +910,35 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
         #return (loscore, None, {}, "nerver_ymulti")
 
         # Multitraced (3)
-        # Don't allow for the root to be a host branch of a T
-        if Sd.paths.is_multitraced(root_seg):
-            return (loscore, None, {}, 'no_y_rmulti')
+        # Don't allow for the root to already multitraced
+        if Sd.paths.is_segment_multitraced(root_seg):
+            return invalid_junction('no_y_rmulti')
 
         for branch in other_branches:
             if Sd.paths.is_branch_multitraced(branch):
-                return (loscore, None, {}, "no_y_multi")
+                return invalid_junction("no_y_multi")
+            if Sd.is_branch_protruding_from_crossing(branch):
+                return invalid_junction('no_y_prot_multi')
 
-        is_T = is_protruding_branch(Sd, root_branch)
-        if Sd.MA.degree(root_branch[-1]) == 1:
-            non_salient = True
-        else:
-            incident = Sd.fork_incident_branches(root_branch[-1])
-            non_salient = np.all(
-                [
-                    fs.branch_saliency(Sd, branch)
-                    < cfg.branch_saliency_thresh
-                    for branch in incident
-                    if fs.branch_key(branch) != fs.branch_key(root_branch[::-1])
-                ]
-            )
+        # is_T = is_protruding_branch(Sd, root_branch)
+        # if Sd.MA.degree(root_branch[-1]) == 1:
+        #     non_salient = True
+        # else:
+        #     incident = Sd.fork_incident_branches(root_branch[-1])
+        #     non_salient = np.all(
+        #         [
+        #             fs.branch_saliency(Sd, branch)
+        #             < cfg.branch_saliency_thresh
+        #             for branch in incident
+        #             if fs.branch_key(branch) != fs.branch_key(root_branch[::-1])
+        #         ]
+        #     )
 
-        if not is_T and not non_salient:
-            return (loscore, None, {}, "no_y_mt")
+        # if not is_T and not non_salient:
+        #     return (loscore, None, {}, "no_y_mt")
+
+
+
 
         #     if root_branch[-1] in Sd.junction_map:
 
@@ -899,14 +954,14 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
         # Assume that the root is straight
         #output['cont'] = [{}, {}]
         sa1, sb1, alpha1 = adjust_continuous_segments( Sd, other_segs[0],
-                                                       root_seg, [c], forkC, straighten_end=False,
+                                                       root_seg, [c], forkC, straighten_end=True,
                                                        concavity_tangents=[], consider_forks_r=consider_fork,
                                                        output=output #['cont'][0]
         )
 
         output['cont2'] = {}
         sa2, sb2, alpha2 = adjust_continuous_segments( Sd, other_segs[1],
-                                                       root_seg, [c], forkC, straighten_end=False,
+                                                       root_seg, [c], forkC, straighten_end=True,
                                                        concavity_tangents=[], consider_forks_r=consider_fork,
                                                        output=output #['cont'][1]
         )
@@ -937,7 +992,7 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
         # rast.draw_path_segments_replace(im2, other_segments_and_hierarchy[i], [host_seg]) # [host_merged)
         # rast.draw_path_segments_replace(im2, other_segments_and_hierarchy[iroot], [host_root]) # [host_merged)
         # rast.draw_path_segments_replace(im2, other_segments_and_hierarchy[other], [protruding_seg]) # [host_merged)
-        local_outline, local_outline_normals = local_outline_segments(Sd, rast, im1, pie.incident_branches, forkC) #branches, local_outline_concavities(Sd, forkC, fork))
+        local_outline, local_outline_normals = local_outline_segments(Sd, rast, im_ligature, pie.incident_branches, forkC) #branches, local_outline_concavities(Sd, forkC, fork))
 
         # rast.draw_path_segment(im2, merge_segment_pair(*segs_1))
         # rast.draw_path_segment(im2, merge_segment_pair(*segs_2))
@@ -1027,14 +1082,20 @@ def debug_left_right_anchors(Sd, branch):
 def local_outline_concavities(Sd, C, fork):
     return set(C) | Sd.fork_concavities(fork)
 
-def local_outline_segments(Sd, rast, mask_image, branches, C):
+def local_outline_segments(Sd, rast, ligature_image, branches, C):
     # mask_image = rast.create_image()
     # subs = [Sd.fskel.closest_branch_subsegment(branch) for branch in branches]
     # rast.draw_disks(mask_image, sum(subs, []))
     points = Sd.fskel.flat_shape.flat
+    disks  = Sd.MA.graph['disks']
+    extended_disks = set()
+    for branch in branches:
+        pts = [disks[n].center for n in branch]
+        I = rast.get_subsegment_indices_in_area(ligature_image, pts)
+        extended_disks |= set([branch[i] for i in I])
 
     mask_image = rast.create_image()
-    rast.draw_disks(mask_image, sum(branches, []))
+    rast.draw_disks(mask_image, extended_disks) #sum(branches, []))
 
     mask_image = np.array(mask_image[0])
     mask_image = cv2.dilate(mask_image, imaging.kernel(), iterations=2)
@@ -1060,45 +1121,53 @@ def local_outline_segments(Sd, rast, mask_image, branches, C):
             return
         P = points[:,inds]
         N = fskel.normals[:,inds]
-
-        ij = geom.affine_mul(rast.mat, P).T.astype(int)
-        P2 = []
-        N2 = []
-        for k, (j,i) in enumerate(ij):
-            # if geom.distance(P[:,k], fork_center) > fork_radius*2:
-            #     break
-            if mask_image[i,j]:
-                P2.append(P[:,k])
-                N2.append(N[:,k])
-            else:
-                if P2: # Only break if we started adding points
-                    break
+        I = rast.get_subsegment_indices_in_area(mask_image, P.T)
+        if not I:
+            return
+        P2 = [P[:,i] for i in I]
+        N2 = [N[:,i] for i in I]
         if P2:
             segments.append(np.array(P2).T)
             normals.append(np.array(N2).T)
+
+        # ij = geom.affine_mul(rast.mat, P).T.astype(int)
+        # P2 = []
+        # N2 = []
+        # for k, (j,i) in enumerate(ij):
+        #     # if geom.distance(P[:,k], fork_center) > fork_radius*2:
+        #     #     break
+        #     if mask_image[i,j]:
+        #         P2.append(P[:,k])
+        #         N2.append(N[:,k])
+        #     else:
+        #         if P2: # Only break if we started adding points
+        #             break
+        # if P2:
+        #     segments.append(np.array(P2).T)
+        #     normals.append(np.array(N2).T)
 
     fskel = Sd.fskel
     features = fskel.features
 
     visited = set()
 
-    for branch in branches:
-        key = fs.branch_key(branch)
-        lr_anchors = fskel.branch_anchors[key]
-        # brk()
-        for anchors in lr_anchors:
-            # find first support segment
-            for i in anchors[1:-1]: #[1:-1]:
-                key, inds = fskel.csf_key_and_segment_indices(i)
-                if inds and key not in visited: # and not 'contact' in key:
-                    add_segment(inds)
-                    visited.add(key)
+    # for branch in branches:
+    #     key = fs.branch_key(branch)
+    #     lr_anchors = fskel.branch_anchors[key]
+    #     # brk()
+    #     for anchors in lr_anchors:
+    #         # find first support segment
+    #         for i in anchors[1:-1]: #[1:-1]:
+    #             key, inds = fskel.csf_key_and_segment_indices(i)
+    #             if inds and key not in visited: # and not 'contact' in key:
+    #                 add_segment(inds)
+    #                 visited.add(key)
 
-        # for side_features in fskel.branch_features[key]:
-        #     for fi in side_features:
-        #         add_segment(features[fi].support[0])
-        #         add_segment(features[fi].support[1])
-        #         add_segment(features[fi].contact)
+    #     # for side_features in fskel.branch_features[key]:
+    #     #     for fi in side_features:
+    #     #         add_segment(features[fi].support[0])
+    #     #         add_segment(features[fi].support[1])
+    #     #         add_segment(features[fi].contact)
 
     # Always consider also concavities if present
     for c in C:
@@ -1188,10 +1257,13 @@ def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split,
 
     #if fork==152:
     #    brk()
+    consider_fork = True
     host_l, host_r, alpha = adjust_continuous_segments(Sd, *host_segs, C, C,
                                                        concavity_tangents=tangents,
                                                        output=output,
                                                        output_tangents=host_tangents,
+                                                       consider_forks_l=consider_fork,
+                                                       consider_forks_r=consider_fork,
                                                        full_ligatures=full_ligatures)
     # If one of the host branches are too short branch based continuation will be unreliable
     # Doing the following always will break for certain cases, e.g. an impact R
@@ -1252,15 +1324,20 @@ def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split,
     )  # sum([s[0] for s in host_segs_and_hierarchy],[]), [host_l, host_r])
 
     # compute scores
-    local_outline, local_outline_normals = local_outline_segments(Sd, rast, im1, pie.incident_branches, forkC) #branches, forkC)
+    im_ligature = create_ligature_image(rast, fork, pie.incident_branches, forkC)
+
+    local_outline, local_outline_normals = local_outline_segments(Sd, rast, im_ligature, pie.incident_branches, forkC) #branches, forkC)
 
     output['score_data'] = {'im_shape':im1,
                               'im_stroke':im2,
+                            'im_ligature':im_ligature,
                               'outline': local_outline,
                               'outline_normals': local_outline_normals,
-                              'stroke_infos':[stroke_info_prot, stroke_info_host]}
+                              'stroke_infos':[stroke_info_host, stroke_info_prot],
+                            'stroke_weights':normalize_weights(cfg.branching_junction_weights),
+                            'segments':[path_host + path_prot]}
 
-    output['segments'] = [protruding_seg, host_l, host_r]
+    output['segments'] = [host_l, host_r, protruding_seg]
 
     #alpha = curv_score(Sd, [P_host, P_prot]) #+ curv_score(Sd, P_host)
     #score = compute_score_info(rast, im1, im2, local_outline, local_outline_normals, alpha, output=output)
@@ -1362,7 +1439,8 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
                               straighten_end=False, intermediate_segments=None, concavity_tangents=[],
                               end_radius=None, debug_draw=False,
                               consider_forks_l=False, consider_forks_r=False,
-                              output={}, output_tangents=[], full_ligatures=[False, False]):
+                              output={}, output_tangents=[], full_ligatures=[False, False],
+                              shorten_root=False):
     disks = Sd.MA.graph["disks"]
     points = Sd.MA.graph['points']
 
@@ -1413,6 +1491,9 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
 
     t = np.linspace(0, 1, subd)
     l = geom.distance(pl, pr)
+
+    if shorten_root:
+        ligr = ligr + nonligr[1:]
 
     if len(intermediate):
         nlig = len(ligl) + len(ligr) + sum([len(seg) for seg in intermediate])
@@ -1505,7 +1586,7 @@ def adjust_incident_Y( Sd, seg_left, seg_right, C_left, C_right, end_radius=None
         #brk()
         r = end_radius
     else:
-        r = nonligr[0].r
+        r = nonligl[0].r
         #if ligl:
         #    r = np.min([p.r for p in ligl])
         #else:
@@ -1529,7 +1610,7 @@ def adjust_incident_Y( Sd, seg_left, seg_right, C_left, C_right, end_radius=None
     # nr, pr, tr = fs.branch_protruding_hermite_point(Sd, branch_right, C, consider_fork=True, get_non_ligature=True)
 
     # fs.draw_tangent(pl, -tl, zorder=1000)
-    # fs.draw_tangent(pr, tr, zorder=1000)
+    # fs.draw_tangent(pr, tr, zorder=1000)nnnnn
     path = [seg_left, seg_right]
 
     seg_left = copy.deepcopy(seg_left)
