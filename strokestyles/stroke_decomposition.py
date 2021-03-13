@@ -781,6 +781,8 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
 
         #if set([si, sj]) == set([frozenset({2, 27}), frozenset({4, 7})]):
         #    brk()
+
+        #brk()
         create_crossing_path(Sd, split_i, split_j, branch_path, crossing_output)
         #brk()
 
@@ -1072,7 +1074,6 @@ def average_branch_radius(Sd, incident_branches):
 
 
 def other_junction_paths(Sd, jun, segments):
-    #brk()
     if jun.kind == "T":
         Sd.paths.set_segment(segments[-1]) #"protruding"])
         host_l, host_r = segments[:2] #"host"]
@@ -1095,8 +1096,9 @@ def other_junction_paths(Sd, jun, segments):
             #Sd.paths.singletrace_branches([jun.data["root"]])
         else:
             # Check order here. Keep the host last and use for further connections
-            # brk()
-            Sd.paths.connect_segments(*segments[:2])
+            if ((not Sd.is_branch_crossing(jun.data['root'])) and
+                (not Sd.is_branch_protruding_from_crossing(jun.data['host_branches'][0]))):
+                Sd.paths.connect_segments(*segments[:2])
             Sd.paths.multitrace_branch(jun.data["root"])
             Sd.paths.connect_segments(*segments[2:])
             Sd.paths.singletrace_branches([jun.data["root"]])
@@ -1212,7 +1214,7 @@ def compute_shape_score(rast, im, segs, normals):
     edgemap = imaging.edges(im)
     dist, Id = imaging.distance_transform(edgemap)
 
-    if cfg.use_oriented_chamfer:
+    if False: #cfg.use_oriented_chamfer:
         dx, dy = imaging.normalized_gradients(~im)
         d = imaging.oriented_chamfer_distance(dist, Id, dx, dy, template, dxt, dyt, 0.5, cfg.distance_falloff)
         d0 = imaging.oriented_chamfer_distance(dist, template, dxt, dyt, template, dxt, dyt, 0.5, cfg.distance_falloff)
@@ -1225,6 +1227,8 @@ def compute_shape_score(rast, im, segs, normals):
 
     else:
         p = imaging.exp_chamfer_score(dist, template, cfg.distance_falloff)
+        if np.isnan(p):
+            p = 1.
     return p, dist
 
 def compute_shape_distance(rast, im, segs, normals):
@@ -1244,7 +1248,7 @@ def compute_cover_and_shape_score(rast, output):
     im2 = output['score_data']['im_stroke']
     outline = output['score_data']['outline']
     normals = output['score_data']['outline_normals']
-    score_cover = rast.score(im1, im2, imaging.fbeta_score(1.)) # imaging.recall)
+    score_cover = rast.score(im1, im2, imaging.recall) #fbeta_score(1.)) # )
     score_shape, chamfer_im = compute_shape_score(rast, np.array(im2[0]), outline, normals)
     output['chamfer_im'] = chamfer_im
     return score_cover, score_shape
@@ -1561,7 +1565,7 @@ def turning_angle_and_radius_proba(Sd, rast, output, fork, key):
     n_r = 0
 
     sigma_a = geom.radians(27.59)
-    ro = 0.27
+    ro = 0.8
     Sigma_a_da = np.array([[sigma_a**2, ro*sigma_a**2],
                            [ro*sigma_a**2, sigma_a**2]])
     sigma_r = Sd.std_radius/15#Sd.mean_radius
@@ -1636,6 +1640,138 @@ def debug_draw_radii(Sd, P, R):
     plut.show()
 #endf
 
+from numpy.linalg import inv
+
+def make_sigma(theta, scale):
+    ''' Builds a 2d covariance with a rotation and scale'''
+    scale=np.array(scale)
+
+    # rotation matrix
+    Phi = np.eye(2, 2)
+    ct = np.cos(theta)
+    st = np.sin(theta)
+    Phi[0,0], Phi[0,1] = ct, -st
+    Phi[1,0], Phi[1,1] = st, ct
+
+    # scale matrix
+    S = np.diag(scale*scale)
+    return Phi @ S @ Phi.T
+
+def gauss_product(Mu, Sigmas):
+    Lambdas = [inv(S) for S in Sigmas]
+    Sigma_o = inv(np.sum(Lambdas, axis=0))
+    mu_o = np.sum([Sigma_o@L@mu for L, mu in zip(Lambdas, Mu)], axis=0)
+    return mu_o, Sigma_o
+
+def ray_intersection_gauss(rays, refp, iso=0.25, ref=1.):
+    Sigmas = []
+    Mu = []
+    for p, t, r in rays:
+        theta = np.arctan2(t[1], t[0])
+        Sigma = make_sigma(theta, [1, 1*iso])
+        Sigmas.append(Sigma)
+        Mu.append(p)
+    if ref > 0:
+        Sigmas.append(make_sigma(0, [ref, ref]))
+        Mu.append(refp)
+    return gauss_product(Mu, Sigmas)[0]
+
+
+def turning_angle_and_radius_prob(Sd, rast, output, fork, key):
+    from changepy import pelt
+    from changepy.costs import normal_mean, normal_meanvar, normal_var
+
+    mask_im = output['score_data']['im_ligature']
+    stroke_infos = output['score_data']['stroke_infos']
+    stroke_weights = output['score_data']['stroke_weights']
+
+    pscore = 0
+    rscore = 0
+    phi = 0
+    mags = []
+    n_p = 0
+    n_r = 0
+
+    sigma_a = geom.radians(27.59)  #20.) #geom.radians(27.59)
+    sigma_da = sigma_a*0.1
+    ro = 0.8
+    Sigma_a_da = np.array([[sigma_a**2, ro*sigma_a*sigma_da],
+                           [ro*sigma_a*sigma_da, sigma_da**2]])
+    Lambda_a_da = np.linalg.inv(Sigma_a_da)
+    sigma_r = Sd.std_radius #/5#Sd.mean_radius
+    Sigma_dr_ddr = np.array([[sigma_r**2, 0],
+                           [0, (sigma_r/2)**2]])
+    Lambda_dr_ddr = np.linalg.inv(Sigma_dr_ddr)
+
+    N_a_da = multivariate_normal([0,0], Sigma_a_da)
+    N_dr = multivariate_normal([0], [[sigma_r**2]])
+
+
+    def d2(A, dA, Lambda):
+        d = 0
+        for a, da in zip(A, dA):
+            v = np.array([a, da])
+            d += v @ Lambda @ v
+        return d
+
+
+    A = []
+    dA = []
+    dR = []
+
+    n = 0
+    Lr = 0
+    La = 0
+
+    for w, info in zip(stroke_weights, stroke_infos):
+        seg, dX, ddX = info['path'], info['dX'], info['ddX']
+
+        #I = rast.get_subsegment_indices_in_area(mask_im, [p.p for p in seg])
+        #if len(I) > 1:
+        #
+        #seg = [seg[i] for i in I]
+
+           # brk()
+        #n += len(seg)
+        Ps = np.array([p.p for p in seg]).T
+        Rs = np.array([p.r for p in seg])
+
+        ds = geom.chord_length(Ps)/20
+        #P, R = geom.uniform_sample(Ps, Sd.ds, data=Rs)  # , kind='cubic')
+        Pr, dPr = geom.smoothing_spline(0, np.vstack([Ps, Rs]), der=[0,1], ds=ds, smooth_k=len(seg)*0.5, degree=min(len(seg), 3))
+        P = Pr[:2, :]
+        R = Pr[2, :]
+
+        dP = dPr[:2,:].T
+        a = np.array([geom.angle_between(t1, t2) for t1, t2 in zip(dP, dP[1:])])
+        # P, R = geom.uniform_sample(P, Sd.ds, data=R) #, kind='cubic')
+        #
+        # P, I = dce(Ps, 0, 0.5, get_indices=True)
+        # R = Rs[I]
+        at = geom.turning_angles(P)
+        if len(a) > 1:
+            da = np.gradient(a)
+        else:
+            da = [0.]
+        #dr = dP[3,:] #
+        if len(R) > 1:
+            dr = np.gradient(R)
+        else:
+            dr = [0.]
+
+        La_i = np.sum(N_a_da.logpdf(np.vstack([a, da]).T)) + np.log(w)
+        Lr_i = np.sum(N_dr.logpdf(dr.reshape(-1,1))) + np.log(w)
+
+        # if fork==1010:
+        #     brk()
+        La += La_i
+        Lr += Lr_i
+
+    
+    #DL_A = d2(A, dA) + 5*np.log(len(stroke_infos)) #len(A))
+    #DL_R = np.dot(dR, dR)/sigma_r**2 + 2*np.log(sen(stroke_infos)) #len(R))
+
+    return La, Lr
 
 def turning_angle_and_radius_cost(Sd, rast, output, fork, key):
     from changepy import pelt
@@ -1653,13 +1789,14 @@ def turning_angle_and_radius_cost(Sd, rast, output, fork, key):
     n_r = 0
 
     sigma_a = geom.radians(27.59)  #20.) #geom.radians(27.59)
-    ro = 0.27
-    Sigma_a_da = np.array([[sigma_a**2, ro*sigma_a**2],
-                           [ro*sigma_a**2, sigma_a**2]])
+    sigma_da = sigma_a*0.1
+    ro = 0.8
+    Sigma_a_da = np.array([[sigma_a**2, ro*sigma_a*sigma_da],
+                           [ro*sigma_a*sigma_da, sigma_da**2]])
     Lambda_a_da = np.linalg.inv(Sigma_a_da)
     sigma_r = Sd.std_radius #/5#Sd.mean_radius
     Sigma_dr_ddr = np.array([[sigma_r**2, 0],
-                           [0, sigma_r**2]])
+                           [0, (sigma_r/2)**2]])
     Lambda_dr_ddr = np.linalg.inv(Sigma_dr_ddr)
 
     def d2(A, dA, Lambda):
@@ -1681,34 +1818,47 @@ def turning_angle_and_radius_cost(Sd, rast, output, fork, key):
     for w, info in zip(stroke_weights, stroke_infos):
         seg, dX, ddX = info['path'], info['dX'], info['ddX']
 
-        I = rast.get_subsegment_indices_in_area(mask_im, [p.p for p in seg])
-        if len(I) > 1:
-            seg = [seg[i] for i in I]
+        #I = rast.get_subsegment_indices_in_area(mask_im, [p.p for p in seg])
+        #if len(I) > 1:
+        #
+        #seg = [seg[i] for i in I]
 
            # brk()
-        n += len(seg)
+        #n += len(seg)
         Ps = np.array([p.p for p in seg]).T
         Rs = np.array([p.r for p in seg])
 
-        P, R = geom.uniform_sample(Ps, Sd.ds, data=Rs)  # , kind='cubic')
-        Pr = geom.smoothing_spline(0, np.vstack([Ps, Rs]), ds=Sd.ds, smooth_k=len(seg)*5, degree=min(len(seg), 3))
+        #P, R = geom.uniform_sample(Ps, Sd.ds, data=Rs)  # , kind='cubic')
+        Pr, dPr = geom.smoothing_spline(0, np.vstack([Ps, Rs]), der=[0,1], ds=Sd.ds, smooth_k=len(seg)*1, degree=min(len(seg), 3))
         P = Pr[:2, :]
         R = Pr[2, :]
+
+        dP = dPr[:2,:].T
+        a = np.array([geom.angle_between(t1, t2) for t1, t2 in zip(dP, dP[1:])])
         # P, R = geom.uniform_sample(P, Sd.ds, data=R) #, kind='cubic')
         #
         # P, I = dce(Ps, 0, 0.5, get_indices=True)
         # R = Rs[I]
-        a = geom.turning_angles(P)
-        da = np.gradient(a)
-        dr = np.gradient(R)
-        ddr = np.gradient(dr)
+        at = geom.turning_angles(P)
+        if len(a) > 1:
+            da = np.gradient(a)
+        else:
+            da = [0.]
+        #dr = dP[3,:] #
+        if len(R) > 1:
+            dr = np.gradient(R)
+        else:
+            dr = [0.]
+        #ddr = np.gradient(dr)
         # Rp = np.vstack([geom.cum_chord_lengths(P), R])
-        DL_A += d2(a, da, Lambda_a_da)*w*(1./n)
+        #DL_A +=  (np.dot(da, da)/(sigma_da**2))*w*(1./len(da)) #
+        DL_A += d2(a, da, Lambda_a_da)*w*(1./len(a))
         #DL_R += d2(dr, ddr, Lambda_dr_ddr)*w*(1./n)
 
-        DL_R += (np.dot(dr, dr)/(sigma_r**2))*w*(1./n)
-        # if fork==194:
-        #    brk()
+        DL_R += (np.dot(dr, dr)/(sigma_r**2))*w*(1./len(dr))
+
+        #if fork==736:
+        #brk()
 
         A.append(a)
         dA.append(da)
@@ -1722,6 +1872,296 @@ def turning_angle_and_radius_cost(Sd, rast, output, fork, key):
     #DL_R = np.dot(dR, dR)/sigma_r**2 + 2*np.log(len(stroke_infos)) #len(R))
 
     return DL_A, DL_R
+
+
+def concavity_influence_dot(Sd, c, center):
+    p = Sd.fskel.feature_point(c)
+    b = Sd.fskel.feature_bisector(c)
+    return np.exp(0.5*np.dot(geom.normalize(center - p), -b))
+    #return np.dot(geom.normalize(pos - p), -b)
+
+def debug_concavity_intersection(Sd, fork, forkC, split_keys, l=0, set_point=False,
+                               lambda_t=2., iso=0.25, ref=1., jval=1.25, sigmah=0.01):
+    #print('cazzo')
+    #return
+    fskel = Sd.fskel
+    features = fskel.features
+    disks = fskel.MA.graph['disks']
+    points = fskel.MA.graph['points']
+
+    #forkC = Sd.fork_concavities(fsork)
+    pie = fs.ForkPie(fskel, fork)
+
+    plt.clf()
+    plut.figure(3, 3)
+    Sd.fskel.draw_shape_and_skeleton()
+    plut.fill_circle(disks[fork].center, disks[fork].r, 'c', alpha=0.25)
+    lines = []
+    rays = []
+    for c in forkC:
+        #for p, b in fskel.feature_hermite_pairs(c):
+        p = fskel.feature_point(c)
+        b = fskel.feature_bisector(c)
+        plut.draw_arrow(p, p+b*50, 'r')
+        lines.append((p, p+b*50))
+        rays.append((p, b, features[c].r))
+
+    forkp = disks[fork].center
+    if iso<0:
+        refp = geom.intersect_lines(lines, -iso, forkp)
+    else:
+        refp = ray_intersection_gauss(rays, forkp, iso, ref)
+
+    maxpts = []
+    for c in forkC:
+        lig = list(fskel.ligature_region(pie.incident_branches, set([c])))
+        influences = [concavity_influence_dot(Sd, c, disks[n].center) for n in lig]
+        maxpts.append(disks[lig[np.argmax(influences)]].center)
+    refp = np.mean(maxpts, axis=0)
+
+    node_weights = {}
+    for c in forkC:
+        lig = list(fskel.ligature_region(pie.incident_branches, set([c])))
+        influences = [concavity_significance(Sd, c, fork, disks[n].center) for n in lig]
+        for infl, n in zip(influences, lig):
+            if n in node_weights:
+                node_weights[n] += infl
+            else:
+                node_weights[n] = infl
+    weights = [w for w in node_weights.values()]
+    pts = [disks[n].center for n in node_weights.keys()]
+    refp = pts[np.argmax(weights)]
+        #maxpts.append(disks[lig[np.argmax(influences)]].center)
+    #refp = np.mean(maxpts, axis=0)
+    # refp = disks[lig[np.argmax(influences)]].center
+    # if len(forkC) > 2:
+    #     refp = geom.intersect_lines(lines, iso) #, forkp)
+    # else:
+    #     refp = disks[fork].center
+
+
+    # if lig:
+    #     refp = np.mean([disks[n].center for n in lig], axis=0)
+    # else:
+    #     lig = forkp
+
+    # w = [1./np.sqrt(features[c].contact_length) for c in forkC]
+    # w = np.array(w)/np.sum(w)
+    # print(w)
+    # pts = [fskel.feature_point(c) for c in forkC] #+ [forkp]
+    # refp = np.average(pts, axis=0) #, weights=w)
+
+    # if len(forkC) > 2:
+    #     refp = np.mean([fskel.feature_point(c) for c in forkC], axis=0)
+    # else:
+    #     refp = disks[fork].center
+    #if len(forkC) < 2:
+    #    refp = disks[fork].center
+    # Find common center of intersection for concavity bisectors
+    # If no concavity is included the point is the fork center
+
+    # Now also consider the concavities eventually assigned to splits
+    C = set(forkC)
+    for a, b in split_keys:
+        C.add(a)
+        C.add(b)
+
+    histogram = [0,0,0]
+
+    sectors = {}
+    pts = {}
+    weights = {}
+    for sector in range(3):
+
+        #continue
+        for c in C:
+            res = pie.is_feature_in_sector(c, sector)
+            print(res)
+            if res:
+                r = features[c].r
+                p = fskel.feature_point(c)
+                b = fskel.feature_bisector(c)
+                ni = -b
+                d = geom.distance(refp, p)
+                infl = np.exp(0.5*np.dot(geom.normalize(refp - p), ni))
+                #h = (infl*disks[fork].r**2)/(r*d)
+                #h = infl*np.exp(-features[c].r /  features[c].saliency*   disks[fork].r)/d #/(r*d)
+                #h = infl*np.exp(-features[c].r /  features[c].saliency*   disks[fork].r)/d #/(r*d)
+                #h = infl*features[c].saliency*np.exp(-d/disks[fork].r)
+                h = (infl/features[c].contact_length) * np.exp(-d/disks[fork].r)
+                #h = (max(0.0, 1+np.dot(geom.normalize(refp - p), ni))/features[c].contact_length)/d #   *features[c].saliency*np.exp(-d/disks[fork].r)
+                print(h)
+                histogram[sector] = max(histogram[sector], h)
+                sectors[c] = sector
+
+                # force
+                A = features[c].contact_length
+                for i, n in fskel.contact_to_ribs[c]:
+                    q = disks[n].center
+                    p = points[i]
+                    v = q - p
+                    x0 = geom.distance(q, p)
+                    v = v/x0
+                    infl = np.exp(0.5*np.dot(v/x0, ni))/A
+                    f = (infl/A) * np.exp(-d/disks[fork].r)
+                    #f = r*(max(0, np.dot(ni, geom.normalize(v))))/A
+                    pts[n] = q
+                    if n in weights:
+                        weights[n] += f
+                    else:
+                        weights[n] = f
+                    #pts.append(q)
+                    #weights.append(f / x0)
+
+    weights = np.array([v for v in weights.values()])
+    pts = np.array([p for p in pts.values()]).T
+    weights = weights / np.max(weights)
+    #weights = np.array(weights)/np.max(weights)
+    #pts = np.array(pts).T
+
+    avpt = np.average(pts, axis=1, weights=weights)
+
+    plt.scatter(pts[0], pts[1], c=weights, cmap='turbo')
+
+    histogram = np.array(histogram)/np.sum(histogram)
+    print(histogram)
+    for i in range(3):
+        pie.draw_sector(i, histogram[i], 'c', alpha=1)
+
+    H = np.array(sorted(histogram)[::-1])
+    #sigmah = 0.01
+    CT = 2*(H[1] - H[2])/(np.sum(H)+sigmah) #(H[1] - H[2])/(H[0]+sigmah) #
+    #CY = (H[0] - H[1])/(H[1]+sigmah)
+    CY = (H[0] - H[1])/(np.sum(H)+sigmah)
+    #p_t = CT / (CY + CT)
+
+    #alpha_T = [jval, jval, 1.]
+    #alpha_Y = [jval, 1., 1.]
+    #pT = dirichlet.pdf(histogram, alpha_T)
+    #pY = dirichlet.pdf(histogram, alpha_Y)
+
+    #plt.title('CT=%.2f CY=%.2f rt=%.2f t=%.2f y=%.2f '%(CT,CY,p_t,pT, pY), fontsize=5)
+    plt.title('CT=%.2f CY=%.2f'%(CT,CY), fontsize=5)
+
+#     #         for i, split in enumerate(splits):
+#     #             d = T_junction_simplex(pie, histogram, split, forkC)
+#     #             simplex_likelihoods[i] = dirichlet.pdf(d, alpha_T)
+#
+    # # Examine saliency of splits
+    split_saliencies = []
+    splits = Sd.splits
+    for a, b in split_keys:
+        s = spl.split_score(Sd, splits[pair(a,b)])
+        split_saliencies.append(s * histogram[sectors[a]] * histogram[sectors[b]])
+
+    split_saliencies = np.array(split_saliencies) / np.sum(split_saliencies)
+    if len(split_saliencies):
+        cbar = plut.ColorBar(split_saliencies, vmin=0, vmax=1)
+        print(split_saliencies)
+        for (a, b), s in zip(split_keys, split_saliencies):
+            plut.draw_line(fskel.feature_point(a), fskel.feature_point(b), plut.cmap(s), linewidth=1.5)
+        cbar.draw()
+
+
+    #plut.fill_circle(refp, 9, 'r')
+    plut.fill_circle(avpt, 9, 'k')
+    plut.fill_circle(avpt, 5, 'w')
+
+    plut.show()
+#endf
+
+def concavity_significance(Sd, c, fork, center):
+    fskel = Sd.fskel
+    features = fskel.features
+
+    disks = Sd.MA.graph['disks']
+
+    r = features[c].r
+    p = fskel.feature_point(c)
+    b = fskel.feature_bisector(c)
+    d = geom.distance(center, p)
+
+    #h = ((max(0.0, 1+np.dot(geom.normalize(center - p), -b))/features[c].contact_length))/d #   *features[c].saliency*np.exp(-d/disks[fork].r)
+    #
+    #
+    infl = np.exp(0.5*np.dot(geom.normalize(center - p), -b))
+    h = (infl/features[c].contact_length) * np.exp(-d/disks[fork].r)
+    #influence = np.exp(0.5*np.dot(geom.normalize(center - p), -b))
+    #h = influence*features[c].saliency*np.exp(-d/disks[fork].r)
+    return h
+
+def organize_concavities_and_splits(Sd, pie, forkC, split_keys):
+    forkC = list(forkC)
+
+    fskel = Sd.fskel
+    disks = Sd.MA.graph['disks']
+    features = Sd.fskel.features
+
+    lines = []
+    rays = []
+    for c in forkC:
+        p = fskel.feature_point(c)
+        b = fskel.feature_bisector(c)
+        lines.append((p, p+b*50))
+        rays.append((p, b, features[c].r))
+
+    fork = pie.fork
+    forkp = disks[fork].center
+    center = forkp
+
+    # Average of maximum influence points for each ligature region
+    maxpts = []
+    for c in forkC:
+        lig = list(fskel.ligature_region(pie.incident_branches, set([c])))
+        influences = [concavity_influence_dot(Sd, c, disks[n].center) for n in lig]
+        maxpts.append(disks[lig[np.argmax(influences)]].center)
+    center = np.mean(maxpts, axis=0)
+
+    # if forkC:
+    #     if False: #iso<0:
+    #         center = geom.intersect_lines(lines, 1., forkp)
+    #     else:
+    #         center = ray_intersection_gauss(rays, forkp, 0.25, 1.)
+
+    significance = [concavity_significance(Sd, c, fork, center) for c in forkC]
+    best_c = None
+    best_key = None
+
+    histogram = [0,0,0]
+
+    print(significance)
+    if forkC:
+        best_c = forkC[np.argmax(significance)]
+
+        # Now also consider the concavities eventually assigned to splits
+        C = set(forkC)
+        for a, b in split_keys:
+            C.add(a)
+            C.add(b)
+
+
+        sectors = {}
+        for i in range(3):
+            #continue
+            for c in C:
+                res = pie.is_feature_in_sector(c, i)
+                if res:
+                    h = concavity_significance(Sd, c, fork, center)
+                    histogram[i] = max(h, histogram[i])
+                    sectors[c] = i
+
+        histogram = np.array(histogram)/np.sum(histogram)
+
+        # Examine saliency of splits
+        if split_keys:
+            split_saliencies = []
+            splits = Sd.splits
+            for a, b in split_keys:
+                s = spl.split_score(Sd, splits[pair(a,b)])
+                split_saliencies.append(s * histogram[sectors[a]] * histogram[sectors[b]])
+            best_key = split_keys[np.argmax(split_saliencies)]
+
+    return histogram, best_c, best_key
 
 
 def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histogram, add_junctionf, output={}):
@@ -1743,13 +2183,24 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
 
     lo = jn.loscore  # ImScore(-1,0)
 
-    can_y = c is not None
 
     # For test least salient branch without considering T-junctions
-    saliency_alt = [branch_saliency_segmentation(Sd, branch, force_segmentation=True)[0] for branch in pie.incident_branches]
+    #saliency_alt = [branch_saliency_segmentation(Sd, branch, force_segmentation=True)[0] for branch in pie.incident_branches]
 
-    splits = [Sd.splits[k] for k in split_keys]
+    histogram, c, split_key = organize_concavities_and_splits(Sd, pie, forkC, split_keys)
+    if split_key is not None:
+        splits = [Sd.splits[split_key]]
+    else:
+        splits = []
 
+    can_y = c is not None
+
+    #brk()
+    #splits = [Sd.splits[k] for k in split_keys]
+
+    # NOTE
+    # Use the term ambigous region to define ligatures.
+    #
     # Junction callbacks
     def T(split, o={}):
         if split is None:
@@ -1837,18 +2288,13 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
 
     use_proba = False
 
-    if use_proba:
-        def preprocess_scores(x):
-            x = np.array(x) - logsumexp(x)
-            return np.exp(x)
-    else:
-        def preprocess_scores(x):
-            x = np.array(x) # / np.median(x) #np.sum(x)
-            return x
 
 
-    for key, f in zip(keys, funcs):
+    start_morpho = -1
+    for key, f, w in zip(keys, funcs, weights):
         res, jun, o, name = f()
+        if not res:
+            print(name)
         if res:
             # E_cover, E_shape = compute_cover_and_shape_energies(rast, o)
             # E_phi, E_r = turning_angle_and_radius_energies(Sd, o)
@@ -1856,19 +2302,15 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
 
             #dcurv = dcurvature_cost(Sd, o)
             #cover, shape = compute_cover_and_shape_score(rast, o)
-            if not jn.is_topological(jun):
+            if (not jn.is_topological(jun)) and jun.kind != 'elbow' and start_morpho == -1:
                 start_morpho = k
             k += 1
 
-
-            if use_proba:
-                turning, radius = turning_angle_and_radius_proba(Sd, rast, o, fork, key)
-                cover, shape = compute_cover_and_shape_score(rast, o)
-                cover = np.log(cover)
-                shape = np.log(shape)
-            else:
-                cover, shape = compute_cover_and_shape_costs(rast, o)
-                turning, radius = turning_angle_and_radius_cost(Sd, rast, o, fork, key)
+            cover, shape = compute_cover_and_shape_score(rast, o)
+            turning, radius = turning_angle_and_radius_prob(Sd, rast, o, fork, key)
+            turning = np.log(o['score_data']['alpha'])
+            #cover, shape = compute_cover_and_shape_costs(rast, o)
+            #turning, radius = turning_angle_and_radius_cost(Sd, rast, o, fork, key)
 
             #radius = radius_cost(Sd, o)
             si.append(o['score_data']['stroke_infos'])
@@ -1881,103 +2323,66 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
                                 shape=shape,
                                 #dcurv=dcurv,
                                 turning=turning,
-                                radius=radius))
+                                    radius=radius,
+                                    w=np.log(w)))
 
-        
+
         output[key]['jun'] = jun
         output[key]['output'] = o
 
-
-
-    # Terms
-    pcover = preprocess_scores([s['cover'] for s in score_terms])
-    #pcover = pcover / pcover[-1]
-    pshape = preprocess_scores([s['shape'] for s in score_terms])
-    #pshape = pshape / pshape[-1]
-
-    # #cdcurv = preprocess_scores([s['dcurv'] for s in score_terms])
-    psmoothness = preprocess_scores([s['turning'] for s in score_terms]) #**cfg.junction_association_weight
-    pradius = preprocess_scores([s['radius'] for s in score_terms]) #**cfg.junction_association_weight
-    #psmoothness = (psmoothness/psmoothness[-1]) #**0.3
-    #pradius = (pradius/pradius[-1]) #**0.3
-
-    # E_cover = np.array([e['E_cover'] for e in energy_terms])
-    # E_shape = np.array([e['E_shape'] for e in energy_terms])
-    # E_phi = np.array([e['E_phi'] for e in energy_terms])
-    # E_r = np.array([e['E_r'] for e in energy_terms])
-    # E_cover = 0*(E_cover / E_cover[-1])
-    # E_shape = (E_shape / E_shape[-1])
-    # E_phi = 0.1*(E_phi / E_phi[-1])
-    # E_r = 0.1*(E_r / E_r[-1])
-
-    # E = E_cover + E_shape + E_phi + E_r
-    # Data-term if used
-    # sectors = [pie.opposite_sectors[fs.branch_key(pie.incident_branches[i])] for i in range(3)]
-    # I = np.argsort(saliency)
-    # feature_vec = np.concatenate([[saliency[i] for i in I], [histogram[sectors[i]] for i in I]])
-    # pred = datastore.predict(feature_vec)  #covers + conc + alpha)
-    # if pred > -1:
-    #     prob = datastore.predict_proba(feature_vec) #covers + conc + alpha)
-    #     # scores[:4] *= prob[0]
-    #     # scores[4:] *= prob[1]
-    #     #if prob[pred] >= 0.7:
-    #     if pred==0:
-    #         pcover[:start_morpho] *= cfg.predict_weight #1.5
-    #     else:
-    #         pcover[start_morpho] *= cfg.predict_weight #1.5
-
-    # Compute scores considering topological junctions as a general class.
-    #scores = pcover * pshape * weights * (psmoothness**cfg.junction_association_weight)
-    #scores_morpho = np.array(scores)
-    #simplex_likelihoods = np.zeros(len(scores)) #+ 1e-10
-
-    if use_proba:
-        V = pcover * pshape * psmoothness * pradius
-        best = np.argmax(V) #np.argmax(scores)
-    else:
-        V = pcover + pshape + psmoothness + pradius
-        best = np.argmin(V) #np.argmax(scores)
-    #best = np.argmax(scores)
-    # Workaround for degenerate CASA branches that can produce 0 scores for all junction types (all radii are 0)
-    # see "Kazuraki SP2N L", "来". Need to investigate
-    #if not np.max(scores) > 0:
-    #   best = len(scores)-1 #start_morpho + 2
-
     output['C'] = forkC
 
-    # # If best junction is topological, also consider smoothness term and update
-    # if False: #best < start_morpho:
-    #     # compute T-junction likelihoods, if any
-    #     # This can be done by considering the likelihood of the normalised significances for each sector
-    #     # given an "ideal" configuration. A Dirichlet distribution works well for this case.
-    #     if cfg.use_simplex:
-    #         jval = cfg.concavity_simplex_alpha
-    #         alpha_T = [jval, jval, 1.]
-    #         alpha_Y = [jval, 1., 1.]
-    #         for i, split in enumerate(splits):
-    #             d = T_junction_simplex(pie, histogram, split, forkC)
-    #             simplex_likelihoods[i] = dirichlet.pdf(d, alpha_T)
-    #             output[keys[i]]['concavity_simplex'] = d
-    #         start_y = len(splits)
-    #         d = Y_junction_simplex(pie, histogram, c)
-    #         pY = dirichlet.pdf(d, alpha_Y)
-    #         for i in range(3):
-    #             output[keys[start_y + i]]['concavity_simplex'] = d
-    #             simplex_likelihoods[start_y + i] = pY
-    #     else:
-    #         simplex_likelihoods = np.ones_like(scores)
+    def evidence(x, noise=None):
+        denom = x
+        if noise is not None:
+            denom = np.concatenate(x, [np.log(noise)])
+        x = np.array(x) - logsumexp(x)
+        return np.exp(x)
 
-    #     psmoothness = preprocess_scores([j[0].alpha for j in junctions_and_scores])
-    #     psmoothness_orig = psmoothness
-    #     psmoothness = np.exp(-psmoothness) #/np.max(psmoothness))
-    #     #psmoothness =
-    #     # Non-weighted (breaks for some cases, such as Impact Q, where influence of association is excessive)
-    #     # scores = scores*simplex_likelihoods*psmoothness
-    #     # Weighted version
-    #     #scores = np.exp(np.log(scores) + cfg.junction_association_weight*np.log(psmoothness) + np.log(simplex_likelihoods))
-    #     scores = scores*simplex_likelihoods*(psmoothness**cfg.junction_association_weight)
-    #     best_prev = best
-    #     best = np.argmax(scores[:start_morpho])
+    # Terms
+    # E_cover = np.array([s['cover'] for s in score_terms])
+    # E_shape = np.array([s['shape'] for s in score_terms])
+    # E_turning = np.array([s['turning'] for s in score_terms])
+    # E_j = np.zeros_like(E_turning)
+    #pshape = pshape / pshape[-1]
+
+    P_cover = evidence(np.log(np.array([s['cover'] for s in score_terms])))
+    P_shape = evidence(np.log(np.array([s['shape'] for s in score_terms])))
+    P_turning = evidence(np.array([s['turning'] for s in score_terms]))
+    P_radius = evidence(np.array([s['radius'] for s in score_terms]))
+    priors = evidence(np.array([s['w'] for s in score_terms]))
+    P_j = np.ones_like(P_turning)
+
+    E_1 = P_cover * P_shape * priors  #* P_turning
+    best = np.argmax(E_1)
+
+    # Best based on image values
+    #E_1 = E_cover + E_shape #+ E_turning
+    #best = np.argmin(E_1)
+
+    # If best junction is topological, also consider smoothness term and update
+    if best < start_morpho:
+        H = np.array(sorted(histogram)[::-1])
+        lambda_t = 3.
+        CT = 2*lambda_t*(H[1] - H[2])/np.sum(H)
+        CY = (H[0] - H[1])/np.sum(H)
+        p_t = CT / (CY + CT)
+
+        if splits:
+            # E_j[0] = 1 - p_t
+            # E_j[1:start_morpho] = p_t
+            P_j[0] = p_t
+            P_j[1:start_morpho] = 1-p_t
+
+        #E_2 = E_cover + E_shape + E_turning + E_j
+        #best = np.argmin(E_2[:start_morpho])
+        E_2 = P_cover * P_shape * P_turning * P_j * priors
+        best = np.argmax(E_2[:start_morpho])
+
+        E = E_2
+    else:
+        E = E_1
+
 
     cell_size = (1.3, 1.6)
 
@@ -1986,11 +2391,14 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
         # if metric is not None:
         #    rast.metric = metric
 
+        #cover, shape, turning, vj = E_cover, E_shape, E_turning, E_j
+        cover, shape, turning, vj = P_cover, P_shape, P_turning, P_j
+
         plt.clf()
         mfig = plut.MultiFigure()
         mfig.begin(size=cell_size, max_cols=4)
         plt.suptitle('fork=%d'%fork)
-        for i, (f, score) in enumerate(zip(valid_funcs, V)):
+        for i, (f, cost) in enumerate(zip(valid_funcs, E)):
         #for i, (f, e) in enumerate(zip(funcs, E)):
             mfig.add_subplot()
             # plut.fill_circle(np.zeros(2), 3, 'r')
@@ -2008,30 +2416,14 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
                     res[-1]
                     + ss
                     #+ ": $%.2f * %.2f * %.2f=%.2f$"
-                    + ": $%.2f * %.2f * %.2f * %.2f=%.2f$"
-                    % (pcover[i],
-                        pshape[i],
-                        psmoothness[i], #res[0].alpha,
-                        pradius[i],
-                        score)
+                    + ": $%.2f + %.2f + %.2f + %.2f=%.2f$"
+                    % (cover[i],
+                       shape[i],
+                       turning[i], #res[0].alpha,
+                       vj[i],
+                        cost)
                     , fontsize=4.5
-                )  # score))
-                # plt.title(
-                #         str(i)
-                #         +
-                #         ' '
-                #         +
-                #         res[-1]
-                #         + ss
-                #         #+ ": $%.2f * %.2f * %.2f=%.2f$"
-                #         + ": $%.2f + %.2f + %.2f + %.2f=%.2f$"
-                #         % (E_cover[i],
-                #            E_shape[i],
-                #            E_phi[i], #res[0].alpha,
-                #            E_r[i],
-                #            e)
-                #         , fontsize=4.5
-                #     )  # score))
+                )
 
             plut.setup(ydown=True, axis_limits=geom.scale_rect(rast.box, 1.))
         #plt.tight_layout()
@@ -2109,6 +2501,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
     # if True:
     if cfg.stop_at_junctions or fork in cfg.break_forks:#495]: #1503, 1203, 2038, 85, 393, 1739]: #1344, 1710]:
         debug_scores()
+        # debug_concavity_intersection(Sd, fork, forkC, split_keys, l=0)
         brk()
 
     #_, jun, segments, _ = junctions_and_scores[best]
@@ -2128,6 +2521,413 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
     # brk()
 
     return jun  # junctions_and_scores[0][1]
+
+# def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histogram, add_junctionf, output={}):
+#     '''
+#     Detects all junction types, with the exception of crossings that have been detected previously.
+#     This is done with a two-stage procedure, which first distinguishes between topological (either T or Y), elbow, blunt, null
+#     and eventually distinguishes the topological junction if the first stage has detected one.
+#     While the first stage is sufficient to distinguish simple cases, for the case of topological junctions it is useful to consider
+#     additional measures that do not apply easily to the morphological case.
+#     The method considers all candidate T-junctions that would be produced by a split assigned to the fork (if any),
+#     The three possible Y-junction configurations that can be produced by the most significant concavity (if any),
+#     One elbow configuration,
+#     And two types of blunt tips and null junctions.
+#     The latter configurations are computed by considering two variants of branch saliency. The first uses branch saliency computed for the whole outline.
+#     The second considers the outline with parts delimited by previously identified T-junctions removed.
+
+#     '''
+#     Sd = rast.Sd
+
+#     lo = jn.loscore  # ImScore(-1,0)
+
+#     can_y = c is not None
+
+#     # For test least salient branch without considering T-junctions
+#     saliency_alt = [branch_saliency_segmentation(Sd, branch, force_segmentation=True)[0] for branch in pie.incident_branches]
+
+#     splits = [Sd.splits[k] for k in split_keys]
+
+#     # Junction callbacks
+#     def T(split, o={}):
+#         if split is None:
+#             return lambda: jn.invalid_junction("no_T")
+#         return lambda: jn.T_junction(rast, fork, pie, saliency, c, forkC, split, output=o)
+
+#     def y(kind, o={}):
+#         if can_y:  # c is not None:
+#             return lambda: jn.Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output=o)
+#         return lambda: jn.invalid_junction("y_no_c")
+
+#     def elb(o={}):
+#         if can_y:  # c is not None: # and split is None:
+#             return lambda: jn.elbow(rast, fork, pie, saliency, c, forkC, splits, output=o)
+#         return lambda: jn.invalid_junction("no_elbow")
+
+#     def blunt(sal, o={}):
+#         # if split is not None:
+#         #    return lambda: (lo, None, {}, 'no_blunt')
+#         return lambda: jn.blunt_tip(rast, fork, pie, sal, c, forkC, splits, output=o)
+
+#     def null(sal, o={}):
+#         # if split is not None:
+#         #    return lambda: (lo, None, {}, 'no_blunt')
+#         return lambda: jn.null_junction(rast, fork, pie, sal, c, forkC, splits, output=o)
+
+#     # Prepare junction detection callbacks and prepare debug output dicts (for debugging/visualisation)
+#     # All T-junctions combos
+#     keys = []
+#     funcs = []
+#     weights = []
+#     for i, split in enumerate(splits):
+#         # key and output
+#         keys.append('t%d'%i)
+#         output[keys[-1]] = {}
+#         output[keys[-1]]['support'] = []
+#         # callback
+#         funcs.append(T(split, output[keys[-1]]))
+#         # weight
+#         weights.append(cfg.T_junction_weight)
+
+#     # remaining junctions
+#     other_keys = ['y0', 'y1', 'y2', 'elbow', 'blunt', 'null'] #, 'blunt_seg', 'null_seg']
+#     for key in other_keys:
+#         output[key] = {}
+#         output[key]['support'] = []
+#     keys += other_keys
+
+#     funcs += [
+#         y(0, output['y0']),
+#         y(1, output['y1']),
+#         y(2, output['y2']),
+#         elb(output['elbow']),
+#         blunt(saliency, output['blunt']),
+#         null(saliency, output['null']),
+#         #blunt(saliency_alt, output['blunt_seg']),
+#         #null(saliency_alt, output['null_seg']),
+#     ]
+
+#     weights += [cfg.Y_junction_weight,
+#                 cfg.Y_junction_weight,
+#                 cfg.Y_junction_weight,
+#                 1, # elbow
+#                 1., # blunt
+#                 cfg.null_junction_weight,
+#                 #1., # blunt
+#                 #cfg.null_junction_weight
+#                 ]
+
+#     weights = np.array(weights) / np.sum(weights)
+
+#     scores = []
+#     junctions = []
+#     outputs = []
+#     labels = []
+#     valid = []
+#     score_terms = []
+#     energy_terms = []
+#     upper = 1e20
+#     si = []
+#     valid_funcs = []
+#     start_morpho = 0
+
+#     k = 0
+
+#     use_proba = False
+
+#     if use_proba:
+#         def preprocess_scores(x):
+#             x = np.array(x) - logsumexp(x)
+#             return np.exp(x)
+#     else:
+#         def preprocess_scores(x):
+#             x = np.array(x) # / np.median(x) #np.sum(x)
+#             return x
+
+
+#     for key, f in zip(keys, funcs):
+#         res, jun, o, name = f()
+#         if not res:
+#             print(name)
+#         if res:
+#             # E_cover, E_shape = compute_cover_and_shape_energies(rast, o)
+#             # E_phi, E_r = turning_angle_and_radius_energies(Sd, o)
+#             #curvature = curv_score(Sd, o)
+
+#             #dcurv = dcurvature_cost(Sd, o)
+#             #cover, shape = compute_cover_and_shape_score(rast, o)
+#             if not jn.is_topological(jun):
+#                 start_morpho = k
+#             k += 1
+
+
+#             if use_proba:
+#                 turning, radius = turning_angle_and_radius_proba(Sd, rast, o, fork, key)
+#                 cover, shape = compute_cover_and_shape_score(rast, o)
+#                 cover = np.log(cover)
+#                 shape = np.log(shape)
+#             else:
+#                 cover, shape = compute_cover_and_shape_costs(rast, o)
+#                 turning, radius = turning_angle_and_radius_cost(Sd, rast, o, fork, key)
+
+#             #radius = radius_cost(Sd, o)
+#             si.append(o['score_data']['stroke_infos'])
+#             valid.append(res)
+#             junctions.append(jun)
+#             outputs.append(o)
+#             labels.append(name)
+#             valid_funcs.append(f)
+#             score_terms.append(dict(cover=cover,
+#                                 shape=shape,
+#                                 #dcurv=dcurv,
+#                                 turning=turning,
+#                                 radius=radius))
+
+
+#         output[key]['jun'] = jun
+#         output[key]['output'] = o
+
+
+
+#     # Terms
+#     pcover = preprocess_scores([s['cover'] for s in score_terms])
+#     #pcover = pcover / pcover[-1]
+#     pshape = preprocess_scores([s['shape'] for s in score_terms])
+#     #pshape = pshape / pshape[-1]
+
+#     # #cdcurv = preprocess_scores([s['dcurv'] for s in score_terms])
+#     psmoothness = preprocess_scores([s['turning'] for s in score_terms]) #**cfg.junction_association_weight
+#     pradius = preprocess_scores([s['radius'] for s in score_terms]) #**cfg.junction_association_weight
+#     #psmoothness = (psmoothness/psmoothness[-1]) #**0.3
+#     #pradius = (pradius/pradius[-1]) #**0.3
+
+#     # E_cover = np.array([e['E_cover'] for e in energy_terms])
+#     # E_shape = np.array([e['E_shape'] for e in energy_terms])
+#     # E_phi = np.array([e['E_phi'] for e in energy_terms])
+#     # E_r = np.array([e['E_r'] for e in energy_terms])
+#     # E_cover = 0*(E_cover / E_cover[-1])
+#     # E_shape = (E_shape / E_shape[-1])
+#     # E_phi = 0.1*(E_phi / E_phi[-1])
+#     # E_r = 0.1*(E_r / E_r[-1])
+
+#     # E = E_cover + E_shape + E_phi + E_r
+#     # Data-term if used
+#     # sectors = [pie.opposite_sectors[fs.branch_key(pie.incident_branches[i])] for i in range(3)]
+#     # I = np.argsort(saliency)
+#     # feature_vec = np.concatenate([[saliency[i] for i in I], [histogram[sectors[i]] for i in I]])
+#     # pred = datastore.predict(feature_vec)  #covers + conc + alpha)
+#     # if pred > -1:
+#     #     prob = datastore.predict_proba(feature_vec) #covers + conc + alpha)
+#     #     # scores[:4] *= prob[0]
+#     #     # scores[4:] *= prob[1]
+#     #     #if prob[pred] >= 0.7:
+#     #     if pred==0:
+#     #         pcover[:start_morpho] *= cfg.predict_weight #1.5
+#     #     else:
+#     #         pcover[start_morpho] *= cfg.predict_weight #1.5
+
+#     # Compute scores considering topological junctions as a general class.
+#     #scores = pcover * pshape * weights * (psmoothness**cfg.junction_association_weight)
+#     #scores_morpho = np.array(scores)
+#     #simplex_likelihoods = np.zeros(len(scores)) #+ 1e-10
+
+#     if use_proba:
+#         V = pcover * pshape * psmoothness * pradius
+#         best = np.argmax(V) #np.argmax(scores)
+#     else:
+#         V = pcover + pshape + psmoothness + pradius
+#         best = np.argmin(V) #np.argmax(scores)
+#     #best = np.argmax(scores)
+#     # Workaround for degenerate CASA branches that can produce 0 scores for all junction types (all radii are 0)
+#     # see "Kazuraki SP2N L", "来". Need to investigate
+#     #if not np.max(scores) > 0:
+#     #   best = len(scores)-1 #start_morpho + 2
+
+#     output['C'] = forkC
+
+#     # # If best junction is topological, also consider smoothness term and update
+#     # if False: #best < start_morpho:
+#     #     # compute T-junction likelihoods, if any
+#     #     # This can be done by considering the likelihood of the normalised significances for each sector
+#     #     # given an "ideal" configuration. A Dirichlet distribution works well for this case.
+#     #     if cfg.use_simplex:
+#     #         jval = cfg.concavity_simplex_alpha
+#     #         alpha_T = [jval, jval, 1.]
+#     #         alpha_Y = [jval, 1., 1.]
+#     #         for i, split in enumerate(splits):
+#     #             d = T_junction_simplex(pie, histogram, split, forkC)
+#     #             simplex_likelihoods[i] = dirichlet.pdf(d, alpha_T)
+#     #             output[keys[i]]['concavity_simplex'] = d
+#     #         start_y = len(splits)
+#     #         d = Y_junction_simplex(pie, histogram, c)
+#     #         pY = dirichlet.pdf(d, alpha_Y)
+#     #         for i in range(3):
+#     #             output[keys[start_y + i]]['concavity_simplex'] = d
+#     #             simplex_likelihoods[start_y + i] = pY
+#     #     else:
+#     #         simplex_likelihoods = np.ones_like(scores)
+
+#     #     psmoothness = preprocess_scores([j[0].alpha for j in junctions_and_scores])
+#     #     psmoothness_orig = psmoothness
+#     #     psmoothness = np.exp(-psmoothness) #/np.max(psmoothness))
+#     #     #psmoothness =
+#     #     # Non-weighted (breaks for some cases, such as Impact Q, where influence of association is excessive)
+#     #     # scores = scores*simplex_likelihoods*psmoothness
+#     #     # Weighted version
+#     #     #scores = np.exp(np.log(scores) + cfg.junction_association_weight*np.log(psmoothness) + np.log(simplex_likelihoods))
+#     #     scores = scores*simplex_likelihoods*(psmoothness**cfg.junction_association_weight)
+#     #     best_prev = best
+#     #     best = np.argmax(scores[:start_morpho])
+
+#     cell_size = (1.3, 1.6)
+
+#     def debug_scores():
+#         rast.draw_errors = True
+#         # if metric is not None:
+#         #    rast.metric = metric
+
+#         plt.clf()
+#         mfig = plut.MultiFigure()
+#         mfig.begin(size=cell_size, max_cols=4)
+#         plt.suptitle('fork=%d'%fork)
+#         for i, (f, score) in enumerate(zip(valid_funcs, V)):
+#         #for i, (f, e) in enumerate(zip(funcs, E)):
+#             mfig.add_subplot()
+#             # plut.fill_circle(np.zeros(2), 3, 'r')
+#             res = f()
+#             if i == best:
+#                 ss = " V"
+#             else:
+#                 ss = " "
+#             # score = fbeta(res[0].shape, res[0].cover)
+#             plt.title(
+#                     str(i)
+#                     +
+#                     ' '
+#                     +
+#                     res[-1]
+#                     + ss
+#                     #+ ": $%.2f * %.2f * %.2f=%.2f$"
+#                     + ": $%.2f * %.2f * %.2f * %.2f=%.2f$"
+#                     % (pcover[i],
+#                         pshape[i],
+#                         psmoothness[i], #res[0].alpha,
+#                         pradius[i],
+#                         score)
+#                     , fontsize=4.5
+#                 )  # score))
+#                 # plt.title(
+#                 #         str(i)
+#                 #         +
+#                 #         ' '
+#                 #         +
+#                 #         res[-1]
+#                 #         + ss
+#                 #         #+ ": $%.2f * %.2f * %.2f=%.2f$"
+#                 #         + ": $%.2f + %.2f + %.2f + %.2f=%.2f$"
+#                 #         % (E_cover[i],
+#                 #            E_shape[i],
+#                 #            E_phi[i], #res[0].alpha,
+#                 #            E_r[i],
+#                 #            e)
+#                 #         , fontsize=4.5
+#                 #     )  # score))
+
+#             plut.setup(ydown=True, axis_limits=geom.scale_rect(rast.box, 1.))
+#         #plt.tight_layout()
+#         mfig.end()
+
+#     def dbg(v=True):
+#         rast.debug_draw = v
+
+#     # # hacky manual labelling for data term in Hanzi
+#     # def store(ind):
+#     #     datastore_gt.add(feature_vec, ind)
+
+
+#     # For "24544", "35844", "34541", "23997", "38179"
+#     # forks_topo = [1303, 85, 393, 1739, 1833, 2587, 1392]
+#     # forks_morpho = [1503]
+#     #     "train_examples": {
+#     #     "31377":[{"795":"m"}],
+#     #     "39313":[{"1496":"t"}]
+#     # },
+#     # "test_examples": {
+#     #     "23940":[{"1732":"m"}],
+#     #     "31161":[{"233":"t"}]
+#     # }
+
+
+#     def get_key(name, char, db):
+#         if name in db:
+#             key = name # SVGs, char does not matter
+#         elif name + '_' + char in db:
+#             key = name + '_' + char
+#         else:
+#             key = None
+#         return key
+
+#     def store_if(fork, name, char, db, where, dbname):
+#         key = get_key(name, char, db)
+#         if key is None:
+#             return
+#         entries = db[key]
+#         sfork = str(fork)
+#         if sfork in entries:
+#             is_morpho = int(entries[sfork]=='m' or entries[sfork]==1)
+#             print('Adding %s:%s:%d to %s'%(name, sfork, is_morpho, dbname))
+#             where.add(feature_vec, is_morpho)
+#         else: # Also store remaining forks, since we know they are right
+#             is_morpho = int(best >= start_morpho)
+#             where.add(feature_vec, is_morpho)
+
+#     glyph_data = Sd.fskel.glyph_data
+#     if 'id' in glyph_data:
+#         name = glyph_data['id']
+#         char = glyph_data['char']
+#         store_if(fork, name, char, cfg.train_examples, datastore_train, "train")
+#         store_if(fork, name, char, cfg.test_examples, datastore_test, "test")
+
+
+#         # key = None
+#         # if name in cfg.train_examples:
+#         #     key = name
+#         # elif name + '_' + char in cfg.train_examples:
+#         # if name
+#         # if fork in forks_topo: #False: #fork in [1503, 1203, 2038, 85, 393, 1739]:
+#         #     store(0)
+#         #     #brk()
+#         # elif fork in forks_morpho:
+#         #     store(1)
+#         #     #brk()
+#         #     #debug_scores()
+#         # else:
+#         #     is_morpho = int(best >= start_morpho)
+#         #     store(is_morpho)
+#         #     #datastore_gt.add(np.concatenate([covers, conc, alpha, saliency_ordered]), is_morpho) #+ saliency_ordered, is_morpho)
+
+#     # if True:
+#     if cfg.stop_at_junctions or fork in cfg.break_forks:#495]: #1503, 1203, 2038, 85, 393, 1739]: #1344, 1710]:
+#         debug_scores()
+#         brk()
+
+#     #_, jun, segments, _ = junctions_and_scores[best]
+#     jun = junctions[best]
+#     add_junctionf(fork, jun)
+
+#     if jun.kind == "elbow":
+#         Sd.elbows[fork] = jun
+#         pass  # elbow_and_Y_C.add(c)
+#     elif jun.kind == "blunt":
+#         Sd.blunt[fork] = jun
+#     elif jun.kind == "null":
+#         Sd.null[fork] = jun
+
+#     other_junction_paths(Sd, junctions[best], outputs[best]['segments'])
+
+#     # brk()
+
+#     return jun  # junctions_and_scores[0][1]
 
 def concavity_histogram(Sd, pie, C, significances):
     ''' Organises concavity significance into a histogram, with a bin for each sector produced by the fork'''
@@ -2176,13 +2976,14 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
 
     parsed_forks = set()
 
-    locally_convex = set()
     connection_forks = set()
 
     Sd.branch_key_to_T = {}
 
     # Consider any concavity shared by two crossing splits and separating the same fork as locally convex
     X = nx.Graph()
+    locally_convex = set()
+
     for jun in Sd.junctions:
         if jun.kind == "crossing":
             si, sj = jun.data["splits"]
@@ -2193,13 +2994,6 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
     for n in X.nodes():
         if X.degree(n) >= 2:
             locally_convex.add(n)
-
-            # bors = X.neighbors(n)
-            # pairs = [pair(n, b) for b in bors]
-            # for a, b in combinations(pairs, 2):
-            #     if Sd.splits[a].fork == Sd.splits[b].fork:
-
-            #         break
 
     for n in locally_convex:
         remove_node_safe(H, n)
@@ -2304,19 +3098,19 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
             Sd.branch_key_to_T[fs.branch_key(jun.branch)] = jun
             # Remove any split that is assigned to this fork
             a, b = jun.C
-            Sd.visited_concavities.add(a)
-            Sd.visited_concavities.add(b)
+            #Sd.visited_concavities.add(a)
+            #Sd.visited_concavities.add(b)
             # Kegger M for examples where this useful, with respct to just ignoring split concavities
             # (Nested elbow)
-            #discard_C |= get_locally_convex_concavities(Sd, splits[pair(a, b)])
+            discard_C |= get_locally_convex_concavities(Sd, splits[pair(a, b)])
             for key in keys:
                 remove_edge_safe(H, *key)
             # brk()
 
         elif jun.kind == "Y":
             if c is not None:
-               #discard_C.add(c)
-               Sd.visited_concavities.add(c)
+               discard_C.add(c)
+               #Sd.visited_concavities.add(c)
             pass  # group_Y_junction(Sd, jun)
 
         # Discard concavities
@@ -2535,7 +3329,7 @@ class StrokeDecomposition:
     def is_branch_protruding_from_crossing(self, branch):
         return fs.branch_key(branch) in self.crossing_branches
 
-    def is_branch_crossing(Sd, branch):
+    def is_branch_crossing(self, branch):
         if fs.branch_key(branch) in self.crossing_connected_branch_keys:
             return True
         if not set(branch) - self.crossing_glue:
