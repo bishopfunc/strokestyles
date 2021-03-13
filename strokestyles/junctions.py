@@ -198,7 +198,7 @@ def blunt_tip(rast, fork, pie, saliency, c, forkC, splits, output={}):
     #     dists.append(geom.point_line_distance(p, seg[0].p, tip))
 
 
-    seg[0].r = r #min(np.mean(dists), Sd.max_radius)
+    seg[0].r = min(r, disks[fork].r) # avoids creating "huge" circles
     seg[0].p = tip
 
     #output['tips'] = tips
@@ -241,7 +241,8 @@ def blunt_tip(rast, fork, pie, saliency, c, forkC, splits, output={}):
                               'outline_normals': local_outline_normals,
                               'stroke_infos':[stroke_info],
                               'stroke_weights':normalize_weights([1]),
-                              'segments':[path]
+                              'segments':[path],
+                              'alpha':1.
                             }
 
     output['segments'] = [seg]
@@ -359,7 +360,8 @@ def null_junction(rast, fork, pie, saliency, c, forkC, splits, output={}):
                               'outline_normals': local_outline_normals,
                                 'stroke_infos':[stroke_info],
                                 'stroke_weights':normalize_weights([1.]),
-                                'segments':[path]}
+                                'segments':[path],
+                                'alpha':1.}
 
 
 
@@ -620,7 +622,9 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
         output['ttl'] = geom.normalize(ins - pl)
         output['ttr'] = geom.normalize(ins - pr)
 
-        # alpha = cfg.combined_alpha_func([alpha_l, alpha_r])
+        alpha_l = fs.hermite_association(Sd, pl, tl, ins, output['ttl'], geom.distance(pl, ins))
+        alpha_r = fs.hermite_association(Sd, pr, tr, ins, output['ttr'], geom.distance(pr, ins))
+        alpha = (alpha_l + alpha_r) / 2 #cfg.combined_alpha_func([alpha_l, alpha_r])
 
         #local_outline, local_outline_normals = local_outline_segments(Sd, rast, im1, branches, forkC)
         im_ligature = create_ligature_image(rast, fork, pie.incident_branches, forkC)
@@ -634,7 +638,8 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
                               'outline_normals': local_outline_normals,
                                 'stroke_infos':[stroke_info_1, stroke_info_2],
                                 'stroke_weights':normalize_weights([0.5,0.5]),
-                                'segments':[path_1 + path_2]}
+                                'segments':[path_1 + path_2],
+                                'alpha':alpha}
 
         output['segments'] = segments
 
@@ -778,11 +783,13 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
         # Still the question, only consider salient concavity?
         #output['host'] = {}
 
-
+        protC = forkC #[c]
         host_seg, host_root, alpha1 = adjust_continuous_segments( Sd,
-                                                                  other_segs[i], root_seg, [c], forkC,
+                                                                  other_segs[i], root_seg, protC, forkC,
                                                                   concavity_tangents=[], #tangents[i], None],
+                                                                  consider_forks_l=consider_fork,
                                                                   consider_forks_r=consider_fork,
+
                                                                   output=output #['host']
         )  # forkC)
         #
@@ -790,7 +797,7 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
 
 
         protruding_seg, protruding_root, alpha2 = adjust_continuous_segments( Sd,
-                                                                other_segs[other], root_seg, [c], forkC,
+                                                                other_segs[other], root_seg, protC, forkC,
                                                                 concavity_tangents=[], #tangents[i], None],
                                                                 consider_forks_r=consider_fork,
                                                                     output=output,
@@ -846,7 +853,8 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
                               'outline_normals': local_outline_normals,
                                 'stroke_infos':[stroke_info_host, stroke_info_prot],
                                 'stroke_weights':normalize_weights(cfg.branching_junction_weights),
-                                'segments':[path_host + path_prot]
+                                'segments':[path_host + path_prot],
+                                'alpha':alpha1
                                 } #
 
         output['segments'] = [host_seg, host_root, protruding_seg, protruding_root]
@@ -1243,6 +1251,7 @@ def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split,
     # Ligature considered for split concavities only
     C = set([a, b])
     C.add(c)
+    #C = forkC
 
     # Tangents for split
     tangents = [split.hermite_pair_side[0][1], split.hermite_pair_side[1][1]]
@@ -1335,7 +1344,8 @@ def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split,
                               'outline_normals': local_outline_normals,
                               'stroke_infos':[stroke_info_host, stroke_info_prot],
                             'stroke_weights':normalize_weights(cfg.branching_junction_weights),
-                            'segments':[path_host + path_prot]}
+                            'segments':[path_host + path_prot],
+                            'alpha':alpha}
 
     output['segments'] = [host_l, host_r, protruding_seg]
 
@@ -1454,7 +1464,7 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
     full_ligatures[0] = len(nonligl) < 2
     full_ligatures[1] = len(nonligr) < 2
 
-    branch_association = fs.hermite_association(Sd, pl, tl, pr, tr)
+    branch_association = fs.hermite_association(Sd, pl, tl, pr, tr, geom.distance(pl, pr))
 
     if False: #concavity_tangents:
         if np.dot(tl, concavity_tangents[1]) > np.dot(tl, concavity_tangents[0]):
@@ -1600,7 +1610,8 @@ def adjust_incident_Y( Sd, seg_left, seg_right, C_left, C_right, end_radius=None
     # output['hpr'] = (pr, tr)
     # output['r'] = r
 
-    branch_association = 1 #fs.hermite_association(Sd, pl, tl, pr, tr)
+    #branch_association = 1 #fs.hermite_association(Sd, pl, tl, pr, tr)
+    branch_association = fs.hermite_association(Sd, pl, tl, pr, tr, geom.distance(pl, pr))
 
     # always cosider first point of non ligature
     ligl.append(nonligl[0])

@@ -37,7 +37,7 @@ cfg.crossing_association = 0.25 # 0.12 # 0.15 #0.11 #0.15 # 0.11 #15     #
 cfg.max_crossing_angle = 70.        # <- Maximum allowed angle between two splits to construct a crossing
 
 # Stroke path smothing
-cfg.path_sample_smooth = 0 # 0.1 #2 #100 #50 #50 # spline smoothing coefficient for constructing paths
+cfg.path_sample_smooth = 50 # 0.1 #2 #100 #50 #50 # spline smoothing coefficient for constructing paths
 cfg.adjusted_weight = 0.1 # weight for adjusted spine positions
 
 cfg.junction_association_weight = 1 #1 #0.75 # 1 #0.2 #4 #0.3 #3 #0.5 # 0.25 # Weight of the the smoothing term when detecting topological junctions
@@ -62,7 +62,7 @@ cfg.predict_weight = 1.75
 # Junction type weights (lower value reduces likelihood of match)
 cfg.T_junction_weight = 1.0
 cfg.Y_junction_weight = 1.0
-cfg.null_junction_weight = 0.9 #0.95 # Check Regensburg F,R, for examples where the weight is useful.
+cfg.null_junction_weight = 0.95 #0.95 # Check Regensburg F,R, for examples where the weight is useful.
 
 cfg.loaded = False
 
