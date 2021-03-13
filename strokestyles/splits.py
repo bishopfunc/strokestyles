@@ -746,6 +746,235 @@ def create_split_and_concavity_graph(Sd, forks, callback=None, step_data={}):
     return H
 # endf
 
+# def compute_split(Sd, intersecting_branches, a, b):
+#     """Create a split if it is possible given the branch configuration
+
+#     Args:
+#         Sd (object): StrokeDecomposition
+#         intersecting_branches (list): branches intersecting the split a,b
+#         a (int): feature index
+#         b (int): feature index
+
+#     Returns:
+#         object or None: Split if valid, None otherwise
+#     """
+#     MA = Sd.MA
+#     fskel = Sd.fskel
+
+#     points = MA.graph["points"]
+#     flexures = MA.graph["flexures"]
+#     flexures = set(flexures.keys())
+#     features = fskel.features
+
+#     flow_dir = split_flow_direction(fskel, a, b)
+#     split_midp = (points[features[a].i] + points[features[b].i]) / 2
+
+#     if cfg.debug_flow:
+#         plut.draw_line(
+#             fskel.feature_point(a), fskel.feature_point(b), "c", linestyle=":"
+#         )
+#         fs.draw_tangent(split_midp, flow_dir, plut.colors.cyan)
+#         fs.draw_tangent(fskel.feature_point(a), fskel.feature_bisector(a), "m")
+#         fs.draw_tangent(fskel.feature_point(b), fskel.feature_bisector(b), "m")
+#         for c in [a, b]:
+#             for pt in fskel.feature_hermite_pairs(c):
+#                 fs.draw_tangent(*pt, "c")
+
+#     # if cfg.debug_branch_dir and pair(a, b) == pair(
+#     #     2, 11
+#     # ):  # <- hack for protruding direction figure generation
+#     #     debug_dir = True
+#     # else:
+#     #     debug_dir = False
+#     debug_dir = False
+
+#     intersecting_ids = [BID(branch) for branch in intersecting_branches]
+#     # Bug when same branch is added twice (see Hanzi 30928)
+#     visited = set()
+#     I = []
+#     for i, br in enumerate(intersecting_branches):
+#         k = fs.branch_key(br)
+#         if k in visited:
+#             continue
+#         I.append(i)
+#         visited.add(k)
+#     intersecting_branches = [intersecting_branches[i] for i in I]
+#     intersecting_ids = set([intersecting_ids[i] for i in I])
+
+#     # if pair(a,b) == pair(57,55):
+#     #     brk()
+
+#     # Initial set of forks (with the exception of flexures)
+#     FC = fskel.concavity_forks[a] | fskel.concavity_forks[b]
+#     FC -= flexures
+
+#     # Forks incident to intersecting branches
+#     FB = set()
+#     branch_forks = []
+#     for branch in intersecting_branches:
+#         branch_forks.append(set())
+#         for n in [branch[0], branch[-1]]:
+#             if MA.degree(n) > 2 and not n in flexures:
+#                 FB.add(n)
+#                 branch_forks[-1].add(n)
+
+#     # Forks that are assigned to split and incident to intersecting branches
+#     FI = FC & FB
+
+#     if not FI:
+#         return None
+
+#     # identify common forks that are in FC and potentially compound configuration
+#     potentially_compound = False
+
+#     if len(intersecting_branches) > 1:
+#         common_forks = branch_forks[0]
+#         for forks, branch in zip(branch_forks[1:], intersecting_branches[1:]):
+#             common_forks &= forks
+#         common_forks = common_forks & FI
+#         if not common_forks:
+#             potentially_compound = True
+#     else:
+#         # Trivial case
+#         common_forks = FI
+
+#     if not potentially_compound:
+#         # Check protruding directions
+#         B_phidm = []
+#         B_dm = []
+#         B = []
+
+#         # if pair(a,b)==pair(16,21):
+#         #     brk()
+#         if not fskel.concavity_forks[a] & fskel.concavity_forks[b]:
+#             return None
+#         for f in common_forks:
+#             pie = fs.ForkPie(fskel, f, fskel.branches)
+#             sa = pie.get_feature_sector(a)
+#             sb = pie.get_feature_sector(b)
+#             # if pair(a, b) == pair(1, 16):
+#             #     brk()
+
+
+#             if sa is None or sb is None:
+#                 continue
+
+#             # The branch is the one shared by (adjacent to) both sectors
+#             common_branch = pie.get_common_adjacent_branch(sa, sb)
+#             if common_branch is None: # sa==sb
+#                 continue
+
+#             considered = [common_branch]
+#             # This is more robust, due to issues that can arise from "sectors" (e.g. see top left split in 38804 hanzi)
+#             # Again wander if "split" gestalt is even necessary and where
+#             if (common_branch[-1] in fskel.concavity_forks[a] and
+#                 common_branch[-1] in fskel.concavity_forks[b]):
+#             # If the other branch end is in FC, consider other direciton of traversal also
+#             #if common_branch[-1] in FC:
+#                 considered.append(common_branch[::-1])
+
+#             for branch in considered:
+#                 dm = fs.branch_protruding_direction(
+#                     Sd, branch, set([a, b]), debug_draw=debug_dir and i == 0
+#                 )  # ,- hack for figure generation
+
+#                 B_dm.append(dm)
+#                 B_phidm.append(np.dot(flow_dir, dm))
+#                 B.append(branch)
+
+#         if not B:
+#             return None
+
+#         ind = np.argmax(B_phidm)
+#         phidm = B_phidm[ind]
+#         if phidm > 0: # Require consistent protruding dir and flow
+#             protruding_branch = B[ind]
+#             protruding = [protruding_branch]
+#         else:
+#             return None
+#     else:
+#         # The forks are the origins of the intersecting branches that are also in FC
+#         protruding = []
+#         for f in FI:
+#             incident = fs.fork_incident_branches(Sd, f)
+#             phidms = []
+#             for branch in incident:
+#                 dm = fs.branch_protruding_direction(
+#                     Sd, branch, set([a, b]))
+#                 phidms.append(np.dot(flow_dir, dm))
+
+#             i = np.argmax(phidms)
+#             if phidms[i] <= 0: # all phi . dm must be positive
+#                 return None
+#             protruding.append(incident[i])
+#         # all branches must be non-salient
+#         saliency = np.array([fs.branch_saliency(Sd, branch) for branch in protruding])
+#         if np.any(saliency > cfg.branch_saliency_thresh):
+#             return None
+#         # select arbitrary branch
+#         protruding_branch = protruding[0]
+
+#     # Book-keeping
+#     # sort concavities on sides of flow dir
+#     C = [None, None]
+#     for c in [a, b]:
+#         cp = points[features[c].i]
+#         # Note left_of is flipped as we are considering Y coordinate pointing down
+#         if not geom.left_of(
+#             cp, split_midp, split_midp + flow_dir
+#         ):  # geompie.is_point_in_adjacent_sector(cp, split_branches[0], 0):
+#             C[0] = c
+#         else:
+#             C[1] = c
+
+#     if C[0] is None and C[1] is None:
+#         pass
+#     if C[0] is None:
+#         C[0] = a if C[1] == b else b
+#     if C[1] is None:
+#         C[1] = a if C[0] == b else b
+
+#     a, b = C
+#     hermite_pair_flow = find_concavity_pair_flow_hermite_pairs(fskel, a, b, flow_dir)
+#     hermite_pair_side = find_concavity_pair_side_hermite_pairs(fskel, a, b, flow_dir)
+
+#     intersection_verts = set()
+
+#     # Compute "host" branches
+#     protruding_keys = [fs.branch_key(br) for br in protruding]
+#     forks = set([br[0] for br in protruding])
+#     host = []
+#     for f in forks:
+#         inc = fs.fork_incident_branches(Sd, f)
+#         for br in inc:
+#             if len(forks) > 1 and br[0] in forks and br[1] in forks:
+#                 continue
+#             if fs.branch_key(br) in protruding_keys:
+#                 continue
+#             host.append(br)
+#     if len(host) != 2:
+#         # pdb.set_trace()
+#         print("did not identify 2 host branches??")
+#         host = host[:2]
+
+#     return Split(
+#         branches=protruding,
+#         features=C,
+#         hermite_pair_flow=hermite_pair_flow,
+#         hermite_pair_side=hermite_pair_side,
+#         flow_dir=flow_dir,
+#         protruding=protruding[0],
+#         host=host,
+#         fork=protruding[0][0],
+#         a=features[a].i,
+#         b=features[a].i,
+#         num_intersecting_branches=len(intersecting_branches),
+#         C=C,
+#         intersection_verts=intersection_verts,
+#         gestalt=split_gestalt(Sd, a, b),
+#     )
+# # endf
+
 def compute_split(Sd, intersecting_branches, a, b):
     """Create a split if it is possible given the branch configuration
 
@@ -821,31 +1050,19 @@ def compute_split(Sd, intersecting_branches, a, b):
     # Forks that are assigned to split and incident to intersecting branches
     FI = FC & FB
 
+    #if 534 in FC or 440 in FC:
+    #    brk()
     if not FI:
         return None
 
-    # identify common forks that are in FC and potentially compound configuration
-    potentially_compound = False
 
-    if len(intersecting_branches) > 1:
-        common_forks = branch_forks[0]
-        for forks, branch in zip(branch_forks[1:], intersecting_branches[1:]):
-            common_forks &= forks
-        common_forks = common_forks & FI
-        if not common_forks:
-            potentially_compound = True
-    else:
-        # Trivial case
-        common_forks = FI
+    common_forks = fskel.concavity_forks[a] & fskel.concavity_forks[b] # & FB
 
-    if not potentially_compound:
+    if common_forks:
         # Check protruding directions
         B_phidm = []
         B_dm = []
         B = []
-
-        # if pair(a,b)==pair(16,21):
-        #     brk()
 
         for f in common_forks:
             pie = fs.ForkPie(fskel, f, fskel.branches)
@@ -866,11 +1083,11 @@ def compute_split(Sd, intersecting_branches, a, b):
             considered = [common_branch]
             # This is more robust, due to issues that can arise from "sectors" (e.g. see top left split in 38804 hanzi)
             # Again wander if "split" gestalt is even necessary and where
-            if (common_branch[-1] in fskel.concavity_forks[a] and
-                common_branch[-1] in fskel.concavity_forks[b]):
-            # If the other branch end is in FC, consider other direciton of traversal also
-            #if common_branch[-1] in FC:
-                considered.append(common_branch[::-1])
+            # if (common_branch[-1] in fskel.concavity_forks[a] and
+            #     common_branch[-1] in fskel.concavity_forks[b]):
+            # # If the other branch end is in FC, consider other direciton of traversal also
+            # #if common_branch[-1] in FC:
+            #     considered.append(common_branch[::-1])
 
             for branch in considered:
                 dm = fs.branch_protruding_direction(
@@ -985,11 +1202,13 @@ def split_score(Sd, split):
     fork_pos = disks[split.protruding[0]].center
 
     sigma_d = Sd.max_radius * 2 * np.sqrt(2)
-    return fs.hermite_association(Sd, *hermite_pair[0], *hermite_pair[1], sigma_d)*fs.branch_saliency(Sd, split.protruding)
-
-    beta = fs.branch_saliency(Sd, split.protruding)
-    #l = split_length(Sd, a, b)
+    association = fs.hermite_association(Sd, *hermite_pair[0], *hermite_pair[1], sigma_d)
     l= geom.distance(hermite_pair[0][0], hermite_pair[1][0])
+    rfactor = np.exp(-(features[a].r + features[b].r)/l)
+    beta = fs.branch_saliency(Sd, split.protruding)
+    return association*rfactor
+    #l = split_length(Sd, a, b)
+
     std_shortcut = Sd.fskel.median_radius #Sd.fskel.median_radius #Sd.max_radius # #Sd.max_radius
     shortcut_saliency = cfg.shortcut_weight * np.exp(
         -l / (2*std_shortcut) #*split.num_intersecting_branches) #(Sd.mean_radius) # See cross-tester for why we need 2 max radius
