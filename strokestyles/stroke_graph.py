@@ -215,7 +215,8 @@ class StrokeGraph:
 
     def branch_to_segment(self, bid):
         ids = list(self.branch_to_segments[bid])
-        return max(ids)
+        return min(ids) # Important detail:
+                    # Always return the first branch (before it was multitraced)
 
     def set_segment(self, seg):
         """Adds or replaces a path segment"""
@@ -701,7 +702,6 @@ class StrokeGraph:
         self.draw_paths(linewidth, alpha, smooth)
         plut.show()
     # endf
-
 # endcls
 
 def draw_adjusted_branch_path(Sd, branch_i, branch_j, adjust=True, CC=[]):
