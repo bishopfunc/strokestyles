@@ -76,6 +76,16 @@ def BID(branch):
     return frozenset([branch[0], branch[1], branch[-2], branch[-1]])
 
 # Main helper function
+def create_feature_skeleton(input, size=150, flip_y=False, union=False):
+    if type(input) == tuple:
+        db, name, char = input
+        shape, glyph_data = cmn.load_glyph(db, name, char, size)
+    elif '.svg' in input:
+        shape, glyph_data = cmn.load_svg(input, size=size, flip_y=flip_y, union=union)
+    MA, exterior_MA, features = casa.compute_skeleton_and_features(shape)
+    fskel = FeatureSkeleton(shape, MA, exterior_MA, glyph_data)
+    return fskel
+
 def compute_feature_skeleton(shape, glyph_data):
     MA, exterior_MA = casa.compute_skeleton_and_features(shape, fork_merge_thresh=0, size=glyph_data['height'])
     fskel = FeatureSkeleton(shape, MA, exterior_MA, glyph_data)
@@ -662,8 +672,8 @@ def debug_weighted_distance(fskel, branch, dif=False):
             da = La[i] - disks[va].r
             db = Lb[i] - disks[vb].r
         else:
-            da = La[i] / disks[va].r
-            db = Lb[i] / disks[vb].r
+            da = (La[i] / disks[va].r)**2
+            db = (Lb[i] / disks[vb].r)**2
         if da < db:
             clr = 'r'
         else:
@@ -749,8 +759,8 @@ class FeatureSkeleton:
         if False: #not cfg.casa_has_flexures:
             casaf = casa.compute_casa_null
 
-        self.MA = casaf(MA, MA.graph['features'])
-        self.exterior_MA = casaf(exterior_MA, MA.graph['features'], sign=-1)
+        self.MA = casa.compute_casa(MA, MA.graph['features'], include_terminals=False)
+        self.exterior_MA = casa.compute_casa_null(exterior_MA, MA.graph['features'], sign=-1)
 
         disks = self.MA.graph['disks']
         # Stats
@@ -797,6 +807,18 @@ class FeatureSkeleton:
             draw_concavity_assignment(self, merge=False, overlay=True) #not cfg.multi_pass_draw)
             #draw_all_feature_tangents(self)
     #endf
+
+    @property
+    def disks(self):
+        return self.MA.graph['disks']
+
+    @property
+    def points(self):
+        return self.MA.graph['points']
+
+    @property
+    def vpos(self):
+        return self.MA.graph['vpos']
 
     @property
     def features(self):
@@ -939,13 +961,6 @@ class FeatureSkeleton:
         return bsub
     #endf
 
-    def compute_ligature_regions(self):
-        self.ligature_regions = set()
-        for n in self.MA.nodes():
-            if self.vertex_incident_concavities(n):
-                self.ligature_regions.add(n)
-    #endf
-
     def branch_has_fork_concavity(self, branch, side):
         ''' Returns wether a branch directed according to a fork has a concavity assigned on the given side'''
         key = branch_key(branch)
@@ -1002,7 +1017,9 @@ class FeatureSkeleton:
             vmap[vb] = vb
             for i, n in enumerate(branch[1:-1]):
                 da = La[i] / (disks[va].r + 1e-10)
-                db = Lb[i] / (disks[vb].r + 1e-10) # was -
+                db = Lb[i] / (disks[vb].r + 1e-10)
+                # eps necessary beceause of CASA terminals...
+
                 if da < db:
                     vmap[n] = va
                 else:
@@ -1030,6 +1047,9 @@ class FeatureSkeleton:
         Gl = nx.Graph()
         # disconnect non ligature nodes
         forks = [n for n in self.MA.nodes() if self.MA.degree(n) > 2]
+
+        self.ligature_vertices = defaultdict(set)
+
         for fork in forks:
             branches = fork_incident_branches(self, fork, self.branches)
             for branch in branches:
@@ -1041,6 +1061,12 @@ class FeatureSkeleton:
                     if Ca and Cb:
                         Gl.add_edge(a, b)
 
+                    for c in Ca:
+                        self.ligature_vertices[c].add(a)
+                    for c in Cb:
+                        self.ligature_vertices[c].add(b)
+
+
         if debug_draw:
             plt.clf()
             plut.figure(3, 3)
@@ -1048,9 +1074,10 @@ class FeatureSkeleton:
             vpos = self.MA.graph['vpos']
 
         comps = list(connected_component_subgraphs(Gl))
-        ligature_region_concavities_ = []
-        vertex_to_ligature_region = {}
-        concavity_to_ligature_region = {}
+
+        self.ligature_region_concavities = []
+        self.vertex_to_ligature_region = {}
+        self.concavity_to_ligature_region = {}
 
         for i, comp in enumerate(comps):
             C = set()
@@ -1059,13 +1086,14 @@ class FeatureSkeleton:
 
             branches = graph_branches(comp)
             clr = plut.default_color(i)
-            ligature_region_concavities.append(C)
 
+            self.ligature_region_concavities.append(C)
             for c in C:
-                concavity_to_ligature_region[c] = i
+                self.concavity_to_ligature_region[c] = i
+
             for branch in branches:
                 for n in branch:
-                    vertex_to_ligature_region[n] = i
+                    self.vertex_to_ligature_region[n] = i
                 if debug_draw:
                     plut.stroke_poly(branch_contour(branch, vpos), clr, closed=False, linewidth=2)
             if debug_draw:
@@ -1077,12 +1105,117 @@ class FeatureSkeleton:
         if debug_draw:
             plut.show()
 
+    def get_ligature_region_concavities_for_vertex(self, v):
+        if not v in self.vertex_to_ligature_region:
+            return set()
+        return self.ligature_region_concavities[self.vertex_to_ligature_region[v]]
+
+    def select_concavity_for_sector(self, branches, C, debug_draw=False, scale=1):
+        #from sklearn.mixture import GaussianMixture
+        from autograff.gauss import gmm
+
+        def disk_to_covariance(r):
+            ''' Create isotropic covariance given a radius'''
+            #r = max(r, 1e-3) # Hack for CASA terminals
+            return np.eye(2) * ((r * r))
+
+        if debug_draw:
+            plt.clf()
+            plut.figure(3, 3)
+            self.draw_shape_and_skeleton()
+
+        disks = self.MA.graph['disks']
+        vpos = self.MA.graph['vpos']
+
+        fork = branches[0][0]
+        a, b = branches[0][-1], branches[1][-1]
+        if self.MA.degree(a) == 1:
+            ra = disks[branches[0][-2]].r
+        else:
+            ra = disks[a].r
+        if self.MA.degree(b) == 1:
+            rb = disks[branches[0][-2]].r
+        else:
+            rb = disks[b].r
+
+
+        Mu = np.array([disks[fork].center,
+                       disks[a].center,
+                       disks[b].center])
+
+        # Scale because of numerical precision issues
+        #scale = 1. / (np.max(np.std(Mu, axis=0))*100)
+        Mu = Mu*scale
+        R = [disks[fork].r, ra, rb]
+        Sigma = np.array([disk_to_covariance(r) for r in R])
+        #Lambda = np.array([np.linalg.inv(S) for S in Sigma])
+
+        Sigma = Sigma*(scale**2)
+        weights = np.ones(3)/3
+        mog = (Mu, Sigma, weights)
+        merged = branches[0][::-1] + branches[1]
+        #labels = gmm.gmm_predict(mog, pts)
+        if debug_draw:
+            for i, n in enumerate([fork, a, b]):
+                plut.plot_gauss(Mu[i]/scale, Sigma[i]/((scale*1)**2), color=plut.default_color(i), alpha=0.3)
+
+        from scipy.stats import multivariate_normal
+
+        pC = []
+        dC = []
+        C = list(C)
+        #C = C[::-1]
+        for c in C:
+            lig = self.ligature_vertices[c]
+            pts = np.array([vpos[n] for n in lig])
+
+            D = np.array([[(geom.distance(p, mu)**2)/(r**2) for mu, r in zip(Mu, R)]
+                          for p in pts])
+            D0 = D[:,0]/np.sum(D, axis=1)
+            #brk()
+            P = gmm.gmm_probabilities(mog, pts*scale)
+            #print(D0)
+            #print(P)
+            pC.append(np.max(P[:,0]))
+            dC.append(np.min(D0))
+            if debug_draw:
+                bar = plut.ColorBar(D0)
+
+                labels = gmm.gmm_predict(mog, pts*scale)
+                for p, i, d in zip(pts, labels, D0):
+                    plut.fill_circle(p, 6, bar.color(d)) #plut.default_color(i))
+
+        #i = np.argmax(pC)
+        i = np.argmin(dC)
+        if debug_draw:
+            plut.fill_circle(self.feature_point(C[i]), 10, plut.default_color(0))
+            # for p, i in zip(pts, labels):
+            #     plut.fill_circle(p, 6, plut.default_color(i))
+
+            plut.show()
+
+        return C[i]
 
     def compute_ligatures(self):
-        ''' A ligature L(b, c, f) along a branch b with respect to a fork c and a concavity c
+        '''A ligature L(b, c, f) along a branch b with respect to a fork c and a concavity c
             Is the branch region going from the fork to any vertex that has a rib terminating in the concavity's
             contact region and is closer to f than to the other end-vertex of the branch.
+
+        Ligature segment. Connected segment along MA consisting of vertices that
+        have ribs terminating in the contact region of a given concavity. The
+        ligature regions of MA are the connected regions of MA that are covered
+        by one or more ligature segment. Each ligature region is associated with
+        one or more concavities. To analyise the branching structure of MA and
+        drive the stroke segmentation procedure, it iseful to define a ligature
+        subsegment with respect to a branch, an originating fork and a concavity
+        c. It is a contiguous subsegment of the branch connecting the fork to
+        any branch vertex falling inside the fork's disk and any vertex that is
+        part of the ligature segment for the given concavity. A ligature
+        subsegment with respect to multiple concavities C is the union of the
+        ligature subsegments for all concavities in C.
+
         '''
+
         MA = self.MA
 
         features = self.features
@@ -1104,6 +1237,7 @@ class FeatureSkeleton:
         vmap = self.closest_branch_endpoints
 
         # Compute ligatures
+        self.compute_ligature_regions()
 
         #double_concavities = set()
         single_branch_ligatures = set()
@@ -1113,8 +1247,6 @@ class FeatureSkeleton:
 
         sector_assignments = []
         C_to_sector = defaultdict(set)
-
-        #brk()
 
         for i, (pie, f) in enumerate(zip(pies, forks)):
             incident = pie.incident_branches #incident_branches(MA, v, branches=branches)
@@ -1146,19 +1278,22 @@ class FeatureSkeleton:
                 for k in range(2):
                     overlap = disks_overlap(MA, branches[k][0], branches[k][-1])
                     for iv, v in enumerate(branches[k]): #[1:]): #-1]):
-                        closer = overlap or (vmap[v] == f)
+                        closer = (vmap[v] == f) # or overlap
                         if not closer:
                            continue
 
                         Cv = self.vertex_incident_concavities(v)
-                        for c in Cv:
+                        Cvr = self.get_ligature_region_concavities_for_vertex(v)
+
+                        for c in Cvr:
                             if c in invalid:
                                 continue
                             if not pie.is_feature_in_sector(c, j):
                                 invalid.add(c)
                                 continue
+
                             #T = self.feature_tangents[c]
-                            d = geom.normalize(disks[f].center - self.feature_point(c))
+                            #d = geom.normalize(disks[f].center - self.feature_point(c))
                             #if not (np.dot(d, -T[0]) > 0 or np.dot(d, -T[1])>0):
                             #    continue
                             # cos_theta = np.dot(d, -self.feature_bisector(c))
@@ -1168,7 +1303,8 @@ class FeatureSkeleton:
                             # if cos_theta < np.cos(np.pi/2 + geom.radians(45)):
                             #     continue
                             C.add(c)
-                            C_vertex_index[k][c] = iv
+                            if c in Cv:
+                                C_vertex_index[k][c] = iv
                         #endfor
                     #endfor
                 #endfor
@@ -1181,34 +1317,41 @@ class FeatureSkeleton:
 
             sector_assignments.append(sector)
 
-        # for i, s in enumerate(sector_assignments):
-        #     for j in range(3):
-        #         C = s[j]['C']
-        #         C_vertex_index = s[j]['C_vertex_index']
-        #         if len(C) < 2:
-        #             continue
-        #         branches = s[j]['adjacent_branches']
-        #         C_dist = {c:1000000 for c in C}
-        #         for k in range(2):
-        #             for c in C:
-        #                 if c in C_vertex_index[k]:
-        #                     iv = C_vertex_index[k][c]
-        #                     C_dist[c] = min(C_dist[c], self.relative_distance(branches[k], iv))
-        #         C = [c for c in C]
-        #         D = [C_dist[c] for c in C]
-        #         s[j]['C'] = set([C[np.argmin(D)]])
-
-
         for i, s in enumerate(sector_assignments):
             for j in range(3):
                 C = s[j]['C']
                 C_vertex_index = s[j]['C_vertex_index']
                 if len(C) < 2:
                     continue
-                C = list(C)
-                D = [geom.distance(disks[forks[i]].center, self.feature_point(c))
-                     for c in C]
-                s[j]['C'] = set([C[np.argmin(D)]])
+                branches = s[j]['adjacent_branches']
+                #brk()
+
+                c = self.select_concavity_for_sector(branches, C)
+                s[j]['C'] = set([c])
+
+                # self.debug_assignment(branches, C)
+                # brk()
+                # C_dist = {c:1000000 for c in C}
+                # for k in range(2):
+                #     for c in C:
+                #         if c in C_vertex_index[k]:
+                #             iv = C_vertex_index[k][c]
+                #             C_dist[c] = min(C_dist[c], self.relative_distance(branches[k], iv))
+                # C = [c for c in C]
+                # D = [C_dist[c] for c in C]
+                # s[j]['C'] = set([C[np.argmin(D)]])
+
+
+        # for i, s in enumerate(sector_assignments):
+        #     for j in range(3):
+        #         C = s[j]['C']
+        #         C_vertex_index = s[j]['C_vertex_index']
+        #         if len(C) < 2:
+        #             continue
+        #         C = list(C)
+        #         D = [geom.distance(disks[forks[i]].center, self.feature_point(c))
+        #              for c in C]
+        #         s[j]['C'] = set([C[np.argmin(D)]])
         # Make sure we have one concavity per sector
         # from networkx.algorithms.bipartite.matching import minimum_weight_full_matching
 
@@ -1285,14 +1428,25 @@ class FeatureSkeleton:
         #     else:
         #         s['C'] = set()
 
+        self.ligatures = {}
+        self.fork_concavities = defaultdict(set)
+        self.concavity_forks = defaultdict(set)
+
         for i, sector in enumerate(sector_assignments):
+            fork = forks[i]
             for j in range(3):
                 s = sector[j]
                 C = s['C']
-                C_vertex_index = s['C_vertex_index']
-                branches = s['adjacent_branches']
                 if not C:
                     continue
+
+                self.fork_concavities[forks[i]] |= C
+                for c in C:
+                    self.concavity_forks[c].add(fork)
+
+                C_vertex_index = s['C_vertex_index']
+                branches = s['adjacent_branches']
+
                 # infl = [self.concavity_vertex_influence(c, f) for c in C]
                 # # If multiple concavities are assigned to this sector
                 # # select the one that has highest influence
@@ -1307,26 +1461,31 @@ class FeatureSkeleton:
                     for c in C:
                         if c in C_vertex_index[k]:
                             iv = C_vertex_index[k][c]
-                            lig = set(branches[k][:iv+1])
-                            bk = branch_key(branches[k])
-                            ligatures[(bk, c)] = lig
-
+                        else:
+                            #continue
+                            iv = 0
+                        # for idisk, n in enumerate(branch):
+                        #     if (geom.distance(disks[n].center, disks[fork].center) >
+                        #         disks[fork].r):
+                        #         break
+                        # iv = max(iv, idisk)
+                        lig = set(branches[k][:iv+1])
+                        bk = branch_key(branches[k])
+                        self.ligatures[(bk, c)] = lig
         #brk()
-        self.ligatures = {}
-        self.concavity_forks_and_ligatures = defaultdict(list)
-        self.fork_concavities = defaultdict(set)
-        self.concavity_forks = defaultdict(set)
 
-        for (bk, c), lig in ligatures.items():
-            # if (bk, c) in single_branch_ligatures and c in double_branch_concavities:
-            #     continue
-            self.ligatures[(bk, c)] = lig
-            fork = bk[0]
-            #if fork==222:
-            #    brk()
-            self.concavity_forks_and_ligatures[c].append((fork, lig))
-            self.fork_concavities[fork].add(c)
-            self.concavity_forks[c].add(fork)
+        # self.concavity_forks_and_ligatures = defaultdict(list)
+
+        # for (bk, c), lig in ligatures.items():
+        #     # if (bk, c) in single_branch_ligatures and c in double_branch_concavities:
+        #     #     continue
+        #     self.ligatures[(bk, c)] = lig
+        #     fork = bk[0]
+        #     #if fork==222:
+        #     #    brk()
+        #     self.concavity_forks_and_ligatures[c].append((fork, lig))
+        #     self.fork_concavities[fork].add(c)
+        #     self.concavity_forks[c].add(fork)
 
         #brk()
     #endf
