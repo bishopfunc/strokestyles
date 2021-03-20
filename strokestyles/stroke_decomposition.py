@@ -96,7 +96,7 @@ def debug_plot(Sd, funcs, level, figsize=(4,4), fname='', features=False):
     cfg.debug_plot_level = 0
 
 
-cfg.use_ligature_influence_point = True
+cfg.use_ligature_influence_point = False
 cfg.piecewise_elbows = True
 cfg.rasterize_disjoint_segments = False
 cfg.fit_with_MA_disks = False
@@ -349,7 +349,7 @@ def splits_association(Sd, H, si, sj, offset_shape, debug_draw=False):
     if debug_draw:
         fs.debug_hermite_pair(fskel, pair_l)
         fs.debug_hermite_pair(fskel, pair_r)
-        
+
     if not spl.are_splits_opposing(fskel, split_i, split_j):
         return not_associated
 
@@ -505,12 +505,12 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
     split_indices = [pair(*e) for e in H.edges()]
     # Require at least one of the concavities to be higher than a set threshold
     # TODO remove this.
-    split_indices = [
-        pair(a, b)
-        for a, b in split_indices
-        if features[a].saliency > cfg.min_crossing_concavity_saliency
-        or features[b].saliency > cfg.min_crossing_concavity_saliency
-    ]
+    # split_indices = [
+    #     pair(a, b)
+    #     for a, b in split_indices
+    #     if features[a].saliency > cfg.min_crossing_concavity_saliency
+    #     or features[b].saliency > cfg.min_crossing_concavity_saliency
+    # ]
 
     # Splits can be associated only within groups
     # consisting of splits that are part of the same connected components of H
@@ -553,9 +553,9 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
     for si, sj in combs:
         split_i = splits[si]
         split_j = splits[sj]
-        
+
         # Must be same group
-        if split_groups[si] != split_groups[sj]:  
+        if split_groups[si] != split_groups[sj]:
             continue
         # Can't share concavity
         if set(si) & set(sj):
@@ -579,7 +579,7 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
                 print("Could not create path")
         # endif
     # endfor split combs
-    
+
     # exterior (potentially non-nested) split pairs,
     # do not have a protruding branch covered by crossing path of another pair
     split_protruding = {}
@@ -590,7 +590,7 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
         split_protruding[si] = P
         if P - glue:
             exterior_splits.add(si)
-            
+
     # Test all combination of splits that are exterior
     unnested_splits = [si for si in crossing_graph.nodes()
                        if si in exterior_splits] # or crossing_graph.degree(si)==1 ]
@@ -858,7 +858,7 @@ def get_locally_convex_concavities(Sd, split):
     d = geom.perp(geom.normalize(fskel.feature_point(a) - fskel.feature_point(b)))
     f = split.flow_dir
     db = fs.branch_protruding_direction(Sd, split.protruding, split.C)
-    
+
     if np.dot(f, d) < 0:
         d = -d
     convex = set()
@@ -994,7 +994,6 @@ def get_prioritized_fork_data(Sd, H, visited):
         if concavities[f]:
             score += np.mean([features[c].saliency for c in concavities[f]]) # concavity_significances[f])
 
-
         # if split_scores[f]:
         #     score = np.max([s for s in split_scores[f]])
         # elif concavities[f]:
@@ -1002,7 +1001,7 @@ def get_prioritized_fork_data(Sd, H, visited):
 
         scores.append(score)
         # score = 0
-        
+
         # score += np.sum(branch_saliencies[f])
         # score += np.sum([features[c].saliency for c in concavities[f]]) # concavity_significances[f])
         # scores.append(score)
@@ -1767,7 +1766,7 @@ def turning_angle_and_radius_prob(Sd, rast, output, fork, key):
         La += La_i
         Lr += Lr_i
 
-    
+
     #DL_A = d2(A, dA) + 5*np.log(len(stroke_infos)) #len(A))
     #DL_R = np.dot(dR, dR)/sigma_r**2 + 2*np.log(sen(stroke_infos)) #len(R))
 
@@ -1906,32 +1905,61 @@ def debug_concavity_intersection(Sd, fork, forkC, split_keys, l=0, set_point=Fal
         lines.append((p, p+b*50))
         rays.append((p, b, features[c].r))
 
-    forkp = disks[fork].center
-    if iso<0:
-        refp = geom.intersect_lines(lines, -iso, forkp)
-    else:
-        refp = ray_intersection_gauss(rays, forkp, iso, ref)
 
-    maxpts = []
-    for c in forkC:
-        lig = list(fskel.ligature_region(pie.incident_branches, set([c])))
-        influences = [concavity_influence_dot(Sd, c, disks[n].center) for n in lig]
-        maxpts.append(disks[lig[np.argmax(influences)]].center)
-    refp = np.mean(maxpts, axis=0)
+    # Average of maximum influence points for each ligature region
+    VW = defaultdict(lambda:0.0)
+    for c in forkC: #[:2]: #[:1]:
+        lig = fskel.ligature_vertices[c]
+        p = fskel.feature_point(c)
+        b = fskel.feature_bisector(c)
+        #plut.draw_arrow(p + b*50, p, 'r', head_width=0.3)
+        for v in lig:
+            w = concavity_significance(Sd, c, fork, fskel.vpos[v])
+            VW[v] += w
+            #plut.draw_line(p, fskel.vpos[v], 'k', alpha=0.25, linewidth=0.25)
 
-    node_weights = {}
-    for c in forkC:
-        lig = list(fskel.ligature_region(pie.incident_branches, set([c])))
-        influences = [concavity_significance(Sd, c, fork, disks[n].center) for n in lig]
-        for infl, n in zip(influences, lig):
-            if n in node_weights:
-                node_weights[n] += infl
-            else:
-                node_weights[n] = infl
-    weights = [w for w in node_weights.values()]
-    pts = [disks[n].center for n in node_weights.keys()]
-    refp = pts[np.argmax(weights)]
-        #maxpts.append(disks[lig[np.argmax(influences)]].center)
+    W = np.array(list(VW.values()))
+    V = list(VW.keys())
+    #cbar = plut.ColorBar(W)
+    #cbar.draw()
+    pts = []
+    for v, w in zip(V, W):
+        #draw_vertex(fskel, v, cbar.color(w), 4)
+        pts.append(fskel.vpos[v])
+    W = W / np.sum(W)
+
+    refp = np.average(pts, axis=0, weights=W)
+
+    pts = np.array(pts).T
+    plt.scatter(pts[0], pts[1], c=W, cmap='turbo')
+
+    # forkp = disks[fork].center
+    # if iso<0:
+    #     refp = geom.intersect_lines(lines, -iso, forkp)
+    # else:
+    #     refp = ray_intersection_gauss(rays, forkp, iso, ref)
+
+    # maxpts = []
+    # for c in forkC:
+    #     lig = list(fskel.ligature_region(pie.incident_branches, set([c])))
+    #     influences = [concavity_influence_dot(Sd, c, disks[n].center) for n in lig]
+    #     maxpts.append(disks[lig[np.argmax(influences)]].center)
+    # refp = np.mean(maxpts, axis=0)
+
+    # node_weights = {}
+    # for c in forkC:
+    #     lig = list(fskel.ligature_region(pie.incident_branches, set([c])))
+    #     influences = [concavity_significance(Sd, c, fork, disks[n].center) for n in lig]
+    #     for infl, n in zip(influences, lig):
+    #         if n in node_weights:
+    #             node_weights[n] += infl
+    #         else:
+    #             node_weights[n] = infl
+    # weights = [w for w in node_weights.values()]
+    # pts = [disks[n].center for n in node_weights.keys()]
+    # refp = pts[np.argmax(weights)]
+
+    #maxpts.append(disks[lig[np.argmax(influences)]].center)
     #refp = np.mean(maxpts, axis=0)
     # refp = disks[lig[np.argmax(influences)]].center
     # if len(forkC) > 2:
@@ -1978,50 +2006,10 @@ def debug_concavity_intersection(Sd, fork, forkC, split_keys, l=0, set_point=Fal
             res = pie.is_feature_in_sector(c, sector)
             print(res)
             if res:
-                r = features[c].r
-                p = fskel.feature_point(c)
-                b = fskel.feature_bisector(c)
-                ni = -b
-                d = geom.distance(refp, p)
-                infl = np.exp(0.5*np.dot(geom.normalize(refp - p), ni))
-                #h = (infl*disks[fork].r**2)/(r*d)
-                #h = infl*np.exp(-features[c].r /  features[c].saliency*   disks[fork].r)/d #/(r*d)
-                #h = infl*np.exp(-features[c].r /  features[c].saliency*   disks[fork].r)/d #/(r*d)
-                #h = infl*features[c].saliency*np.exp(-d/disks[fork].r)
-                h = (infl/features[c].contact_length) * np.exp(-d/disks[fork].r)
-                #h = (max(0.0, 1+np.dot(geom.normalize(refp - p), ni))/features[c].contact_length)/d #   *features[c].saliency*np.exp(-d/disks[fork].r)
-                print(h)
+                h = concavity_significance(Sd, c, fork, refp)
                 histogram[sector] = max(histogram[sector], h)
                 sectors[c] = sector
 
-                # force
-                A = features[c].contact_length
-                for i, n in fskel.contact_to_ribs[c]:
-                    q = disks[n].center
-                    p = points[i]
-                    v = q - p
-                    x0 = geom.distance(q, p)
-                    v = v/x0
-                    infl = np.exp(0.5*np.dot(v/x0, ni))/A
-                    f = (infl/A) * np.exp(-d/disks[fork].r)
-                    #f = r*(max(0, np.dot(ni, geom.normalize(v))))/A
-                    pts[n] = q
-                    if n in weights:
-                        weights[n] += f
-                    else:
-                        weights[n] = f
-                    #pts.append(q)
-                    #weights.append(f / x0)
-
-    weights = np.array([v for v in weights.values()])
-    pts = np.array([p for p in pts.values()]).T
-    weights = weights / np.max(weights)
-    #weights = np.array(weights)/np.max(weights)
-    #pts = np.array(pts).T
-
-    avpt = np.average(pts, axis=1, weights=weights)
-
-    plt.scatter(pts[0], pts[1], c=weights, cmap='turbo')
 
     histogram = np.array(histogram)/np.sum(histogram)
     print(histogram)
@@ -2051,7 +2039,7 @@ def debug_concavity_intersection(Sd, fork, forkC, split_keys, l=0, set_point=Fal
     split_saliencies = []
     splits = Sd.splits
     for a, b in split_keys:
-        s = spl.split_score(Sd, splits[pair(a,b)])
+        s = spl.split_good_continuation(Sd, splits[pair(a,b)])
         split_saliencies.append(s * histogram[sectors[a]] * histogram[sectors[b]])
 
     split_saliencies = np.array(split_saliencies) / np.sum(split_saliencies)
@@ -2064,8 +2052,8 @@ def debug_concavity_intersection(Sd, fork, forkC, split_keys, l=0, set_point=Fal
 
 
     #plut.fill_circle(refp, 9, 'r')
-    plut.fill_circle(avpt, 9, 'k')
-    plut.fill_circle(avpt, 5, 'w')
+    plut.fill_circle(refp, 9, 'k')
+    plut.fill_circle(refp, 5, 'w')
 
     plut.show()
 #endf
@@ -2073,21 +2061,40 @@ def debug_concavity_intersection(Sd, fork, forkC, split_keys, l=0, set_point=Fal
 def concavity_significance(Sd, c, fork, center):
     fskel = Sd.fskel
     features = fskel.features
-
-    disks = Sd.MA.graph['disks']
-
-    r = features[c].r
+    L0 = fskel.disks[fork].r #features[c].r
+    A = fskel.features[c].contact_length
     p = fskel.feature_point(c)
     b = fskel.feature_bisector(c)
     d = geom.distance(center, p)
+    # Generative model a-la feldman
+    f = np.exp(1*(np.dot(geom.normalize(center - p), -b)-1))/A
+    # h = f * np.exp(-0.5*(d/L0)**2)
+    #h = f * np.exp(-(d/L0)**2)
+    h = f * np.exp(-d/(L0)) # The two seems to be important at
 
-    #h = ((max(0.0, 1+np.dot(geom.normalize(center - p), -b))/features[c].contact_length))/d #   *features[c].saliency*np.exp(-d/disks[fork].r)
-    #
-    #
-    infl = np.exp(0.5*np.dot(geom.normalize(center - p), -b))
-    h = (infl/features[c].contact_length) * np.exp(-d/disks[fork].r)
-    #influence = np.exp(0.5*np.dot(geom.normalize(center - p), -b))
-    #h = influence*features[c].saliency*np.exp(-d/disks[fork].r)
+    # Strain energy (potential) version
+    #f = max(0.0, np.dot(geom.normalize(center - p), -b))/A
+    #h = f * (max(0, L0-d) / L0)
+    return h
+
+
+    # fskel = Sd.fskel
+    # features = fskel.features
+
+    # disks = Sd.MA.graph['disks']
+
+    # r = features[c].r
+    # p = fskel.feature_point(c)
+    # b = fskel.feature_bisector(c)
+    # d = geom.distance(center, p)
+
+    # #h = ((max(0.0, 1+np.dot(geom.normalize(center - p), -b))/features[c].contact_length))/d #   *features[c].saliency*np.exp(-d/disks[fork].r)
+    # #
+    # #
+    # infl = np.exp(0.5*np.dot(geom.normalize(center - p), -b))
+    # h = (infl/features[c].contact_length) * np.exp(-d/disks[fork].r)
+    # #influence = np.exp(0.5*np.dot(geom.normalize(center - p), -b))
+    # #h = influence*features[c].saliency*np.exp(-d/disks[fork].r)
     return h
 
 def organize_concavities_and_splits(Sd, pie, forkC, split_keys):
@@ -2110,12 +2117,35 @@ def organize_concavities_and_splits(Sd, pie, forkC, split_keys):
     center = forkp
 
     # Average of maximum influence points for each ligature region
-    maxpts = []
-    for c in forkC:
-        lig = list(fskel.ligature_region(pie.incident_branches, set([c])))
-        influences = [concavity_influence_dot(Sd, c, disks[n].center) for n in lig]
-        maxpts.append(disks[lig[np.argmax(influences)]].center)
-    center = np.mean(maxpts, axis=0)
+    if len(forkC) > 2:
+        VW = defaultdict(lambda:0.0)
+        for c in forkC: #[:2]: #[:1]:
+            lig = fskel.ligature_vertices[c]
+            p = fskel.feature_point(c)
+            b = fskel.feature_bisector(c)
+            #plut.draw_arrow(p + b*50, p, 'r', head_width=0.3)
+            for v in lig:
+                w = concavity_significance(Sd, c, fork, fskel.vpos[v])
+                VW[v] += w
+                #plut.draw_line(p, fskel.vpos[v], 'k', alpha=0.25, linewidth=0.25)
+
+        W = np.array(list(VW.values()))
+        V = list(VW.keys())
+        pts = []
+        for v, w in zip(V, W):
+            #draw_vertex(fskel, v, cbar.color(w), 4)
+            pts.append(fskel.vpos[v])
+        W = W / np.sum(W)
+
+        center = np.average(pts, axis=0, weights=W)
+    else:
+        center = forkp
+    # maxpts = []
+    # for c in forkC:
+    #     lig = list(fskel.ligature_region(pie.incident_branches, set([c])))
+    #     influences = [concavity_influence_dot(Sd, c, disks[n].center) for n in lig]
+    #     maxpts.append(disks[lig[np.argmax(influences)]].center)
+    # center = np.mean(maxpts, axis=0)
 
     # if forkC:
     #     if False: #iso<0:
@@ -2129,16 +2159,17 @@ def organize_concavities_and_splits(Sd, pie, forkC, split_keys):
 
     histogram = [0,0,0]
 
-    print(significance)
+    # print(significance)
     if forkC:
         best_c = forkC[np.argmax(significance)]
 
         # Now also consider the concavities eventually assigned to splits
+        # TODO remove me...
+        # this should not be necessary as long as the split concavities are assigned to the same fork
         C = set(forkC)
         for a, b in split_keys:
             C.add(a)
             C.add(b)
-
 
         sectors = {}
         for i in range(3):
@@ -2157,7 +2188,7 @@ def organize_concavities_and_splits(Sd, pie, forkC, split_keys):
             split_saliencies = []
             splits = Sd.splits
             for a, b in split_keys:
-                s = spl.split_score(Sd, splits[pair(a,b)])
+                s = spl.split_good_continuation(Sd, splits[pair(a,b)]) #score
                 split_saliencies.append(s * histogram[sectors[a]] * histogram[sectors[b]])
             best_key = split_keys[np.argmax(split_saliencies)]
 
@@ -2293,8 +2324,8 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
     start_morpho = -1
     for key, f, w in zip(keys, funcs, weights):
         res, jun, o, name = f()
-        if not res:
-            print(name)
+        # if not res:
+        #     print(name)
         if res:
             # E_cover, E_shape = compute_cover_and_shape_energies(rast, o)
             # E_phi, E_r = turning_angle_and_radius_energies(Sd, o)
@@ -2333,6 +2364,8 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
     output['C'] = forkC
 
     def evidence(x, noise=None):
+        return np.exp(x
+                 )
         denom = x
         if noise is not None:
             denom = np.concatenate(x, [np.log(noise)])
@@ -2346,6 +2379,8 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
     # E_j = np.zeros_like(E_turning)
     #pshape = pshape / pshape[-1]
 
+
+    cover_orig = np.array([s['cover'] for s in score_terms])
     P_cover = evidence(np.log(np.array([s['cover'] for s in score_terms])))
     P_shape = evidence(np.log(np.array([s['shape'] for s in score_terms])))
     P_turning = evidence(np.array([s['turning'] for s in score_terms]))
@@ -2363,7 +2398,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
     # If best junction is topological, also consider smoothness term and update
     if best < start_morpho:
         H = np.array(sorted(histogram)[::-1])
-        lambda_t = 3.
+        lambda_t = 4.
         CT = 2*lambda_t*(H[1] - H[2])/np.sum(H)
         CY = (H[0] - H[1])/np.sum(H)
         p_t = CT / (CY + CT)
@@ -2371,8 +2406,8 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
         if splits:
             # E_j[0] = 1 - p_t
             # E_j[1:start_morpho] = p_t
-            P_j[0] = p_t
-            P_j[1:start_morpho] = 1-p_t
+            P_j[0] = CT #p_t
+            P_j[1:start_morpho] = CY #1-p_t
 
         #E_2 = E_cover + E_shape + E_turning + E_j
         #best = np.argmin(E_2[:start_morpho])
@@ -2987,7 +3022,7 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
     for jun in Sd.junctions:
         if jun.kind == "crossing":
             si, sj = jun.data["splits"]
-            
+
             X.add_edge(*si)
             X.add_edge(*sj)
             connection_forks |= set(jun.glue_nodes)
@@ -3050,7 +3085,7 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
     # junction loop
     while True:
         remove_visited_splits()
-        
+
         #with perf_timer('Prioritizing:') as tt:
         data = get_prioritized_fork_data(Sd, H, parsed_forks)
         if not data:
@@ -3103,9 +3138,17 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
             # Kegger M for examples where this useful, with respct to just ignoring split concavities
             # (Nested elbow)
             discard_C |= get_locally_convex_concavities(Sd, splits[pair(a, b)])
+
             for key in keys:
                 remove_edge_safe(H, *key)
             # brk()
+
+            # Always discard a concavity with two incident splits
+            X.add_edge(a, b)
+            if X.degree(a) > 1:
+                discard_C.add(a)
+            if X.degree(b) > 1:
+                discard_C.add(b)
 
         elif jun.kind == "Y":
             if c is not None:
@@ -3251,6 +3294,11 @@ class StrokeDecomposition:
         self.concavity_radius_std = max(
             10.0, np.std([f.r for f in fskel.features if f.sign < 0.0])
         )
+
+        self.concavity_radius_max = np.max(
+            [f.r for f in fskel.features if f.sign < 0.0]
+        )
+
         self.max_radius = fskel.max_radius
         self.mean_radius = fskel.mean_radius
         self.std_radius = fskel.std_radius
@@ -3430,7 +3478,7 @@ class StrokeDecomposition:
         # TODO look at collapsed here...
         self.fork_pies = {}
         for f in all_forks:
-            pie = self.fork_pie(f) #, branches=self.branches) 
+            pie = self.fork_pie(f) #, branches=self.branches)
             self.fork_pies[f] = pie
 
         # self.fskel.planar_map = None

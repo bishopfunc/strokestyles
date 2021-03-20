@@ -50,19 +50,26 @@ def is_t_type(jun):
 
 def traverse_without_topo_junctions(Sd, branch):
     avoid_nodes = set()
+    avoid_edges = set()
+
     fork = branch[0]
+
+    # OK what the hell is this
     for jun in Sd.crossings:
         if branch[-1] in jun.forks and not Sd.is_branch_crossing(branch[::-1]):
             avoid_nodes.add(branch[-1])
             break
+
+    # Terminate if we arrive at a topological junction from its protruding branch
     for jun in Sd.junctions:
         if not is_t_type(jun):
             continue
         if fork in jun.forks:  # or not is_t_type(jun):
             continue
         pr = jun.data["protruding_branch"]
-        avoid_nodes.add(pr[1])
-    return traverse_directed_nodes(Sd.MA, branch[0], branch[1], avoid_nodes)
+        #avoid_nodes.add(pr[1])
+        avoid_edges.add((pr[1], pr[0]))
+    return traverse_directed_nodes(Sd.MA, branch[0], branch[1], avoid_nodes, avoid_edges)
 #endf
 
 def traverse_disqualified_branches(Sd, branch, branches):
@@ -416,13 +423,27 @@ def merge_segment_pair(s1, s2):
     return s1[::-1][:-1] + s2
 
 def is_root_aligned(Sd, root_branch, forkC, c):
-    if np.dot(fs.branch_protruding_direction(Sd, root_branch, forkC), -Sd.fskel.feature_bisector(c)) < 0:
-        return False
-    return True
-    # d = fs.branch_protruding_direction(Sd, root_branch, forkC)
-    # if abs(geom.angle_between(d, -Sd.fskel.feature_bisector(c))) > geom.radians(45):
+    # if np.dot(fs.branch_protruding_direction(Sd, root_branch, forkC), -Sd.fskel.feature_bisector(c)) < 0:
     #     return False
     # return True
+
+    # This does not work (e.g. see Impact M )
+    # d1 = fs.branch_protruding_direction(Sd, root_branch, forkC)
+    # if abs(geom.angle_between(d, -Sd.fskel.feature_bisector(c))) > geom.radians(45):
+    #     return False
+
+    # Total turning angle
+    fskel = Sd.fskel
+    d = [-fskel.feature_bisector(c),
+          fskel.vpos[root_branch[0]] - fskel.feature_point(c),
+          fs.branch_protruding_direction(Sd, root_branch, forkC)]
+    th = np.sum([geom.angle_between(d1, d2) for d1, d2 in zip(d, d[1:])])
+    # if root_branch[0] == 1548:
+    #     brk()
+    if abs(th) > geom.radians(60):
+        return False
+
+    return True
 
 def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
     Sd = rast.Sd
@@ -433,7 +454,7 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
     branches = pie.incident_branches
     opposite = [i for i in range(3) if pie.is_feature_in_opposite_sector(c, branches[i])]
     if not opposite:
-        return (loscore, None, {}, 'nelb_sec')
+        return invalid_junction('nelb_sec')
     iroot = opposite[0]
     #[i for i in range(3) if pie.is_feature_in_opposite_sector(c, branches[i])][
     #    0
@@ -451,14 +472,14 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
     #if fork==107:
     #    brk()
     if not is_root_aligned(Sd, root_branch, forkC, c):
-        invalid_junction('elb_align')
+        return invalid_junction('elb_align')
 
     # Lower saliency bound (except for root) (disabled)
-    # for i, sal in enumerate(saliency):
-    #     if i==iroot:
-    #         continue
-    #     if sal < cfg.lower_branch_saliency_bound:
-    #         return (loscore, None, {}, 'elb_sal')
+    for i, sal in enumerate(saliency):
+        # if i==iroot:
+        #     continue
+        if sal < cfg.lower_branch_saliency_bound:
+            return invalid_junction('elb_sal')
 
     segments_and_hierarchy = [
         Sd.paths.get_branch_segment_and_hierarchy(branch, output=output) for branch in branches
@@ -667,6 +688,12 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
         if rast.draw_errors:
             rast.draw_bitmap_sim(im1, im2, local_outline, [path_1, path_2])
 
+        hierarchy = get_disqualified_hierarchy(Sd, [root_branch])
+
+        # if fork==327:
+        #     brk()
+        #     get_disqualified_hierarchy(Sd, [root_branch])
+
         return (
             True,
             Junction(
@@ -678,7 +705,7 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
                 data={
                     "other_branches": other_branches,
                     "branches": [root_branch],
-                    "disqualified": get_disqualified_hierarchy(Sd, [root_branch]),
+                    "disqualified": hierarchy,
                 },
             ),
             output,
@@ -703,7 +730,7 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
     branches = pie.incident_branches
     opposite = [i for i in range(3) if pie.is_feature_in_opposite_sector(c, branches[i])]
     if not opposite:
-        return (loscore, None, {}, 'ny_sec')
+        return invalid_junction('ny_sec')
     iroot = opposite[0]
 
     root_branch = branches[iroot]
@@ -724,8 +751,8 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
         return invalid_junction('ny_sal')
 
     ## Protruding direction of root, and concavity process direction must be pointing in same general direction
-    #if not is_root_aligned(Sd, root_branch, forkC, c):
-    #    return invalid_junction('ny_align')
+    if not is_root_aligned(Sd, root_branch, forkC, c):
+       return invalid_junction('ny_align')
 
 
     weight = 1
@@ -1103,8 +1130,9 @@ def local_outline_segments(Sd, rast, ligature_image, branches, C):
         extended_disks |= set([branch[i] for i in I])
 
     mask_image = rast.create_image()
-    rast.draw_disks(mask_image, extended_disks) #sum(branches, []))
-
+    #rast.draw_disks(mask_image, extended_disks) #sum(branches, []))
+    rast.draw_disks(mask_image, sum(branches, []))
+    #
     mask_image = np.array(mask_image[0])
     mask_image = cv2.dilate(mask_image, imaging.kernel(), iterations=2)
 
@@ -1287,7 +1315,7 @@ def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split,
     protruding_tangent = []
     protruding_seg = adjust_incident_segment(Sd, protruding_seg, C, host_merged, split, output=output, output_tangent=protruding_tangent) #['prot'])
     if protruding_seg is None:
-        return (loscore, None, {}, "no_T_no_intersection")
+        return invalid_junction("no_T_no_intersection")
 
     # Rasterize
     path_host = Sd.paths.path_with_replacements(

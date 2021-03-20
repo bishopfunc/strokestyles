@@ -61,8 +61,8 @@ cfg.debug_crossings = False
 
 
 cfg.use_gestalt = True
-cfg.use_proximity = True #True
-cfg.simple_gestalt = False
+cfg.use_proximity = False #True #True
+cfg.simple_gestalt = True #False
 
 # intersections
 cfg.use_sweepline = (
@@ -696,6 +696,7 @@ def create_split_and_concavity_graph(Sd, forks, callback=None, step_data={}):
     geometrically_valid_splits = discard_geometrically_invalid(Sd, H)
 
     discarded_edges = set()
+
     for c, (a, b) in enumerate(H.edges()):
         if cfg.verbose:
             utils.print_same_line("Processing split %d of %d" % (c, ns))
@@ -867,10 +868,10 @@ def create_split_and_concavity_graph(Sd, forks, callback=None, step_data={}):
 #             considered = [common_branch]
 #             # This is more robust, due to issues that can arise from "sectors" (e.g. see top left split in 38804 hanzi)
 #             # Again wander if "split" gestalt is even necessary and where
-#             if (common_branch[-1] in fskel.concavity_forks[a] and
-#                 common_branch[-1] in fskel.concavity_forks[b]):
+#             # if (common_branch[-1] in fskel.concavity_forks[a] and
+#             #     common_branch[-1] in fskel.concavity_forks[b]):
 #             # If the other branch end is in FC, consider other direciton of traversal also
-#             #if common_branch[-1] in FC:
+#             if common_branch[-1] in FC:
 #                 considered.append(common_branch[::-1])
 
 #             for branch in considered:
@@ -1056,7 +1057,7 @@ def compute_split(Sd, intersecting_branches, a, b):
         return None
 
 
-    common_forks = fskel.concavity_forks[a] & fskel.concavity_forks[b] # & FB
+    common_forks = fskel.concavity_forks[a] & fskel.concavity_forks[b]
 
     if common_forks:
         # Check protruding directions
@@ -1111,6 +1112,7 @@ def compute_split(Sd, intersecting_branches, a, b):
     else:
         # The forks are the origins of the intersecting branches that are also in FC
         protruding = []
+
         for f in FI:
             incident = fs.fork_incident_branches(Sd, f)
             phidms = []
@@ -1123,6 +1125,10 @@ def compute_split(Sd, intersecting_branches, a, b):
             if phidms[i] <= 0: # all phi . dm must be positive
                 return None
             protruding.append(incident[i])
+        # selected branches should not share a vertex
+        ins = set.intersection(*[set(b) for b in protruding])
+        if ins:
+            return None
         # all branches must be non-salient
         saliency = np.array([fs.branch_saliency(Sd, branch) for branch in protruding])
         if np.any(saliency > cfg.branch_saliency_thresh):
@@ -1191,6 +1197,11 @@ def compute_split(Sd, intersecting_branches, a, b):
     )
 # endf
 
+def split_good_continuation(Sd, split):
+    hermite_pair = split.hermite_pair_side
+    sigma_d = Sd.mean_radius * 2 * np.sqrt(2)
+    association = fs.hermite_association(Sd, *hermite_pair[0], *hermite_pair[1], sigma_d)
+    return association
 
 def split_score(Sd, split):
     fskel = Sd.fskel
@@ -1198,15 +1209,23 @@ def split_score(Sd, split):
     disks = MA.graph["disks"]
     features = Sd.fskel.features
     a, b = split.features
-    hermite_pair = split.hermite_pair_side
     fork_pos = disks[split.protruding[0]].center
+    hermite_pair = split.hermite_pair_side
 
-    sigma_d = Sd.max_radius * 2 * np.sqrt(2)
-    association = fs.hermite_association(Sd, *hermite_pair[0], *hermite_pair[1], sigma_d)
+    #sigma_d = Sd.mean_radius * 2 * np.sqrt(2)
+    association = split_good_continuation(Sd, split) #fs.hermite_association(Sd, *hermite_pair[0], *hermite_pair[1], sigma_d)
     l= geom.distance(hermite_pair[0][0], hermite_pair[1][0])
-    rfactor = np.exp(-(features[a].r + features[b].r)/l)
+    rfactor = np.exp(-(features[a].r + features[b].r)/ Sd.concavity_radius_max) #l)
     beta = fs.branch_saliency(Sd, split.protruding)
-    return association*rfactor
+
+    std_shortcut = Sd.fskel.median_radius #Sd.fskel.median_radius #Sd.max_radius # #Sd.max_radius
+    shortcut_saliency = cfg.shortcut_weight * np.exp(
+        -l / (2*std_shortcut) #*split.num_intersecting_branches) #(Sd.mean_radius) # See cross-tester for why we need 2 max radius
+    )  # / (2*Sd.max_radius**2)) #Sd.av_split_length**2))
+
+    #return association + features[a].saliency*features[b].saliency + shortcut_saliency #*rfactor #*shortcut_saliency
+    return rfactor #association + rfactor + shortcut_saliency #*rfactor #*shortcut_saliency
+#
     #l = split_length(Sd, a, b)
 
     std_shortcut = Sd.fskel.median_radius #Sd.fskel.median_radius #Sd.max_radius # #Sd.max_radius
