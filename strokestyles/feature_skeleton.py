@@ -132,6 +132,8 @@ class ForkPie:
 
         self.fork = fork
 
+        ##if fork==935:
+        #    brk()
         self.sorted_angles, spokes, I, incident = get_incident_radial_angles_sorted(fskel, fork, branches=branches, incident=incident)
 
         # Sectors opposite to a branch (key)
@@ -424,7 +426,10 @@ def get_incident_radial_angles_sorted(fskel, fork, sign=1, branches=None, incide
         branches = fskel.branches
     MA = fskel.MA
     disks = MA.graph['disks']
-    center = disks[fork].center
+    if incident:
+        center = np.mean([disks[b[0]].center for b in incident], axis=0)
+    else:
+        center = disks[fork].center
     r = disks[fork].r
 
     if not incident:
@@ -824,6 +829,10 @@ class FeatureSkeleton:
     def features(self):
         return self.MA.graph['features']
 
+    @property
+    def C(self):
+        return [i for i, f in enumerate(self.features) if f.sign < 0]
+
     def get_sleeve_tolerance(self):
         return self.ds * cfg.tangent_sleeve_tolerance #geom.rect_h(self.rect) * cfg.tangent_sleeve_tolerance
 
@@ -967,11 +976,16 @@ class FeatureSkeleton:
         return self.fork_branch_concavities[key][side] is not None
     #endf
 
-    def compute_branch_planar_map(self, branches):
+    def branch_planar_map_shape(self, branches=[]):
+        if not branches:
+            branches = self.branches
         vpos = self.MA.graph['vpos']
         branch_shape = [branch_contour(branch, vpos) for branch in branches]
-        self.planar_map = cgeom.compute_planar_map(branch_shape +
-                                    [geom.rect_polyline(geom.scale_rect(self.rect, 1.1), close=True)])
+        return branch_shape +  [geom.rect_polyline(geom.scale_rect(self.rect, 1.1), close=True)]
+
+    def compute_branch_planar_map(self, branches):
+        vpos = self.MA.graph['vpos']
+        self.planar_map = cgeom.compute_planar_map(self.branch_planar_map_shape(branches))
 
 
     def influence_func(self, cos_theta):
@@ -1005,6 +1019,7 @@ class FeatureSkeleton:
         vpos = MA.graph['vpos']
 
         vmap = {}
+        vdist = {}
         for branch in self.branches:
             va = branch[0]
             vb = branch[-1]
@@ -1015,6 +1030,9 @@ class FeatureSkeleton:
 
             vmap[va] = va
             vmap[vb] = vb
+            vdist[va] = 0
+            vdist[vb] = 0
+
             for i, n in enumerate(branch[1:-1]):
                 da = La[i] / (disks[va].r + 1e-10)
                 db = Lb[i] / (disks[vb].r + 1e-10)
@@ -1022,9 +1040,12 @@ class FeatureSkeleton:
 
                 if da < db:
                     vmap[n] = va
+                    vdist[n] = da
                 else:
                     vmap[n] = vb
+                    vdist[n] = db
         self.closest_branch_endpoints = vmap
+        self.closest_branch_endpoint_dist = vdist
 
     def relative_distance(self, branch, index):
         MA = self.MA
@@ -1235,6 +1256,7 @@ class FeatureSkeleton:
 
         # Assign to each branch vertex the closest branch end-point
         vmap = self.closest_branch_endpoints
+        vdist = self.closest_branch_endpoint_dist
 
         # Compute ligatures
         self.compute_ligature_regions()
@@ -1277,13 +1299,37 @@ class FeatureSkeleton:
 
                 for k in range(2):
                     overlap = disks_overlap(MA, branches[k][0], branches[k][-1])
+
+                    # Find closest ligature region to fork
+                    lr_close = None
+                    lr_dist = np.inf
+                    for v in branches[k]:
+                        Cvr = self.get_ligature_region_concavities_for_vertex(v)
+                        if f == vmap[v] and v in self.vertex_to_ligature_region:
+                            lr = self.vertex_to_ligature_region[v]
+                            d = vdist[v]
+                            if d < lr_dist:
+                                lr_close = lr
+                                lr_dist = d
+
+                    if lr_close is None:
+                        continue
+
                     for iv, v in enumerate(branches[k]): #[1:]): #-1]):
-                        closer = (vmap[v] == f) # or overlap
+                        closer = (vmap[v] == f)
                         if not closer:
                            continue
 
                         Cv = self.vertex_incident_concavities(v)
                         Cvr = self.get_ligature_region_concavities_for_vertex(v)
+
+                        # if v not in self.vertex_to_ligature_region:
+                        #     continue
+
+                        # lr = self.vertex_to_ligature_region[v]
+
+                        # if lr != lr_close :
+                        #     continue
 
                         for c in Cvr:
                             if c in invalid:
@@ -1292,16 +1338,6 @@ class FeatureSkeleton:
                                 invalid.add(c)
                                 continue
 
-                            #T = self.feature_tangents[c]
-                            #d = geom.normalize(disks[f].center - self.feature_point(c))
-                            #if not (np.dot(d, -T[0]) > 0 or np.dot(d, -T[1])>0):
-                            #    continue
-                            # cos_theta = np.dot(d, -self.feature_bisector(c))
-                            #if f==1274 and c==17:
-                            #    brk()
-
-                            # if cos_theta < np.cos(np.pi/2 + geom.radians(45)):
-                            #     continue
                             C.add(c)
                             if c in Cv:
                                 C_vertex_index[k][c] = iv
@@ -1712,12 +1748,13 @@ class FeatureSkeleton:
 
     def draw_shape_and_skeleton(self, draw_features=False):
         # Works for both FeatureSkeleton and StrokeDecomposition
-        plut.stroke_shape(self.shape, 'k', alpha=0.5, linestyle=':')
+        #plut.stroke_shape(self.shape, 'k', alpha=0.5, linestyle=':')
+        casa.draw_shape_and_skeleton(self.MA, features=False)
         vpos = self.MA.graph['vpos']
         if draw_features:
             casa.draw_features(self.MA)
-        SMA = [branch_contour(branch, vpos) for branch in self.branches]
-        plut.stroke_shape(SMA, 'k', closed=False, alpha=0.7)
+        #SMA = [branch_contour(branch, vpos) for branch in self.branches]
+        #plut.stroke_shape(SMA, 'k', closed=False, alpha=0.7)
     #endf
 #end cls
 
@@ -1931,9 +1968,11 @@ def branch_protruding_hermite_point(
         fskel, branch, C, consider_fork=consider_fork
     )
 
+    ind = 0
     if len(branch_non_ligature) < 2:
-        # branch_non_ligature  = branch[-2:]
-        branch_non_ligature = branch
+        #branch_non_ligature  = branch[-2:]
+        branch_non_ligature = branch[:2]
+
     P = branch_contour(branch_non_ligature, vpos)
     T = tangent_cover(P, fskel.get_sleeve_tolerance(), False)
 
@@ -1944,9 +1983,9 @@ def branch_protruding_hermite_point(
         pass
 
     if get_non_ligature:
-        return branch_non_ligature, P[:, 0], T[0]
+        return branch_non_ligature, P[:, 0], T[ind]
 
-    return P[:, 0], T[0]
+    return P[:, 0], T[ind]
 # endf
 
 def branch_protruding_direction(Sd, branch, C=set(), debug_draw=False):
