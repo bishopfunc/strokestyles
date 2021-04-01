@@ -62,7 +62,7 @@ cfg.debug_crossings = False
 
 cfg.use_gestalt = True
 cfg.use_proximity = False #True #True
-cfg.simple_gestalt = True #False
+cfg.simple_gestalt = False #False # corner_seq.svg for an example where ray intersection breaks
 
 # intersections
 cfg.use_sweepline = (
@@ -1198,10 +1198,16 @@ def compute_split(Sd, intersecting_branches, a, b):
 # endf
 
 def split_good_continuation(Sd, split):
+    fskel = Sd.fskel
     hermite_pair = split.hermite_pair_side
     sigma_d = Sd.mean_radius * 2 * np.sqrt(2)
     association = fs.hermite_association(Sd, *hermite_pair[0], *hermite_pair[1], sigma_d)
-    return association
+    a, b = split.features
+    #association_bi = fs.hermite_association(Sd, fskel.feature_point(a), fskel.feature_bisector(a),
+    #                                            fskel.feature_point(b), fskel.feature_bisector(b),
+    #                                        sigma_d)
+
+    return association  #+ association_bi
 
 def split_score(Sd, split):
     fskel = Sd.fskel
@@ -1223,8 +1229,12 @@ def split_score(Sd, split):
         -l / (2*std_shortcut) #*split.num_intersecting_branches) #(Sd.mean_radius) # See cross-tester for why we need 2 max radius
     )  # / (2*Sd.max_radius**2)) #Sd.av_split_length**2))
 
+    #association_bi = fs.hermite_association(Sd, fskel.feature_point(a), *hermite_pair[1], sigma_d)
+    return association
+
+
     #return association + features[a].saliency*features[b].saliency + shortcut_saliency #*rfactor #*shortcut_saliency
-    return rfactor #association + rfactor + shortcut_saliency #*rfactor #*shortcut_saliency
+    return association + rfactor + shortcut_saliency #*rfactor #*shortcut_saliency
 #
     #l = split_length(Sd, a, b)
 
