@@ -22,7 +22,7 @@ cfg.concavity_influence_k = 0.9 #0.5 # <- concavity influence curve spread
 # Note, the following is NOT robust to scaling. See for example cola.svg vs loop-1.svg (data/svg folder)
 # Need to find a better solution, probably a multiple of the sampling distance? although that would also vary with scale
 #cfg.tangent_sleeve_tolerance = 0.5
-cfg.tangent_sleeve_tolerance = 0.15 # 0.15 #2
+cfg.tangent_sleeve_tolerance = 0.3 # 0.15 #2
 
 cfg.casa_has_flexures = False
 
@@ -52,7 +52,7 @@ cfg.concavity_simplex_alpha = 1.3 # Highest value for Dirichlet parameters
 #cfg.T_junction_saliency_thresh = 0.0 # Optional saliency threshold for T-junctions (DISABLED)
 cfg.branch_saliency_weight = 1 #0.75 # Test deprecated
 cfg.combined_alpha_func = np.min #np.mean #min does not work, see Kazuraki test chars
-cfg.lower_branch_saliency_bound = 0.2 #1 #0.2 #2 #1 #2
+cfg.lower_branch_saliency_bound = 0.15 #2 #1 #0.2 #2 #1 #2
 
 # Data term
 cfg.junction_model = 'random_forest'

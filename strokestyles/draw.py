@@ -126,6 +126,50 @@ def debug_forks(fskel_or_MA, forks=[], figsize=(6,6), offset=[30,30], fontsize=6
 #endf
     
 
+def debug_ligatures(fskel, F=[], draw_labels=False):
+    import strokestyles.feature_skeleton as fs
+    if type(fskel) != fs.FeatureSkeleton:
+        fskel = fskel.fskel
+    MA = fskel.MA
+
+    plt.clf()
+    plt.figure(figsize=(5,5))
+    plut.stroke_shape(MA.graph['shape'], 'k')
+    casa.draw_skeleton(MA)
+    draw_ligatures(fskel, F, draw_labels)
+    plut.show(axis_limits=geom.bounding_box(MA.graph['shape'], 100))
+
+def draw_ligatures(fskel, F=[], draw_labels=False, color='k'):
+    import strokestyles.feature_skeleton as fs
+    if type(fskel) != fs.FeatureSkeleton:
+        fskel = fskel.fskel
+    MA = fskel.MA
+    features = MA.graph['features']
+    disks = MA.graph['disks']
+    points = MA.graph['points']
+
+    vpos = MA.graph['vpos']
+    if not F:
+        F = list(range(len(fskel.features)))
+
+    for i, fi in enumerate(F):
+        if fi is None:
+            continue
+        f = features[fi]
+        s = f.sign
+        r = f.r
+        if s >= 0:
+            continue
+
+        clr = 'r'
+        #plut.fill_circle(f.center, max(f.r, 1), clr, alpha=0.5)
+        if draw_labels:
+            plt.text(*f.center+[20,20], '%d'%(fi), color='k')
+        ribs = fskel.contact_to_ribs[fi]
+        for i, n in ribs:
+            plut.draw_line(points[i], vpos[n], color, alpha=0.5, linewidth=0.25)
+#endf
+
 
 def debug_skeleton(MA):
     plt.clf()

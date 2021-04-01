@@ -207,13 +207,13 @@ class StrokeGraph:
             if bid in visited:
                 continue
             if bid in self.branch_to_segments[bid]:
-                segs.append(segments[self.branch_to_segment(bid)])
+                segs.append(segments[self.branch_to_segment_id(bid)])
             else:
                 segs.append(self.original_segment(seg))
             visited.add(bid)
         return segs
 
-    def branch_to_segment(self, bid):
+    def branch_to_segment_id(self, bid):
         ids = list(self.branch_to_segments[bid])
         return min(ids) # Important detail:
                     # Always return the first branch (before it was multitraced)
@@ -233,7 +233,7 @@ class StrokeGraph:
             self.G.add_node(sid)
         else:
             # Otherwise just set
-            sid = self.branch_to_segment(bid)  # list(self.branch_to_segments[bid])[-1]
+            sid = self.branch_to_segment_id(bid)  # list(self.branch_to_segments[bid])[-1]
             self.segments[sid] = seg
 
         self.segment_to_branch[sid] = bid
@@ -248,11 +248,13 @@ class StrokeGraph:
         # if bid in self.multitraced or not BID(branch) in self.branch_to_segments:
         if not BID(branch) in self.branch_to_segments:
             # Note we ignore any modification applied to multitraced segments
-            return self.segment_from_branch(branch)
+            seg = self.segment_from_branch(branch)
+            return seg
 
-        seg = copy.deepcopy(self.segments[self.branch_to_segment(bid)])
+        seg = copy.deepcopy(self.segments[self.branch_to_segment_id(bid)])
         # reorient if necessary
-        if segment_to_branch_key(seg) != fs.branch_key(branch):
+        key = segment_to_branch_key(seg)
+        if key != fs.branch_key(branch):
             seg = seg[::-1]
         if segment_to_branch_key(seg) != fs.branch_key(branch):
             pdb.set_trace()  # sanity check
@@ -260,7 +262,7 @@ class StrokeGraph:
 
     def get_segment_hierarchy_for_branch(self, branch):
         bid = BID(branch)
-        a = self.branch_to_segment(bid)
+        a = self.branch_to_segment_id(bid)
         bors = list(self.G.neighbors(a))
         if not bors:
             return [a]
@@ -308,10 +310,16 @@ class StrokeGraph:
 
         oriented = [seg]
         for s1, s2 in zip(segs, segs[1:]):
+            # Try to match endpoints
             if s2[0].n != seg[-1].n:
-                seg = s2[::-1]
-            else:
-                seg = s2
+                s2 = s2[::-1]
+                # With compound splits there can be a gap between endpoints
+                # so always choose the closest
+                if s2[0].n != seg[-1].n:
+                    if (geom.distance(s2[-1].p, seg[-1].p) <
+                        geom.distance(s2[0].p, seg[-1].p)):
+                        s2 = s2[::-1]
+            seg = s2
             # if stop_at_null and (seg[0].n in self.Sd.flexures  or
             #                       seg[0].n in self.Sd.null):
             #     break
@@ -354,7 +362,7 @@ class StrokeGraph:
 
             return [seg], set(branch)
 
-        sid = self.branch_to_segment(bid)
+        sid = self.branch_to_segment_id(bid)
 
         seg_ids = self.get_segment_hierarchy_for_branch(branch)
         nodes = set()
@@ -369,8 +377,8 @@ class StrokeGraph:
         # will be repeated twice which can lead to problems (Only in the case of smoothing).
         # (e.g. UnYetgul D, last blunt tip giving high cover)
         # A loop is esily detected once that path has been ordered, since it will begin and end with the same node
-        if segs[0][0].n == segs[-1][-1].n:
-            segs = self.reorient_segments(segs, branch, stop_at_flexure=2)
+        # if segs[0][0].n == segs[-1][-1].n:
+        #     segs = self.reorient_segments(segs, branch, stop_at_flexure=2)
 
         # This also gives us any disqualified segment along the path
         disqualified = []
@@ -411,7 +419,7 @@ class StrokeGraph:
             self.grouped_directed.add(fs.branch_key(br))
             self.grouped_directed.add(fs.branch_key(br[::-1]))
 
-        sid = self.branch_to_segment(
+        sid = self.branch_to_segment_id(
             segment_to_bid(seg)
         )  # list(self.branch_to_segments[segment_to_bid(seg)])[0]
         for br in branches:

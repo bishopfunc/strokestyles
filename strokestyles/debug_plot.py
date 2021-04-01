@@ -45,7 +45,7 @@ def draw_branch(Sd, branch, color, linewidth=None, linestyle='-', alpha=1.):
 
 def draw_image(im, clr=np.zeros(3), alpha=1):
     im = (np.array(im) > 0).astype(float)
-    print(np.max(im))
+    # print(np.max(im))
     #im = np.ma.masked_where(im < 0.2, im)
     cmap = ListedColormap([np.ones(3), clr])
     plt.imshow(im, cmap=cmap, interpolation='none') #, alpha=alpha)
