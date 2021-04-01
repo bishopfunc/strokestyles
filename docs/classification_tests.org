@@ -44,6 +44,8 @@ def create_stroke_decomposition(input, size=150, flip_y=False, union=False):
 #+END_SRC
 
 #+RESULTS:
+: autograff
+: WHAT?
 
 
 Bias junction identification based on ground truth.
@@ -77,8 +79,12 @@ classifiers = [
     LinearDiscriminantAnalysis()]
 
 _r(cmn)
-data = cmn.DataStore('../../scripts/strokestyles/scripts/training_data/datastore_histo_sort_3.json')
+path = '../examples/scripts/training_data/datastore_histo_sort_1'
+data = cmn.DataStore(path + '.json')
+data_test = cmn.DataStore(path + '_test.json')
 X, y = np.array(data.data['X']), np.array(data.data['y'])
+Xt, yt = np.array(data.data['X']), np.array(data.data['y'])
+#Xt, yt = np.array(data_test.data['X']), np.array(data_test.data['y'])
 
 verbose = False
 tab = [['classifier', '# errors'],
@@ -90,7 +96,7 @@ for clf in classifiers:
         print(clf)
     clf.fit(X, y) # = LogisticRegression(random_state=0).fit(X, y)
     errs = 0
-    for xi, yi in zip(X, y):
+    for xi, yi in zip(Xt, yt):
         yhat = clf.predict(xi.reshape(1,-1))[0]
         if verbose:
             #print(xi)
@@ -114,13 +120,13 @@ tab
 | classifier                                                                 | # errors |
 |----------------------------------------------------------------------------+----------|
 | GradientBoostingClassifier(learning_rate=1.0, max_depth=1, random_state=0) |        0 |
-| KNeighborsClassifier(n_neighbors=3)                                        |        2 |
-| SVC(C=0.025, kernel='linear')                                              |       22 |
-| SVC(C=1, gamma=2)                                                          |        3 |
-| GaussianProcessClassifier(kernel=1**2 * Matern(length_scale=1, nu=1.5))    |        2 |
+| KNeighborsClassifier(n_neighbors=3)                                        |        1 |
+| SVC(C=0.025, kernel='linear')                                              |       25 |
+| SVC(C=1, gamma=2)                                                          |        2 |
+| GaussianProcessClassifier(kernel=1**2 * Matern(length_scale=1, nu=1.5))    |        1 |
 | DecisionTreeClassifier(max_depth=5)                                        |        0 |
 | RandomForestClassifier(max_depth=5, n_estimators=50)                       |        0 |
-| MLPClassifier(alpha=1, max_iter=1000)                                      |        2 |
+| MLPClassifier(alpha=1, max_iter=1000)                                      |        1 |
 | AdaBoostClassifier()                                                       |        0 |
 | GaussianNB()                                                               |        2 |
-| LinearDiscriminantAnalysis()                                               |        3 |
+| LinearDiscriminantAnalysis()                                               |        2 |
