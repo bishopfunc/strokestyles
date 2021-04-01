@@ -213,6 +213,8 @@ def blunt_tip(rast, fork, pie, saliency, c, forkC, splits, output={}):
     output['hp'] = (pf, tf)
     output['r'] = seg[0].r
 
+    alpha = fs.hermite_association(Sd, pf, tf, tip, geom.normalize(tip - pold), geom.distance(pf, tip))
+
     im1 = rast.create_image()
     im2 = rast.create_image()
 
@@ -249,7 +251,8 @@ def blunt_tip(rast, fork, pie, saliency, c, forkC, splits, output={}):
                               'stroke_infos':[stroke_info],
                               'stroke_weights':normalize_weights([1]),
                               'segments':[path],
-                              'alpha':1.
+                              'alpha':alpha,
+                              'r_factor':1
                             }
 
     output['segments'] = [seg]
@@ -326,6 +329,8 @@ def null_junction(rast, fork, pie, saliency, c, forkC, splits, output={}):
         Sd, segments[1], forkC, consider_forks=True
     )
 
+    alpha = fs.hermite_association(Sd, pl, tl, pr, tr, geom.distance(pl, pr))
+
     for i, p in enumerate(ligl):
         segments[0][i].w = cfg.adjusted_weight
     for i, p in enumerate(ligr):
@@ -364,11 +369,12 @@ def null_junction(rast, fork, pie, saliency, c, forkC, splits, output={}):
                                   'im_stroke':im2,
                                   'im_ligature':im_ligature,
                                   'outline': local_outline,
-                              'outline_normals': local_outline_normals,
+                                'outline_normals': local_outline_normals,
                                 'stroke_infos':[stroke_info],
                                 'stroke_weights':normalize_weights([1.]),
                                 'segments':[path],
-                                'alpha':1.}
+                                'alpha':alpha,
+                                'r_factor':1}
 
 
 
@@ -459,6 +465,7 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
     #[i for i in range(3) if pie.is_feature_in_opposite_sector(c, branches[i])][
     #    0
     #]
+
     root_branch = branches[iroot]
     other_branches = [branches[i] for i in range(3) if i != iroot]
 
@@ -660,7 +667,8 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
                                 'stroke_infos':[stroke_info_1, stroke_info_2],
                                 'stroke_weights':normalize_weights([0.5,0.5]),
                                 'segments':[path_1 + path_2],
-                                'alpha':alpha}
+                                'alpha':alpha,
+                                'r_factor':1}
 
         output['segments'] = segments
 
@@ -811,7 +819,7 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
         #output['host'] = {}
 
         protC = forkC #[c]
-        host_seg, host_root, alpha1 = adjust_continuous_segments( Sd,
+        host_seg, host_root, alpha1, _ = adjust_continuous_segments( Sd,
                                                                   other_segs[i], root_seg, protC, forkC,
                                                                   concavity_tangents=[], #tangents[i], None],
                                                                   consider_forks_l=consider_fork,
@@ -823,7 +831,7 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
         host_merged = merge_segment_pair(host_seg, host_root)  # [::-1] + host_root[1:]
 
 
-        protruding_seg, protruding_root, alpha2 = adjust_continuous_segments( Sd,
+        protruding_seg, protruding_root, alpha2, _ = adjust_continuous_segments( Sd,
                                                                 other_segs[other], root_seg, protC, forkC,
                                                                 concavity_tangents=[], #tangents[i], None],
                                                                 consider_forks_r=consider_fork,
@@ -881,7 +889,8 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
                                 'stroke_infos':[stroke_info_host, stroke_info_prot],
                                 'stroke_weights':normalize_weights(cfg.branching_junction_weights),
                                 'segments':[path_host + path_prot],
-                                'alpha':alpha1
+                                'alpha':alpha1,
+                                'r_factor':1,
                                 } #
 
         output['segments'] = [host_seg, host_root, protruding_seg, protruding_root]
@@ -988,14 +997,14 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
 
         # Assume that the root is straight
         #output['cont'] = [{}, {}]
-        sa1, sb1, alpha1 = adjust_continuous_segments( Sd, other_segs[0],
+        sa1, sb1, alpha1, _ = adjust_continuous_segments( Sd, other_segs[0],
                                                        root_seg, [c], forkC, straighten_end=True,
                                                        concavity_tangents=[], consider_forks_r=consider_fork,
                                                        output=output #['cont'][0]
         )
 
         output['cont2'] = {}
-        sa2, sb2, alpha2 = adjust_continuous_segments( Sd, other_segs[1],
+        sa2, sb2, alpha2, _ = adjust_continuous_segments( Sd, other_segs[1],
                                                        root_seg, [c], forkC, straighten_end=True,
                                                        concavity_tangents=[], consider_forks_r=consider_fork,
                                                        output=output #['cont'][1]
@@ -1295,7 +1304,7 @@ def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split,
     #if fork==152:
     #    brk()
     consider_fork = True
-    host_l, host_r, alpha = adjust_continuous_segments(Sd, *host_segs, C, C,
+    host_l, host_r, alpha, r_factor = adjust_continuous_segments(Sd, *host_segs, C, C,
                                                        concavity_tangents=tangents,
                                                        output=output,
                                                        output_tangents=host_tangents,
@@ -1304,10 +1313,10 @@ def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split,
                                                        full_ligatures=full_ligatures)
     # If one of the host branches are too short branch based continuation will be unreliable
     # Doing the following always will break for certain cases, e.g. an impact R
-    if ((full_ligatures[0] and not casa.is_casa_only_fork(MA, host_branches[0][-1])) or
-        (full_ligatures[1] and not casa.is_casa_only_fork(MA, host_branches[1][-1]))):
-        side_pair = split.hermite_pair_side
-        alpha = fs.hermite_association(Sd, *side_pair[0], *side_pair[1])
+    # if ((full_ligatures[0] and not casa.is_casa_only_fork(MA, host_branches[0][-1])) or
+    #     (full_ligatures[1] and not casa.is_casa_only_fork(MA, host_branches[1][-1]))):
+    #     side_pair = split.hermite_pair_side
+    #     alpha = fs.hermite_association(Sd, *side_pair[0], *side_pair[1])
 
     host_merged = merge_segment_pair(host_l, host_r)  # [::-1] + host_root[1:]
 
@@ -1373,7 +1382,8 @@ def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split,
                               'stroke_infos':[stroke_info_host, stroke_info_prot],
                             'stroke_weights':normalize_weights(cfg.branching_junction_weights),
                             'segments':[path_host + path_prot],
-                            'alpha':alpha}
+                            'alpha':alpha,
+                            'r_factor':r_factor}
 
     output['segments'] = [host_l, host_r, protruding_seg]
 
@@ -1482,7 +1492,7 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
     disks = Sd.MA.graph["disks"]
     points = Sd.MA.graph['points']
 
-    # if seg_left[0].n == 1138:
+    # if seg_left[0].n == 9:
     #     brk()
 
     ligl, nonligl, pl, tl = Sd.paths.get_ligature_and_hermite_point(Sd, seg_left, C_left, consider_forks=consider_forks_l)
@@ -1508,11 +1518,18 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
     ligl.append(nonligl[0])
     ligr.append(nonligr[0])
 
+    # If (only) one of the segments is fully covered by a ligature
+    # consider the tangent ambiguous, then assume that the segment continues until the projection of
+    # the end point on the ray going from the other ligature and that the radius is constant.
+
+
     # nl, pl, tl = fs.branch_protruding_hermite_point(Sd, branch_left, C, consider_fork=True, get_non_ligature=True)
     # nr, pr, tr = fs.branch_protruding_hermite_point(Sd, branch_right, C, consider_fork=True, get_non_ligature=True)
 
     # fs.draw_tangent(pl, -tl, zorder=1000)
     # fs.draw_tangent(pr, tr, zorder=1000)
+
+    # This handles smooth transitions for crossings, which also cover the crossing path
     has_intermediate = False
     if intermediate_segments is not None:
         has_intermediate = True
@@ -1544,13 +1561,15 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
         # sample ligature
         t = np.linspace(0, 1, nlig)
 
-        if False: # len(nonligl) < 2 or len(nonligr) < 2:
+        if False: # len(nonligl) < 2 and len(nonligr) < 2:
             Pgap = [pl + (pr - pl) * t_i for t_i in t]
         else:
             #Pgap = list(geom.cubic_hermite(pl, -tl * l, pr, tr * l, t).T)
             Pgap = list(es.transition_clothoid(pl, -tl, pr, tr, nlig).T)
+            # Find new tangents near disk
+            #for p in es.transition_clothoid(pl, -tl, pr, tr, nlig).T:
 
-
+        
         Rgap = list(radius_interpolate(nonligl[0].r, nonligr[0].r, t))
 
         # output['Pgap'] = Pgap
@@ -1601,10 +1620,14 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
     # alpha2 = fs.hermite_association(Sd, points[p1[1]], tl, points[p2[1]], tr)
     # branch_association = alpha1*alpha2
 
-    if has_intermediate:
-        return seg_left, intermediate, seg_right, branch_association
+    # Width disparity
+    r1, r2 = Rgap[0], Rgap[-1]
+    r_factor = min(r1, r2)/max(r1, r2)
 
-    return seg_left, seg_right, branch_association
+    if has_intermediate:
+        return seg_left, intermediate, seg_right, branch_association, r_factor
+
+    return seg_left, seg_right, branch_association, r_factor
 
 def adjust_incident_Y( Sd, seg_left, seg_right, C_left, C_right, end_radius=None,
                      consider_forks_l=False, consider_forks_r=False,
