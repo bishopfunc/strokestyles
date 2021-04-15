@@ -742,6 +742,27 @@ def debug_features(fskel, F=[]):
 # 88   e 8    8 88   8 88
 # 88eee8 8eeee8 88   8 88eee
 
+def concavity_significance(fskel, c, fork, center, lmult=1, p=None):
+    features = fskel.features
+    #L0 = fskel.disks[fork].r*2 #features[c].r
+    A = max(fskel.features[c].contact_length, fskel.ds)
+    p = fskel.feature_point(c)
+    h  = 0
+    for i in fskel.features[c].contact_inds:
+        p = fskel.points[i]
+        b = fskel.feature_bisector(c)
+        d = geom.distance(center, p)
+        theta = abs(geom.angle_between(geom.normalize(center - p), -b))
+        #f = max(0, np.cos(theta))/(A*d)
+        f = np.cos(theta)/(A*d)
+        h += f
+
+
+    # Strain energy (potential) version
+    # f = max(0.0, np.dot(geom.normalize(center - p), -b))/A
+    # h = f * (max(0, L0-d) / L0)
+    return h #/(len(fskel.features[c].contact_inds))
+
 class FeatureSkeleton:
     ''' Abstracts skeletal graph, CSFs and mapping between CSFs and outline/forks'''
     def __init__(self, shape, MA, exterior_MA, glyph_data):
@@ -764,8 +785,9 @@ class FeatureSkeleton:
         if False: #not cfg.casa_has_flexures:
             casaf = casa.compute_casa_null
 
-        self.MA = casa.compute_casa(MA, MA.graph['features'], include_terminals=False)
-        self.exterior_MA = casa.compute_casa_null(exterior_MA, MA.graph['features'], sign=-1)
+        #self.MA = casa.compute_casa(MA, MA.graph['features'], include_terminals=False)
+        #self.exterior_MA = casa.compute_casa_null(exterior_MA, MA.graph['features'], sign=-1)
+        self.MA = casa.compute_flexures(MA, MA.graph['features'])
 
         disks = self.MA.graph['disks']
         # Stats
@@ -1134,6 +1156,10 @@ class FeatureSkeleton:
     def select_concavity_for_sector(self, branches, C, debug_draw=False, scale=1):
         #from sklearn.mixture import GaussianMixture
         from autograff.gauss import gmm
+        # C = list(C)
+        # fork = branches[0][0]
+        # W = [concavity_significance(self, c, fork, self.vpos[fork]) for c in C]
+        # return C[np.argmax(W)]
 
         def disk_to_covariance(r):
             ''' Create isotropic covariance given a radius'''
@@ -1216,6 +1242,162 @@ class FeatureSkeleton:
             plut.show()
 
         return C[i]
+
+    def compute_ligatures_and_assignments(self):
+        '''A ligature L(b, c, f) along a branch b with respect to a fork c and a concavity c
+            Is the branch region going from the fork to any vertex that has a rib terminating in the concavity's
+            contact region and is closer to f than to the other end-vertex of the branch.
+
+        Ligature segment. Connected segment along MA consisting of vertices that
+        have ribs terminating in the contact region of a given concavity. The
+        ligature regions of MA are the connected regions of MA that are covered
+        by one or more ligature segment. Each ligature region is associated with
+        one or more concavities. To analyise the branching structure of MA and
+        drive the stroke segmentation procedure, it iseful to define a ligature
+        subsegment with respect to a branch, an originating fork and a concavity
+        c. It is a contiguous subsegment of the branch connecting the fork to
+        any branch vertex falling inside the fork's disk and any vertex that is
+        part of the ligature segment for the given concavity. A ligature
+        subsegment with respect to multiple concavities C is the union of the
+        ligature subsegments for all concavities in C.
+
+        '''
+
+        MA = self.MA
+
+        features = self.features
+        disks = self.disks
+        vpos = self.vpos
+        forks = [n for n in MA.nodes() if MA.degree(n) > 2]
+        terminals = set([n for n in MA.nodes() if MA.degree(n) == 1])
+
+        C = [fi for fi in range(len(features)) if features[fi].sign < 0]
+
+        def gmm_likelihood(mog, X):
+            Mu, Sigma, W = mog
+            m = len(W)
+            resp = np.zeros((len(X), m))
+            for k in range(m):
+                prior = W[k]
+                likelihood = multivariate_normal(Mu[k], Sigma[k]).pdf(X)
+                resp[:, k] = prior * likelihood
+            return resp
+
+        def find_gmm_disk(branch):
+            flexures = self.MA.graph['flexures']
+            for v in branch[1:]:
+                if v in flexures:
+                    m = flexures[v]
+                    #plut.draw_line(disks[v].center, self.feature_point(m), 'r', linestyle=':')
+                    break
+            return v
+
+        def disk_to_covariance(r):
+            ''' Create spherical covariance given a radius'''
+            return np.eye(2) * ((r * r)/4)
+
+        # Compute ligatures
+        self.compute_ligature_regions()
+
+        # Compute ligature segments and assignments
+        self.ligatures = {}
+        self.fork_concavities = defaultdict(set)
+        self.concavity_forks = defaultdict(set)
+
+        pies = [ForkPie(self, fork, self.branches) for fork in forks]
+
+        for i, (pie, fork) in enumerate(zip(pies, forks)):
+            # Concavities that are in sector and are part of an ligature region overlapping the branches
+            for j in range(3):
+                # branches on the side of this sector
+                branches = pie.get_sector_adjacent_branches(j)
+                C = set()
+                invalid = set()
+                for v in sum(branches, []):
+                    Cv = self.get_ligature_region_concavities_for_vertex(v)
+                    for c in Cv:
+                        if c in invalid:
+                            continue
+                        if not pie.is_feature_in_sector(c, j):
+                            invalid.add(c)
+                            continue
+                        C.add(c)
+
+                # Construct GMM
+                a = find_gmm_disk(self, branches[0])
+                b = find_gmm_disk(self, branches[1])
+                #a, b = branches[0][-1], branches[1][-1]
+
+                Mu = np.array([disks[fork].center,
+                                disks[a].center,
+                                disks[b].center])
+
+                R = [disks[fork].r, disks[a].r, disks[b].r]
+                Sigma = np.array([disk_to_covariance(r*1) for r in R])
+                weights = np.ones(3)/3
+                mog = (Mu, Sigma, weights)
+                #for i, n in enumerate([fork, a, b]):
+                #    plut.plot_gauss(Mu[i], Sigma[i], color=plut.default_color(i), alpha=0.3)
+
+                pC = []
+                dC = []
+                C = list(C)
+                X = []
+                Xc = []
+                for c in C:
+                    lig = self.ligature_vertices[c]
+                    pts = np.array([vpos[n] for n in lig])
+                    X += [vpos[n] for n in lig]
+                    Xc += [c for _ in lig]
+
+                X = np.array(X)
+                P = gmm_likelihood(mog, X)
+                #print(D0)
+                #print(P)
+                pC.append(np.max(P[:,0]))
+
+                labels = gmm.gmm_predict(mog, X)
+                #bar = plut.ColorBar(D0)
+                #for p, i in zip(X, labels):
+                #    plut.fill_circle(p, 6, plut.default_color(i), zorder=1000) #bar.color(d)) #
+
+                # Cluster all points
+                # If multiple points are assigned to
+                Pfork = []
+                Cfork = []
+                for p, label, c in zip(P, labels, Xc):
+                    if label==0:
+                        Pfork.append(p[0])
+                        Cfork.append(c)
+
+                if not Pfork:
+                    # Nothing to assign to this sector
+                    continue
+
+                # Most likely concavity
+                c = Cfork[np.argmax(Pfork)]
+                self.fork_concavities[fork].add(c)
+                self.concavity_forks[c].add(fork)
+
+                # for c in C:
+                #     if c==best:
+                #         clr = 'r'
+                #     else:
+                #         clr = np.ones(3)*0.5
+                #     plut.fill_circle(fskel.feature_point(c), 9, clr, zorder=2000)
+
+                # Set ligature segments for branches (starting at fork)
+                lig = self.ligature_vertices[c]
+
+                for branch in branches:
+                    for k, n in enumerate(branch[::-1]):
+                        if n in lig:
+                            break
+                    iv = len(branch)-k-1
+                    ligature_segment = set(branch[:iv+1])
+                    bk = branch_key(branch)
+                    self.ligatures[(bk, c)] = ligature_segment
+
 
     def compute_ligatures(self):
         '''A ligature L(b, c, f) along a branch b with respect to a fork c and a concavity c
@@ -1300,20 +1482,22 @@ class FeatureSkeleton:
                 for k in range(2):
                     overlap = disks_overlap(MA, branches[k][0], branches[k][-1])
 
-                    # Find closest ligature region to fork
-                    lr_close = None
-                    lr_dist = np.inf
-                    for v in branches[k]:
-                        Cvr = self.get_ligature_region_concavities_for_vertex(v)
-                        if f == vmap[v] and v in self.vertex_to_ligature_region:
-                            lr = self.vertex_to_ligature_region[v]
-                            d = vdist[v]
-                            if d < lr_dist:
-                                lr_close = lr
-                                lr_dist = d
+                    # # Find closest ligature region to fork
+                    # lr_close = None
+                    # lr_dist = np.inf
+                    # for v in branches[k]:
+                    #     Cvr = self.get_ligature_region_concavities_for_vertex(v)
+                    #     if f == vmap[v] and v in self.vertex_to_ligature_region:
+                    #         lr = self.vertex_to_ligature_region[v]
+                    #         d = vdist[v]
+                    #         if d < lr_dist:
+                    #             lr = lr
+                    #             lr_dist = d
 
-                    if lr_close is None:
-                        continue
+                    # if lr_close is None:
+                    #     continue
+
+                    lr_dist = np.inf
 
                     for iv, v in enumerate(branches[k]): #[1:]): #-1]):
                         closer = (vmap[v] == f)
@@ -1331,16 +1515,18 @@ class FeatureSkeleton:
                         # if lr != lr_close :
                         #     continue
 
-                        for c in Cvr:
+                        for c in Cvr: #r:
                             if c in invalid:
                                 continue
                             if not pie.is_feature_in_sector(c, j):
                                 invalid.add(c)
                                 continue
 
-                            C.add(c)
-                            if c in Cv:
-                                C_vertex_index[k][c] = iv
+                            if True: #vdist[v] < lr_dist:
+                                lr_dist = vdist[v]
+                                C.add(c)
+                                if c in Cv:
+                                    C_vertex_index[k][c] = iv
                         #endfor
                     #endfor
                 #endfor
@@ -1357,10 +1543,15 @@ class FeatureSkeleton:
             for j in range(3):
                 C = s[j]['C']
                 C_vertex_index = s[j]['C_vertex_index']
+                # if forks[i] == 335:
+                    # pdb.set_trace()
+
                 if len(C) < 2:
                     continue
+
                 branches = s[j]['adjacent_branches']
                 #brk()
+
 
                 c = self.select_concavity_for_sector(branches, C)
                 s[j]['C'] = set([c])
