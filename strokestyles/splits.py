@@ -1230,11 +1230,11 @@ def split_score(Sd, split):
     )  # / (2*Sd.max_radius**2)) #Sd.av_split_length**2))
 
     #association_bi = fs.hermite_association(Sd, fskel.feature_point(a), *hermite_pair[1], sigma_d)
-    return association
+    #return association
 
 
     #return association + features[a].saliency*features[b].saliency + shortcut_saliency #*rfactor #*shortcut_saliency
-    return association + rfactor + shortcut_saliency #*rfactor #*shortcut_saliency
+    return association * rfactor # + shortcut_saliency #*rfactor #*shortcut_saliency
 #
     #l = split_length(Sd, a, b)
 

@@ -2,7 +2,8 @@
 """
 
 from importlib import reload
-import time, math, pdb, copy, os, sys, pprint
+import time, math, pdb, copy, os, sys
+from pprint import pprint
 import numpy as np
 import matplotlib.pyplot as plt
 import networkx as nx
@@ -51,6 +52,7 @@ import strokestyles.debug_plot as dp
 import strokestyles.splits as spl
 import strokestyles.junctions as jn
 import strokestyles.stroke_graph as sg
+import strokestyles.junction_classify as jc
 from strokestyles.disk_rasterizer import DiskRasterizer
 
 reload(geom)
@@ -63,6 +65,7 @@ reload(imaging)
 reload(spl)
 reload(sg)
 reload(jn)
+reload(jc)
 
 from strokestyles.common import *
 import cautograff as ag  # <- required for shape unions etc.
@@ -1683,13 +1686,20 @@ def get_prioritized_fork_data(Sd, H, visited):
     # Prioritization based on split saliency or concavity significance + branch saliency
     scores = []
 
+
     for f in forks:
-        score = 2*np.min(branch_saliencies[f]) #*cfg.branch_saliency_weight
+        score = np.min(branch_saliencies[f]) #*cfg.branch_saliency_weight
+
         #brk()
         if split_scores[f]:
-            score += np.mean([s for s in split_scores[f]])
-        if concavities[f]:
-            score += np.mean([features[c].saliency for c in concavities[f]]) # concavity_significances[f])
+            score *= np.max([s for s in split_scores[f]])
+            score += 100000
+        else:
+            if concavities[f]:
+                score *= np.max([concavity_significance(Sd, c, f, disks[f].center) for c in concavities[f]])
+                score += 1000
+                #score += np.max([features[c].saliency for c in concavities[f]]) # concavity_significances[f])
+                #
 
         # if split_scores[f]:
         #     score = np.max([s for s in split_scores[f]])
@@ -2184,8 +2194,6 @@ def turning_angle_and_radius_scores(Sd, output, fork, key):
     phi_scores = np.array(phi_scores)
     r_scores = np.array(r_scores)
     #w = np.ones_like(lengths) np.array(lengths) / np.sum(lengths)
-    if fork==4210 or fork==617:
-        brk()
     # return np.sum(phi_scores)/len(phi_scores), np.sum(r_scores)/len(r_scores)
     #return np.sum(np.array(phi_scores)/w), np.sum(np.array(r_scores)*w) #score/len(stroke_infos), rscore/len(stroke_infos)
     return La - nLa0, Lr - nLr0 #lr - lRnp.exp(La - La0), np.exp(Lr - Lr0) #sLa) , np.exp(Lr - sLr)
@@ -2324,7 +2332,7 @@ def turning_angle_and_radius_proba(Sd, rast, output, fork, key):
     #lr = np.sum(Lr) - logsumexp(Lr + [n*np.log(0.03) for n in Rcount])
     #return la, lr
     #return la, lr #np.sum(La), np.sum(Lr)
-    brk()
+    # brk()
     return logsumexp(La), logsumexp(Lr)
 
 
@@ -2791,6 +2799,28 @@ def debug_concavity_intersection(Sd, fork, forkC, split_keys, l=0, set_point=Fal
 def concavity_significance(Sd, c, fork, center, lmult=1, p=None):
     fskel = Sd.fskel
     features = fskel.features
+    #L0 = fskel.disks[fork].r*2 #features[c].r
+    A = max(fskel.features[c].contact_length, fskel.ds)
+    p = fskel.feature_point(c)
+    h  = 0
+    for i in fskel.features[c].contact_inds:
+        p = fskel.points[i]
+        b = fskel.feature_bisector(c)
+        d = geom.distance(center, p)
+        theta = abs(geom.angle_between(geom.normalize(center - p), -b))
+        #f = max(0, np.cos(theta))/(A*d)
+        f = np.cos(theta)/(A*d)
+        h += f
+
+
+    # Strain energy (potential) version
+    # f = max(0.0, np.dot(geom.normalize(center - p), -b))/A
+    # h = f * (max(0, L0-d) / L0)
+    return h #/(len(fskel.features[c].contact_inds))
+
+def concavity_significance_old(Sd, c, fork, center, lmult=1, p=None):
+    fskel = Sd.fskel
+    features = fskel.features
     L0 = fskel.disks[fork].r #features[c].r
     A = max(fskel.features[c].contact_length, fskel.ds)
     if p is None:
@@ -2799,12 +2829,13 @@ def concavity_significance(Sd, c, fork, center, lmult=1, p=None):
     d = geom.distance(center, p)
     # Generative model a-la feldman
     f = np.exp(1*(np.dot(geom.normalize(center - p), -b)-1))/A
+    h = f
     #return f
 
     #h = f * np.exp(-0.5*(d/L0)**2)
     #h = f * np.exp(-(d/L0)**2)
 
-    h = f * np.exp(-d/(L0*lmult)) # The two seems to be important at
+    #h = f * np.exp(-d/(L0*lmult)) # The two seems to be important at
 
     # Strain energy (potential) version
     #f = max(0.0, np.dot(geom.normalize(center - p), -b))/A
@@ -2895,6 +2926,7 @@ def organize_concavities_and_splits(Sd, pie, forkC, split_keys):
 
     else:
         center = forkp
+
     # maxpts = []
     # for c in forkC:
     #     lig = list(fskel.ligature_region(pie.incident_branches, set([c])))
@@ -2986,7 +3018,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
     else:
         splits = []
 
-    # splits = [Sd.splits[k] for k in split_keys]
+    splits = [Sd.splits[k] for k in split_keys]
     can_y = c is not None
 
     #brk()
@@ -3025,7 +3057,6 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
     # All T-junctions combos
     keys = []
     funcs = []
-    weights = []
     for i, split in enumerate(splits):
         # key and output
         keys.append('t%d'%i)
@@ -3033,8 +3064,6 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
         output[keys[-1]]['support'] = []
         # callback
         funcs.append(T(split, output[keys[-1]]))
-        # weight
-        weights.append(cfg.T_junction_weight)
 
     # remaining junctions
     other_keys = ['y0', 'y1', 'y2', 'elbow', 'blunt', 'null'] #, 'blunt_seg', 'null_seg']
@@ -3042,6 +3071,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
         output[key] = {}
         output[key]['support'] = []
     keys += other_keys
+
 
     funcs += [
         y(0, output['y0']),
@@ -3054,155 +3084,63 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
         #null(saliency_alt, output['null_seg']),
     ]
 
-    weights += [cfg.Y_junction_weight,
-                cfg.Y_junction_weight,
-                cfg.Y_junction_weight,
-                1, # elbow
-                1., # blunt
-                cfg.null_junction_weight,
-                #1., # blunt
-                #cfg.null_junction_weight
-                ]
 
-    weights = np.array(weights) / np.sum(weights)
+    H = np.array(sorted(histogram)[::-1])
+    # Histogram terms
+    CT = 2*(H[1] - H[2])/(np.sum(H) + 1e-5)
+    CY = (H[0] - H[1])/(np.sum(H) + 1e-5)
 
-    scores = []
-    junctions = []
-    outputs = []
-    labels = []
-    valid = []
-    score_terms = []
-    energy_terms = []
-    upper = 1e20
-    si = []
+    J = []
     valid_funcs = []
-    start_morpho = 0
-
-    k = 0
-
-    use_proba = False
-
-
-
-    start_morpho = -1
-    for key, f, w in zip(keys, funcs, weights):
+    valid_junctions = []
+    outputs = []
+    for i, (key, f) in enumerate(zip(keys, funcs)):
         res, jun, o, name = f()
-        # if not res:
-        #     print(name)
-        if res:
-            # E_cover, E_shape = compute_cover_and_shape_energies(rast, o)
-            # E_phi, E_r = turning_angle_and_radius_energies(Sd, o)
-            #curvature = curv_score(Sd, o)
-
-            #dcurv = dcurvature_cost(Sd, o)
-            #cover, shape = compute_cover_and_shape_score(rast, o)
-            if (not jn.is_topological(jun)) and jun.kind != 'elbow' and start_morpho == -1:
-                start_morpho = k
-            k += 1
-
-            cover, shape = compute_cover_and_shape_score(rast, o)
-            turning, radius = turning_angle_and_radius_prob(Sd, rast, o, fork, key)
-            turning = np.log(o['score_data']['alpha'])
-            #cover, shape = compute_cover_and_shape_costs(rast, o)
-            #turning, radius = turning_angle_and_radius_cost(Sd, rast, o, fork, key)
-
-            #radius = radius_cost(Sd, o)
-            si.append(o['score_data']['stroke_infos'])
-            valid.append(res)
-            junctions.append(jun)
-            outputs.append(o)
-            labels.append(name)
-            valid_funcs.append(f)
-            score_terms.append(dict(cover=cover,
-                                shape=shape,
-                                #dcurv=dcurv,
-                                turning=turning,
-                                    radius=radius,
-                                    w=np.log(w)))
-
-
         output[key]['jun'] = jun
         output[key]['output'] = o
+        if not res:
+            continue
+
+        valid_funcs.append(f)
+        valid_junctions.append(jun)
+        outputs.append(o)
+
+        cover, shape = compute_cover_and_shape_score(rast, o)
+        alpha = o['score_data']['alpha']
+        radius = o['score_data']['r_factor']
+        if i < len(splits):
+            split_gc = spl.split_score(Sd, splits[i])
+        else:
+            split_gc = 0
+        J.append({'kind':jun.kind,
+                  'cover':cover,
+                  'shape':shape,
+                  'CT':CT,
+                  'CY':CY,
+                  'alpha':alpha,
+                  'radius':radius,
+                  'split_gc':split_gc})
 
     output['C'] = forkC
 
-    def evidence(x, noise=None):
-        return np.exp(x
-                 )
-        denom = x
-        if noise is not None:
-            denom = np.concatenate(x, [np.log(noise)])
-        x = np.array(x) - logsumexp(x)
-        return np.exp(x)
+    priors = [ 0.95, # null
+           1.,  # blunt
+           1., # Y
+           1.2, # L,
+           1.1 # T
+    ]
 
-    # Terms
-    # E_cover = np.array([s['cover'] for s in score_terms])
-    # E_shape = np.array([s['shape'] for s in score_terms])
-    # E_turning = np.array([s['turning'] for s in score_terms])
-    # E_j = np.zeros_like(E_turning)
-    #pshape = pshape / pshape[-1]
-
-
-    cover_orig = np.array([s['cover'] for s in score_terms])
-    P_cover = evidence(np.log(np.array([s['cover'] for s in score_terms])))
-    P_shape = evidence(np.log(np.array([s['shape'] for s in score_terms])))
-    P_turning = evidence(np.array([s['turning'] for s in score_terms]))
-    P_radius = evidence(np.array([s['radius'] for s in score_terms]))
-    priors = evidence(np.array([s['w'] for s in score_terms]))
-    P_j = np.ones_like(P_turning)
-
-    E_1 = P_cover * P_shape * priors  #* P_turning
-    best = np.argmax(E_1)
-
-    # Best based on image values
-    #E_1 = E_cover + E_shape #+ E_turning
-    #best = np.argmin(E_1)
-    CT, CY = 0, 0
-    H = np.array(sorted(histogram)[::-1])
-    if not cfg.create_training_data:
-        lambda_t = 3.
-    else:
-        lambda_t = 1
-
-    CT = 2*lambda_t*(H[1] - H[2])/(np.sum(H) + 1e-5)
-    CY = (H[0] - H[1])/(np.sum(H) + 1e-5)
-
-    # If best junction is topological, also consider smoothness term and update
-    if best < start_morpho:
-        p_t = CT / (CY + CT)
-
-        if splits:
-            # E_j[0] = 1 - p_t
-            # E_j[1:start_morpho] = p_t
-            P_j[0:len(splits)] = CT #p_t
-            P_j[len(splits):start_morpho] = CY #1-p_t
-
-        #E_2 = E_cover + E_shape + E_turning + E_j
-        #best = np.argmin(E_2[:start_morpho])
-        E_2 = P_cover * P_shape * P_turning * P_j * priors
-        best = np.argmax(E_2[:start_morpho])
-
-        E = E_2
-    else:
-        E = E_1
-
-
-
+    best, P, Pall, Kinds = jc.classify_junction(J, priors)
     cell_size = (1.3, 1.6)
 
     def debug_scores():
         rast.draw_errors = True
-        # if metric is not None:
-        #    rast.metric = metric
-
-        #cover, shape, turning, vj = E_cover, E_shape, E_turning, E_j
-        cover, shape, turning, vj = P_cover, P_shape, P_turning, P_j
 
         plt.clf()
         mfig = plut.MultiFigure()
         mfig.begin(size=cell_size, max_cols=4)
         plt.suptitle('fork=%d'%fork)
-        for i, (f, cost) in enumerate(zip(valid_funcs, E)):
+        for i, (f, p) in enumerate(zip(valid_funcs, P)):
         #for i, (f, e) in enumerate(zip(funcs, E)):
             mfig.add_subplot()
             # plut.fill_circle(np.zeros(2), 3, 'r')
@@ -3220,12 +3158,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
                     res[-1]
                     + ss
                     #+ ": $%.2f * %.2f * %.2f=%.2f$"
-                    + ": $%.2f + %.2f + %.2f + %.2f=%.2f$"
-                    % (cover[i],
-                       shape[i],
-                       turning[i], #res[0].alpha,
-                       vj[i],
-                        cost)
+                    + ": $%.2f$"%p
                     , fontsize=4.5
                 )
 
@@ -3235,73 +3168,6 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
 
     def dbg(v=True):
         rast.debug_draw = v
-
-
-    # # hacky manual labelling for data term in Hanzi
-    # def store(ind):
-    #     datastore_gt.add(feature_vec, ind)
-
-
-    # For "24544", "35844", "34541", "23997", "38179"
-    # forks_topo = [1303, 85, 393, 1739, 1833, 2587, 1392]
-    # forks_morpho = [1503]
-    #     "train_examples": {
-    #     "31377":[{"795":"m"}],
-    #     "39313":[{"1496":"t"}]
-    # },
-    # "test_examples": {
-    #     "23940":[{"1732":"m"}],
-    #     "31161":[{"233":"t"}]
-    # }
-
-
-    def get_key(name, char, db):
-        if name in db:
-            key = name # SVGs, char does not matter
-        elif name + '_' + char in db:
-            key = name + '_' + char
-        else:
-            key = None
-        return key
-
-    def store_if(fork, name, char, db, where, dbname):
-        key = get_key(name, char, db)
-        if key is None:
-            return
-        entries = db[key]
-        sfork = str(fork)
-        if sfork in entries:
-            is_morpho = int(entries[sfork]=='m' or entries[sfork]==1)
-            print('Adding %s:%s:%d to %s'%(name, sfork, is_morpho, dbname))
-            where.add(feature_vec, is_morpho)
-        else: # Also store remaining forks, since we know they are right
-            is_morpho = int(best >= start_morpho)
-            where.add(feature_vec, is_morpho)
-
-    glyph_data = Sd.fskel.glyph_data
-    if 'id' in glyph_data:
-        name = glyph_data['id']
-        char = glyph_data['char']
-        store_if(fork, name, char, cfg.train_examples, datastore_train, "train")
-        store_if(fork, name, char, cfg.test_examples, datastore_test, "test")
-
-
-        # key = None
-        # if name in cfg.train_examples:
-        #     key = name
-        # elif name + '_' + char in cfg.train_examples:
-        # if name
-        # if fork in forks_topo: #False: #fork in [1503, 1203, 2038, 85, 393, 1739]:
-        #     store(0)
-        #     #brk()
-        # elif fork in forks_morpho:
-        #     store(1)
-        #     #brk()
-        #     #debug_scores()
-        # else:
-        #     is_morpho = int(best >= start_morpho)
-        #     store(is_morpho)
-        #     #datastore_gt.add(np.concatenate([covers, conc, alpha, saliency_ordered]), is_morpho) #+ saliency_ordered, is_morpho)
 
     # if True:
     debug_histogram = lambda use_mean=False, lmult=1.: debug_concavity_intersection(Sd, fork, forkC, split_keys, lmult=lmult, use_mean=use_mean)
@@ -3318,34 +3184,28 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
         db = utils.load_json('train_all.json')
 
         print('Select best')
-        junction_scores = [{'kind':jun.kind,
-                     'cover':P_cover[i],
-                     'shape':P_shape[i],
-                     'CT':CT,
-                     'CY':CY,
-                     'alpha':P_turning[i]} for i, jun in enumerate(junctions)]
 
         if glyph_key in db:
             glyph = db[glyph_key]
         else:
             glyph = {}
 
-        if str(fork) in glyph and 'Heavy' not in Sd.glyph_data['id']:
+        if str(fork) in glyph:
             entry = glyph[str(fork)]
-            entry['junctions'] = junction_scores
+            entry['junctions'] = J
             print('fork %d exists, just saving scores')
             db[glyph_key] = glyph
             best = entry['best']
             utils.save_json(db, 'train_all.json')
         else:
             best = int(input())
-            jun = junctions[best]
-            entry = {'junctions': junction_scores,
+            jun = valid_junctions[best]
+            entry = {'junctions': J,
                      'best': best}
             glyph[str(fork)] = entry
 
-            pprint.pprint(junction_scores[best])
-            print("Confirm %d: %s, 'n' aborts 'q' quits"%(best, jun.kind))
+            pprint(J[best])
+            print("Confirm %d: %s, 'n' aborts 'q' quits"%(best, J['kind']))
             q = input()
             if q == 'q':
                 sys.exit()
@@ -3354,7 +3214,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
                 utils.save_json(db, 'train_all.json')
 
     #_, jun, segments, _ = junctions_and_scores[best]
-    jun = junctions[best]
+    jun = valid_junctions[best]
     add_junctionf(fork, jun)
 
     if jun.kind == "elbow":
@@ -3365,7 +3225,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
     elif jun.kind == "null":
         Sd.null[fork] = jun
 
-    other_junction_paths(Sd, junctions[best], outputs[best]['segments'])
+    other_junction_paths(Sd, valid_junctions[best], outputs[best]['segments'])
 
     # brk()
 

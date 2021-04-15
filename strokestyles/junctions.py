@@ -1446,7 +1446,7 @@ def adjust_crossing_path(Sd, seg_i, path, seg_j, split_i, split_j, output={}):
     # if len(split_j.branches) > 1:
     #     seg_j = adjust_compound_segment(Sd, seg_j, split_j)
 
-    seg_i, path, seg_j, _ = adjust_continuous_segments(
+    seg_i, path, seg_j, _, _ = adjust_continuous_segments(
         Sd, seg_i, seg_j, set(split_i.C), set(split_j.C), intermediate_segments=path, output=output)
 
     return seg_i, path, seg_j
@@ -1480,8 +1480,7 @@ def add_adjustment(output, ligl, ligr, nonligl, nonligr, intermediate, hpl, hpr,
                                       hpl=hpl, hpr=hpr,
                                       segs=copy.deepcopy(segs),
                                       Pgap=Pgap,
-                                      Rgap=Rgap
-    ))
+                                      Rgap=Rgap))
 
 def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=40,
                               straighten_end=False, intermediate_segments=None, concavity_tangents=[],
