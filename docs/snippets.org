@@ -15,9 +15,896 @@ import pdb
 import numpy as np
 import matplotlib.pyplot as plt
 
+import csfs.casa as casa
+import strokestyles.feature_skeleton as fs
+import strokestyles.stroke_decomposition as sd
+import strokestyles.common as cmn
+import strokestyles.config as config
+import strokestyles.debug_plot as dp
+import strokestyles.draw as dd
+from matplotlib.gridspec import GridSpec
+reload(config)
+reload(fs)
+reload(dd)
+_r(casa); _r(fs); _r(sd); _r(dp)
 #+END_SRC
 
 #+RESULTS:
+:RESULTS:
+: autograff
+: WHAT?
+: <module 'strokestyles.debug_plot' from '/Users/colormotor/develop/autograff/strokestyles_workspace/strokestyles/strokestyles/debug_plot.py'>
+:END:
+
+* Sectors
+#+BEGIN_SRC jupyter-python :session py
+import csfs.casa as casa
+import strokestyles.feature_skeleton as fs
+import strokestyles.stroke_decomposition as sd
+import strokestyles.common as cmn
+import strokestyles.config as config
+import strokestyles.debug_plot as dp
+import strokestyles.draw as dd
+from matplotlib.gridspec import GridSpec
+reload(config)
+reload(fs)
+reload(dd)
+_r(casa); _r(fs); _r(sd); _r(dp)
+data_path = lambda f: os.path.join(os.path.expanduser("~/Dropbox/fontdata/svg/test_svgs"), f)
+db = ttf.FontDatabase(os.path.expanduser("~/Dropbox/fontdata/fonts"))
+
+# fskel = fs.create_feature_skeleton(data_path("old-london-1.svg"))
+# fskel = fs.create_feature_skeleton(data_path("amador-1.svg"))
+#fskel = fs.create_feature_skeleton(data_path("old-london-2.svg"))
+#fskel = fs.create_feature_skeleton(data_path("orbe-e.svg"))
+fskel = fs.create_feature_skeleton((db, 'Orbe Pro', 'S'))
+
+#+END_SRC
+
+#+RESULTS:
+: WHAT?
+: 'created' timestamp seems very low; regarding as unix timestamp
+: Computing voronoi skeleton: elapsed time 1137.331
+: Computing concavities and convexities: elapsed time 1016.569
+
+#+BEGIN_SRC jupyter-python :session py
+plut.figure(3, 3)
+fskel.draw_shape_and_skeleton()
+dd.draw_forks(fskel, [], draw_ids=True, fontsize=5, offset=[10, 0])
+#dd.draw_li
+plut.show(axis=True)
+#+END_SRC
+
+#+RESULTS:
+[[file:./.ob-jupyter/f1600fb07f11bcccf5b045774d249853387e095b.png]]
+
+#+BEGIN_SRC jupyter-python :session py
+plut.figure(3, 3)
+fskel.draw_shape_and_skeleton()
+dd.draw_ligatures(fskel, fskel.C)
+#dd.draw_forks(fskel, [], draw_ids=True, fontsize=5, offset=[10, 0])
+plut.show(axis=True)
+#+END_SRC
+
+#+RESULTS:
+[[file:./.ob-jupyter/27bc64461f6e361274dba230414e9b0ce651c553.png]]
+
+* (Global) concavity radius histograms
+#+BEGIN_SRC jupyter-python :session py
+import csfs.casa as casa
+import strokestyles.feature_skeleton as fs
+import strokestyles.stroke_decomposition as sd
+import strokestyles.common as cmn
+import strokestyles.config as config
+import strokestyles.debug_plot as dp
+import strokestyles.draw as dd
+import autograff.ttf as ttf
+import csfs.casa as casa
+from matplotlib.gridspec import GridSpec
+reload(config)
+reload(fs)
+reload(dd)
+_r(casa); _r(fs); _r(sd); _r(dp)
+
+casa.cfg.merge_thresh = 0.98
+casa.cfg.feature_saliency_thresh = 0 #1e-20
+
+data_path = os.path.expanduser("~/Dropbox/fontdata/fonts")
+db = ttf.FontDatabase(data_path)
+
+
+inputs = [('HWT Geometric', 'B'),
+          ('Old London', 'R'),
+          ("Keep on Truckin'FW", 'A'),
+          ("HeavyHeap-Regular", "R")]
+
+fskels = []
+for font, char in inputs:
+    fskel = fs.create_feature_skeleton((db, font, char))
+    fskels.append(fskel)
+#+END_SRC
+
+#+RESULTS:
+: 'created' timestamp seems very low; regarding as unix timestamp
+: Computing voronoi skeleton: elapsed time 365.605
+: Computing concavities and convexities: elapsed time 767.548
+: Computing voronoi skeleton: elapsed time 621.850
+: Computing concavities and convexities: elapsed time 1216.927
+: Computing voronoi skeleton: elapsed time 264.040
+: Computing concavities and convexities: elapsed time 806.986
+: Computing voronoi skeleton: elapsed time 223.297
+: Computing concavities and convexities: elapsed time 750.236
+
+#+BEGIN_SRC jupyter-python :session py
+from scipy.stats import iqr
+import strokestyles.draw as dd
+reload(dd)
+reload(plut)
+mfig = plut.MultiFigure()
+mfig.begin(max_cols=2, size=(2,2))
+
+def scott_n(x):
+    h = (3.48 * np.std(x))/np.power(len(x), 1/3)
+    return int((np.max(x) - np.min(x))/h)
+
+def q3_iqr(x):
+    Q1 = np.quantile(x,0.25)
+    Q3 = np.quantile(x,0.75)
+    IQR = Q3 - Q1
+    return Q3, IQR
+
+def is_outlier(r, q3, iqr, amt=1.5):
+    thresh = q3+amt*iqr
+    return r >= thresh
+
+for fskel in fskels:
+    radii = [f.r for f in fskel.features]  + [fskel.max_radius]
+    q3, iqr = q3_iqr(radii)
+    mfig.add_subplot()
+    fskel.draw_shape_and_skeleton()
+    dd.draw_ligatures(fskel)
+    for f in fskel.features:
+        if is_outlier(f.r, q3, iqr) and f.r > fskel.max_radius:
+            plut.stroke_circle(f.center, f.r, 'c', alpha=0.3)
+        else:
+            plut.stroke_circle(f.center, f.r, 'r')
+
+    plut.setup(axis_limits=geom.bounding_box(fskel.shape, 20))
+    # mfig.add_subplot()
+
+    # res = plt.hist(radii, scott_n(radii), log=False)
+    # #print(res)
+    # plt.title(str(q3))
+plt.tight_layout()
+mfig.end(padding=0.3)
+#+END_SRC
+
+#+RESULTS:
+[[file:./.ob-jupyter/075d903eac2f11ba332e2e61c28514ef1edd955b.png]]
+
+* Concavity influence
+Load some data
+#+BEGIN_SRC jupyter-python :session py
+data_path = lambda f: os.path.join(os.path.expanduser("~/Dropbox/fontdata/svg/test_svgs"), f)
+db = ttf.FontDatabase(os.path.expanduser("~/Dropbox/fontdata/fonts"))
+
+inputs = [('HWT Geometric', 'B'),
+          ('Old London', 'R'),
+          ('Old London', 'A'),
+          ("Keep on Truckin'FW", 'A'),
+          ("HeavyHeap-Regular", "M"),
+          ("College Semi condensed", "R"),
+          ("Orbe Pro", "R"),
+          ("Amador", "A"),
+
+          ]
+
+#fskel = fs.create_feature_skeleton(data_path("old-london-1.svg"))
+#fskel = fs.create_feature_skeleton(data_path("amador-1.svg"))
+# fskel = fs.create_feature_skeleton(data_path("old-london-1.svg"))
+#fskel = fs.create_feature_skeleton(data_path("neptun-r.svg"))
+# fskel = fs.create_feature_skeleton(data_path("geom-1.svg"))
+# fskel = fs.create_feature_skeleton(data_path("a-cursive.svg"))
+#fskel = fs.create_feature_skeleton(data_path("elbow-nested.svg"))
+#fskel = fs.create_feature_skeleton(data_path("a-times.svg"))
+fskel = fs.create_feature_skeleton((db, *inputs[1])) #data_path("elbow-nested.svg"))
+
+plut.figure(3, 3)
+fskel.draw_shape_and_skeleton()
+dd.draw_forks(fskel, [], draw_ids=True, fontsize=5, offset=[10, 0])
+plut.show(axis=True)
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+: Computing voronoi skeleton: elapsed time 302.473
+: Computing concavities and convexities: elapsed time 774.494
+[[file:./.ob-jupyter/70d3f1fbd6abac7d1e4a60791278be694558c86e.png]]
+:END:
+
+** Stress field test (Von mises etc)
+#+BEGIN_SRC jupyter-python :session py
+from collections import defaultdict
+import autograff.geom.clipper_wrap as clip
+import csfs.voronoi_skeleton as vma
+from strokestyles.disk_rasterizer import DiskRasterizer
+from itertools import combinations
+
+reload(geom)
+fork = 931 #1172
+disk = fskel.disks[fork]
+rect = geom.make_centered_rect(disk.center, np.ones(2)*disk.r*4)
+#rect = geom.make_rect(*rect)
+plut.figure(5, 3)
+#fskel.draw_shape_and_skeleton()
+#dd.draw_forks(fskel, [fork], draw_ids=False, fontsize=5)
+C = list(fskel.fork_concavities[fork]) #[1:2] #[1:]
+
+pie = fs.ForkPie(fskel, fork)
+
+clip_P = np.array(geom.rect_corners(rect)).T
+branch_S = [fs.branch_contour(b, fskel.vpos) for b in fskel.branches]
+
+rast = DiskRasterizer(fskel, 256)
+clipped = clip.intersection(fskel.shape, clip_P)
+imd = rast.create_image()
+rast.draw_shape(imd, clipped)
+im = np.array(imd[0])
+
+clip_P = geom.affine_mul(rast.mat, clip_P)
+shape = geom.affine_mul(rast.mat, fskel.shape)
+plut.stroke_shape(shape, 'k')
+# rast.
+def concavity_influence(fskel, c, fork, center):
+    features = fskel.features
+    L0 = fskel.disks[fork].r*1. #features[c].r
+    A = max(fskel.features[c].contact_length, fskel.ds)
+    p = fskel.feature_point(c)
+    p = fskel.points[np.random.choice(fskel.features[c].contact_inds)]
+    b = fskel.feature_bisector(c)
+    d = geom.distance(center, p)
+    theta = geom.angle_between(geom.normalize(center - p), -b)
+    #f = max(0, np.dot(geom.normalize(center - p), -b))/A
+    # Generative model a-la feldman
+    #f = np.exp(2*(np.cos(theta*2)-1))/A #/A
+    #f = max(0, np.cos(theta))/
+    # f = np.exp(2*np.cos(theta))/A
+    #f = np.exp(4*(np.dot(geom.normalize(center - p), -b)-1))/A #/A
+    #f = np.exp(4*(np.dot(geom.normalize(center - p), -b)))/A #/A
+    #f = 4*(np.dot(geom.normalize(center - p), -b)-1) #- np.log(A)
+    #f *= np.exp(1*(np.dot(*fskel.feature_tangents[c]))-1)
+    #h = f * np.exp(-0.5*(d/L0)**2)
+    # h = f * np.exp(-(d/L0)**2)
+    #h = f * np.exp((-d)/(L0))
+    #d = max(d, 3)
+    h = max(0, np.cos(theta))*np.exp((-d)/(L0)) #  /(d**2)
+    h *= 1./A
+    h = h**2
+    h *= 10
+    #h = f + -d/L0
+    # Strain energy (potential) version
+    # f = max(0.0, np.dot(geom.normalize(center - p), -b))/A
+    # h = f * (max(0, L0-d) / L0)
+    return h
+
+def concavity_influencez(fskel, c, fork, center):
+    features = fskel.features
+    L0 = fskel.disks[fork].r*2 #features[c].r
+    A = max(fskel.features[c].contact_length, fskel.ds)
+    p = fskel.feature_point(c)
+    h  = 0
+    for i in fskel.features[c].contact_inds:
+        p = fskel.points[i]
+        b = fskel.feature_bisector(c)
+        d = geom.distance(center, p)
+        theta = abs(geom.angle_between(geom.normalize(center - p), -b))
+
+        # Generative model a-la feldman
+        #f = np.exp(2*(np.cos(theta*2)-1))/A #/A
+        f = np.cos(theta)/A
+        #f = np.exp(2*(np.dot(geom.normalize(center - p), -b)-1))/A #/A
+        #f *= np.exp(1*(np.dot(*fskel.feature_tangents[c]))-1)
+        # h = f * np.exp(-0.5*(d/L0)**2)
+        # h = f * np.exp(-(d/L0)**2)
+        h += f * np.exp((-d)/(L0))
+    # Strain energy (potential) version
+    # f = max(0.0, np.dot(geom.normalize(center - p), -b))/A
+    # h = f * (max(0, L0-d) / L0)
+    return h
+
+def pos(i, j):
+    xy = geom.affine_mul(rast.inv_mat, np.array([j, i]))
+    return xy
+
+c = C[0]
+infl = np.zeros_like(im)
+pts = [np.zeros(2) for j in range(infl.shape[0]*infl.shape[1])]
+for c in C: #[C[1]]: #[C[2]]: #[C[0]]: #[C[0], C[2]]: #[1:]: #[:1]:
+    for i in range(im.shape[0]):
+        for j in range(im.shape[1]):
+            if im[i,j] < 0.1:
+                continue
+            w = concavity_influence(fskel, c, fork, pos(i, j))*1000
+            infl[i, j] += w
+            pts[i*infl.shape[1]+j] = np.array([j, i])
+
+#infl = np.exp(infl)
+infl = (infl - np.min(infl)) / (np.max(infl) - np.min(infl))
+W = np.hstack(infl) #/np.sum(infl)
+
+maxpt = np.average(pts, weights=W, axis=0)
+
+m = 0
+for c in C:
+    m += concavity_influence(fskel, c, fork, maxpt)*300
+
+print(m)
+print(np.max(W))
+
+plt.imshow(infl, cmap='turbo')
+#plut.fill_circle(geom.affine_mul(rast.mat, disk.center), 3, 'k')
+plut.fill_circle(maxpt, 2, 'k')
+plut.stroke_shape(geom.affine_mul(rast.mat, branch_S), np.ones(3), closed=False)
+plut.setup(axis_limits=geom.bounding_box(clip_P))
+plt.title(str(len(C)))
+plt.show()
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+: 1.17658036688092e-09
+: 1.0
+[[file:./.ob-jupyter/a96536d1b3311841a01414475c505709fff792b0.png]]
+:END:
+
+** Simple Boussinesq-like approximation using fork center
+#+BEGIN_SRC jupyter-python :session py
+plut.figure(3, 3)
+fskel.draw_shape_and_skeleton()
+dd.draw_forks(fskel, [fork], draw_ids=False, fontsize=5)
+C = list(fskel.fork_concavities[fork])
+pie = fs.ForkPie(fskel, fork)
+
+# rast.
+def boussinesq_influence(fskel, c, fork, center):
+    features = fskel.features
+    #L0 = fskel.disks[fork].r*2 #features[c].r
+    A = max(fskel.features[c].r, fskel.ds)
+    p = fskel.feature_point(c)
+    h  = 0
+    for i in fskel.features[c].contact_inds:
+        p = fskel.points[i]
+        b = fskel.feature_bisector(c)
+        d = geom.distance(center, p)
+        theta = geom.angle_between(geom.normalize(center - p), -b)
+        #f = max(0, np.cos(theta))/(A*d)
+        #plut.draw_line(p, center, 'r')
+        f = np.cos(theta)/(A*d)
+        h += f
+    print(h)
+    # Strain energy (potential) version
+    # f = max(0.0, np.dot(geom.normalize(center - p), -b))/A
+    # h = f * (max(0, L0-d) / L0)
+    return h #/len(fskel.features[c].contact_inds)
+
+for i, P in enumerate(pie.sector_polygons):
+    plut.fill_poly(P, plut.default_color(i), alpha=0.25)
+
+histogram = np.zeros(3)
+for c in C:
+    for i in range(3):
+        if pie.is_feature_in_sector(c, i):
+            histogram[i] = boussinesq_influence(fskel, c, fork, fskel.vpos[fork]) #geom.affine_mul(rast.inv_mat, maxpt)) #
+histogram = histogram / np.sum(histogram)
+H = sorted(histogram)[::-1]
+#print((H[0]-H[1])/np.sum(H))
+
+def draw_sector(pie, i, amt=1, clr='c', alpha=1.):
+    if amt < 1e-5:
+        return
+    circle = geom.shapes.circle(pie.center, pie.r*amt)
+    S = clip.intersection(circle, pie.sector_polygons[i])
+    plut.fill_shape(S, clr, alpha=alpha)
+
+for i in range(3):
+    draw_sector(pie, i, histogram[i], plut.default_color(i), alpha=1)
+plut.setup(axis_limits=rect)
+
+plt.show()
+
+print(C)
+#+END_SRC
+
+** Notes
+*** Links
+
+- https://www.continuummechanics.org/tractionvector.html
+
+*** Idea
+The concept is that each concavity is produced by a (Leyton-like) "process" that produces an indentation
+in an elastic object, with a force that is parallel to the bisector (inward normal) of each concavity.
+The influence of each concavity on the fork can be measured by its strain energy (https://en.wikipedia.org/wiki/Strain_energy):
+$$
+U = \frac{1}{2}V\sigma\epsilon
+$$
+Where stress $\sigma=F/A$ (applied force divided by cross-sectional area)
+Now contact region of concavity is probably not the best model of the force (see https://en.wikipedia.org/wiki/Contact_mechanics)
+
+We can try to model this directly, but few quantities are unknown, so we can take a "feldman-like" approach,
+where both the orientation of the force and the displacement are approximately Gaussian (orientation being a von-mises-like distributon)
+
+
+*** From Elastic Indentation Stress Fields (Intro to Contact Mechanics pg 78)
+- The displacements and stresses must satisfy the differential equations of equilibrium for elastic bodies, and the stresses must vanish at a great dis- tance from the contact surface.
+- The bodies are in frictionless contact.
+- At the surface of the bodies, the normal pressure is zero outside and equal
+and opposite inside the circle of contact.
+- The distance between the surfaces of the two bodies is zero inside and
+greater than zero outside the circle of contact.
+- The integral of the pressure distribution within the circle of contact with respect to the area of the circle of contact gives the force acting between the two bodies.
+
+
+- Hertz did not calculate the magnitudes of the stresses at points throughout
+  the interior but offered a suggestion as to their character by interpolating
+  be- tween those he calculated on the surface and along the axis of symmetry.
+
+  an accessible text directed to practical applications is that of Johnson9
+
+  The so-called Boussinesq solution for a point contact allows the stress
+  distribution to be determined for any distribution of pressure within a
+  contact area by the principle of superposition
+
+
+*** K. Johnson Contact Mechanics
+Point load on a semi-infinite half-space (Boussinesq was first to solve), assumption of a "simple radial distribution" directed towards the point of application.
+
+*** Fearing and Hollerbach (85) Basic solid mechanics for tactile sensing
+Infinite homogeneous elastic medium
+- Assuming an infinite line contact results are exact, shorter contact is approximate.
+  + Point -> line segment
+- Timoshenko, Theory of Elasticity (1955, pg 85) shows that internal stresses have a radial distribution, that is all stress is in a radial line from the point of application.
+#+RESULTS:
+
+[[file:./.ob-jupyter/77b402cb318c91861f76e29a6fe365cac18b67c0.png]]
+
+#+BEGIN_SRC jupyter-python :session py
+from collections import defaultdict
+import autograff.geom.clipper_wrap as clip
+import csfs.voronoi_skeleton as vma
+from strokestyles.disk_rasterizer import DiskRasterizer
+from itertools import combinations
+
+reload(geom)
+fork, rect = fork_rects[8] #1897
+
+plut.figure(5, 3)
+plt.subplot(1,2,1)
+fskel.draw_shape_and_skeleton()
+dd.draw_forks(fskel, [fork], draw_ids=False, fontsize=5)
+C = list(fskel.fork_concavities[fork])
+pie = fs.ForkPie(fskel, fork)
+
+
+rast = DiskRasterizer(fskel)
+# rast.
+def concavity_influence(fskel, c, fork, center):
+    features = fskel.features
+    L0 = fskel.disks[fork].r #features[c].r
+    A = max(fskel.features[c].contact_length, fskel.ds)
+    p = fskel.feature_point(c)
+    b = fskel.feature_bisector(c)
+    d = geom.distance(center, p)
+    # Generative model a-la feldman
+    f = np.exp(2*(np.dot(geom.normalize(center - p), -b)-1))/A #/A
+    #f *= np.exp(1*(np.dot(*fskel.feature_tangents[c]))-1)
+    #h = f * np.exp(-0.5*(d/L0)**2)
+    # h = f * np.exp(-(d/L0)**2)
+    h = f * np.exp(-d/(L0))
+    # Strain energy (potential) version
+    # f = max(0.0, np.dot(geom.normalize(center - p), -b))/A
+    # h = f * (max(0, L0-d) / L0)
+    return h
+
+for i, P in enumerate(pie.sector_polygons):
+    plut.fill_poly(P, plut.default_color(i), alpha=0.25)
+
+VW = defaultdict(lambda:0.0)
+Pc = []
+lig = set.union(*[fskel.ligature_vertices[c] for c in C])
+for c in C: #[:2]: #[:1]:
+    lig = fskel.ligature_vertices[c]
+    p = fskel.feature_point(c)
+    Pc.append(p)
+    b = fskel.feature_bisector(c)
+    plut.draw_arrow(p + b*50, p, 'r', head_width=0.3)
+    for v in lig:
+        w = concavity_influence(fskel, c, fork, fskel.vpos[v])
+        VW[v] += w
+        plut.draw_line(p, fskel.vpos[v], 'k', alpha=0.25, linewidth=0.25)
+
+
+W = np.array(list(VW.values()))
+V = list(VW.keys())
+cbar = plut.ColorBar(W)
+cbar.draw()
+pts = []
+for v, w in zip(V, W):
+    draw_vertex(fskel, v, cbar.color(w), 4)
+    pts.append(fskel.vpos[v])
+W = W / np.sum(W)
+
+refp = np.average(pts, axis=0, weights=W)
+plut.fill_circle(refp, 6, 'g')
+
+#refp = np.mean([fskel.feature_point(c) for c in C], axis=0)
+refp = geom.incenter(*[fskel.feature_point(c) for c in C])
+plut.fill_circle(refp, 6, 'w')
+
+#vor = vma.voronoi_diagram(np.array(Pc).T)
+#vma.draw_voronoi(vor, 'r')
+plut.setup(axis_limits=geom.make_rect(*rect))
+
+plt.subplot(1,2,2)
+fskel.draw_shape_and_skeleton()
+dd.draw_forks(fskel, [fork], draw_ids=False, fontsize=5)
+histogram = np.zeros(3)
+for c in C:
+    for i in range(3):
+        if pie.is_feature_in_sector(c, i):
+            histogram[i] = concavity_influence(fskel, c, fork, refp)
+histogram = histogram / np.sum(histogram)
+H = sorted(histogram)[::-1]
+print((H[0]-H[1])/np.sum(H))
+
+def draw_sector(pie, i, amt=1, clr='c', alpha=1.):
+    if amt < 1e-5:
+        return
+    circle = geom.shapes.circle(pie.center, pie.r*amt)
+    S = clip.intersection(circle, pie.sector_polygons[i])
+    plut.fill_shape(S, clr, alpha=alpha)
+
+for i in range(3):
+    draw_sector(pie, i, histogram[i], plut.default_color(i), alpha=1)
+plut.setup(axis_limits=geom.make_rect(*rect))
+
+plt.show()
+
+#+END_SRC
+
+
+#+RESULTS:
+:RESULTS:
+# [goto error]
+#+begin_example
+
+KeyErrorTraceback (most recent call last)
+<ipython-input-439-3a01c72004f9> in <module>
+     11 plt.subplot(1,2,1)
+     12 fskel.draw_shape_and_skeleton()
+---> 13 dd.draw_forks(fskel, [fork], draw_ids=False, fontsize=5)
+     14 C = list(fskel.fork_concavities[fork])
+     15 pie = fs.ForkPie(fskel, fork)
+
+~/develop/autograff/strokestyles_workspace/strokestyles/strokestyles/draw.py in draw_forks(fskel_or_MA, forks, draw_ids, offset, fontsize)
+    106
+    107     for fork in forks:
+--> 108         plut.fill_circle(disks[fork].center, disks[fork].r, 'c', alpha=0.3)
+    109         if draw_ids:
+    110             plt.text(*disks[fork].center+offset, '%d'%(fork), color='k', fontsize=fontsize, va=np.random.choice(['center', 'top', 'bottom']))
+
+KeyError: 611
+#+end_example
+:END:
+
+#+BEGIN_SRC jupyter-python :session py
+plut.figure(3,3)
+x = np.linspace(-7, 10, 200)
+def f(x):
+    # return np.exp(-(x/2)**2) #+ np.exp(-((x-6)/3)**2)
+    return x**2
+y = f(x)
+plt.plot(x, y)
+xx = np.average(x, weights=y)
+mu = np.mean(y)
+def df(x):
+    return x**3/3
+mu = (df(x[-1]) - df(x[0]))/(x[-1] - x[0])
+print(mu)
+plt.plot(x, np.ones_like(x)*mu)
+plut.draw_marker([xx, f(xx)], 'r')
+plt.show()
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+: 26.575376884422102
+[[file:./.ob-jupyter/9daa0be8df6f146fe04afb0c63e91642dfa86efa.png]]
+:END:
+
+#+BEGIN_SRC jupyter-python :session py
+from sympy import *
+init_printing()
+x = symbols('x', real=True)
+integrate(x**2, x)
+#+END_SRC
+
+#+RESULTS:
+[[file:./.ob-jupyter/1b37744b794aff92380294b6a34a23154f1fc2a2.png]]
+*
+
+* Concavity assignment
+#+BEGIN_SRC jupyter-python :session py
+reload(casa)
+reload(fs)
+
+data_path = lambda f: os.path.join(os.path.expanduser("~/Dropbox/fontdata/svg"), f)
+db = ttf.FontDatabase(os.path.expanduser("~/Dropbox/fontdata/fonts"))
+
+inputs = [('HWT Geometric', 'B'),
+          ('Old London', 'R'),
+          ('Old London', 'A'),
+          ("Keep on Truckin'FW", 'A'),
+          ("HeavyHeap-Regular", "M"),
+          ("College Semi condensed", "R"),
+          ("Orbe Pro", "R"),
+          ("Amador", "A"),
+
+          ]
+
+#fskel = fs.create_feature_skeleton((db, *inputs[1])) #data_path("elbow-nested.svg"))
+fskel = fs.create_feature_skeleton(data_path('test_svgs/h-map.svg'))
+# fskel = fs.create_feature_skeleton(data_path('silhouettes/hand-1.svg'))
+
+plut.figure(3, 3)
+fskel.draw_shape_and_skeleton()
+dd.draw_forks(fskel, [], draw_ids=True, fontsize=5, offset=[10, 0])
+plut.show(axis=True)
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+: Computing voronoi skeleton: elapsed time 174.399
+: Computing concavities and convexities: elapsed time 568.621
+[[file:./.ob-jupyter/37d7109202c897e37262f8f5efba6cd769b97962.png]]
+:END:
+
+Find all concavities that are part of a ligature region that overlaps with any
+of the two branches delimiting a sector, and are contained in the sector.
+Cluster the ligature points according to disks. Among all points assigned to the
+fork, select the one with the highest posterior
+- Get ligature points
+- each ligature point points to a concavity
+
+#+BEGIN_SRC jupyter-python :session py
+import autograff.gauss.gmm as gmm
+
+fork = 493
+disk = fskel.disks[fork]
+rect = geom.make_centered_rect(disk.center, np.ones(2)*disk.r*4)
+#rect = geom.make_rect(*rect)
+plut.figure(5, 3)
+fskel.draw_shape_and_skeleton()
+#fs.draw_forks(fskel, [fork])
+
+def disk_to_covariance(r):
+    ''' Create spherical covariance given a radius'''
+    return np.eye(2) * ((r * r)/4)
+
+disks = fskel.disks
+vpos = fskel.vpos
+
+scale = 1
+
+pie = fs.ForkPie(fskel, fork)
+
+from scipy.stats import multivariate_normal
+def gmm_likelihood(mog, X):
+    Mu, Sigma, W = mog
+    m = len(W)
+    resp = np.zeros((len(X), m))
+    for k in range(m):
+        prior = W[k]
+        likelihood = multivariate_normal(Mu[k], Sigma[k]).pdf(X)
+        resp[:, k] = prior * likelihood
+    return resp
+
+def find_gmm_disk(fskel, branch):
+    flexures = fskel.MA.graph['flexures']
+    for v in branch[1:]:
+        if v in flexures:
+            m = flexures[v]
+            plut.draw_line(disks[v].center, fskel.feature_point(m), 'r', linestyle=':')
+            break
+    return v
+
+for j in [0]: #range(1):
+    # branches on the side of this sector
+    branches = pie.get_sector_adjacent_branches(j)
+    #for branch in branches:
+    #    fs.draw_branch(fskel.MA, branch, 'k', linewidth=3)
+
+    # Concavities that are in sector and are part of an ligature region overlapping the branches
+    C = set()
+    invalid = set()
+    for v in sum(branches, []):
+        Cv = fskel.get_ligature_region_concavities_for_vertex(v)
+        for c in Cv:
+            if c in invalid:
+                continue
+            if not pie.is_feature_in_sector(c, j):
+                invalid.add(c)
+                continue
+            C.add(c)
+
+    # Construct GMM
+    a = find_gmm_disk(fskel, branches[0])
+    b = find_gmm_disk(fskel, branches[1])
+    #a, b = branches[0][-1], branches[1][-1]
+
+    Mu = np.array([disks[fork].center,
+                       disks[a].center,
+                       disks[b].center])
+
+    R = [disks[fork].r, disks[a].r, disks[b].r]
+    Sigma = np.array([disk_to_covariance(r*1) for r in R])
+    weights = np.ones(3)/3
+    mog = (Mu, Sigma, weights)
+    for i, n in enumerate([fork, a, b]):
+        plut.plot_gauss(Mu[i]/scale, Sigma[i], color=plut.default_color(i), alpha=0.3)
+
+    pC = []
+    dC = []
+    C = list(C)
+    #C = C[::-1]
+    X = []
+    Xc = []
+    for c in C:#[C[2]]: #[:1]:
+        lig = fskel.ligature_vertices[c]
+        pts = np.array([vpos[n] for n in lig])
+        X += [vpos[n] for n in lig]
+        Xc += [c for _ in lig]
+
+    X = np.array(X)
+    P = gmm_likelihood(mog, X)
+    #print(D0)
+    #print(P)
+    pC.append(np.max(P[:,0]))
+    dC.append(np.min(D0))
+
+    bar = plut.ColorBar(D0)
+    labels = gmm.gmm_predict(mog, X*scale)
+    for p, i, d in zip(X, labels, D0):
+        plut.fill_circle(p, 6, plut.default_color(i), zorder=1000) #bar.color(d)) #
+
+    # Cluster all points
+    # If multiple points are assigned to
+    Pfork = []
+    Cfork = []
+    for p, label, c in zip(P, labels, Xc):
+        if label==0:
+            Pfork.append(p[0])
+            Cfork.append(c)
+    best = -1
+    if Pfork:
+        best = Cfork[np.argmax(Pfork)]
+
+    for c in C:
+        if c==best:
+            clr = 'r'
+        else:
+            clr = np.ones(3)*0.5
+        plut.fill_circle(fskel.feature_point(c), 9, clr, zorder=2000)
+
+plut.show()
+
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+: /Users/colormotor/develop/autograff/strokestyles_workspace/autograff/autograff/plut.py:1270: RuntimeWarning: divide by zero encountered in double_scalars
+:   angle = np.arctan(u[1] / u[0])
+# [goto error]
+:
+: IndexErrorTraceback (most recent call last)
+: <ipython-input-49-a9abc5f0c622> in <module>
+:      81     X = []
+:      82     Xc = []
+: ---> 83     for c in [C[2]]: #[:1]:
+:      84         lig = fskel.ligature_vertices[c]
+:      85         pts = np.array([vpos[n] for n in lig])
+:
+: IndexError: list index out of range
+:END:
+
+* Weighted distance test
+#+BEGIN_SRC jupyter-python :session py
+import autograff.gauss.gmm as gmm
+
+def disk_to_covariance(r):
+    ''' Create isotropic covariance given a radius'''
+    #r = max(r, 1e-3) # Hack for CASA terminals
+    #r = r/4
+    s = np.sqrt(1/2)*r
+    return np.eye(2) * (s**2)
+
+dl = np.linspace(0, 150, 100)
+dr = dl[::-1]
+rl = 10*2
+rr = 2*3
+
+plut.figure(3,3)
+plut.draw_line([dl[0], 0], [dl[-1], 0], 'k', linewidth=0.25)
+plut.draw_line([dl[0], 50], [dl[-1], 50], 'k', linewidth=0.25)
+plut.draw_line([dl[0], 100], [dl[-1], 100], 'k', linewidth=0.25)
+plut.fill_circle([dl[0], 0], rl, 'r', alpha=0.25)
+plut.fill_circle([dl[-1], 0], rr, 'b', alpha=0.25)
+n = len(dl)
+v = 0
+for i in range(n):
+    l = (dl[i]/rl) #**2
+    r = (dr[i]/rr) #**2
+    #l = (dl[i]**2 - rl**2)
+    #r = (dr[i]**2 - rr**2)
+    if l < r:
+        clr = 'r'
+    else:
+        clr = 'b'
+        v += 1
+    plut.fill_circle([dl[i], 0], 3, clr)
+print(v)
+
+def prepare_data(y):
+    Mu = np.array([np.array([dl[0], y]), np.array([dl[-1], y])])
+    Sigma = np.array([disk_to_covariance(rl), disk_to_covariance(rr)])
+    X = np.vstack([dl, np.ones_like(dl)*y]).T
+    return Mu, Sigma, X
+Mu, Sigma, X = prepare_data(50)
+weights = [0.5, 0.5]
+labels = gmm.gmm_predict((Mu, Sigma, weights), X)
+print(np.sum(labels))
+for i in range(n):
+    clr = ['r', 'b'][labels[i]]
+    plut.fill_circle(X[i], 3, clr)
+
+Mu, Sigma, X = prepare_data(100)
+weights = [0.5, 0.5]
+j = 0
+for i in range(n):
+    p = X[i]
+    D = np.array([(geom.distance(p, Mu[0])**2)/(rl**2),
+         (geom.distance(p, Mu[1])**2)/(rr**2)])[::-1]
+    D = D/np.sum(D)
+    lbl = np.argmax(D)
+    j += lbl
+    clr = ['r', 'b'][lbl] #labels[i]]
+    plut.fill_circle(X[i], 3, clr)
+print(j)
+#for i in range(n):
+    # p = np.array([dl[i], 100])
+
+    # D = [geom.distance()]
+plut.show()
+
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+: 23
+: 24
+: 23
+[[file:./.ob-jupyter/a5a25976ce0e02436ad1bb26aa084790ce1123ab.png]]
+:END:
+
+#+BEGIN_SRC jupyter-python :session py
+from sympy import *
+init_printing()
+
+a, d, s, r = symbols('a d sigma r', real=True)
+solve(a * ((d**2)/(s**2)) - (d**2)/(r**2), s)
+#+END_SRC
+
+#+RESULTS:
+[[file:./.ob-jupyter/4963b0b8872fa3f0ca6fbda901419d20a0a013f8.png]]
 
 * Scoring
 ** Weighted likelihood
@@ -592,15 +1479,537 @@ d = geom.distance(p1, p2)
 for dt in np.linspace(0.1, 2, 4):
     t = np.linspace(0, 1, 100)
     P = geom.cubic_hermite(p1, t1*d*dt, p2, t2*d*dt, t)
-    plut.stroke_poly(P, 'r', linewidth=0.25, alpha=0.5, closed=False)
+plut.stroke_poly(P, 'r', linewidth=0.25, alpha=0.5, closed=False)
 plut.draw_arrow(p1, p1+t1*30, 'r', head_width=0.1)
 plut.draw_arrow(p2, p2+t2*30, 'r', head_width=0.1)
 plut.show()
 
 #+END_SRC
 
+*** Smoothing metrics
+We want a cost that penalises inflections
+#+BEGIN_SRC jupyter-python :session py
+import sympy as sy
+sy.init_printing()
+x, y, t = sy.symbols('x y t', real=True)
+dx = sy.Function('x_1')(t)
+dy = sy.Function('y_1')(t)
+ddx = sy.Function('x_2')(t)
+ddy = sy.Function('y_2')(t)
+
+#y = sy.Function(t)
+#dx, dy = sy.Derivative(x, t), sy.Derivative(y, t)
+#ddx, ddy = sy.Derivative(dx, t), sy.Derivative(dy, t)
+#def k(t):
+#    return 0
+#sy.Derivative((dx * ddy - dy * ddx) / ((dx**2 + dy**2)**(3./2)), t)
+sy.diff((dx * ddy - dy * ddx) / ((dx**2 + dy**2)**(3./2)), t)
+#sy.simplify(sy.Derivative(dx*dy, t))
+#sy.diff(ddx*dy, t)
+#+END_SRC
+
 #+RESULTS:
-[[file:./.ob-jupyter/d739c46385e7de77adf87254d15b75ad13fbaef1.png]]
+[[file:./.ob-jupyter/6683484546576ced57858ac50b7aea385bdaa494.png]]
+
+Compare euler spirals with cociruclarity measure
+#+BEGIN_SRC jupyter-python :session py
+reload(es)
+reload(geom)
+from matplotlib.gridspec import GridSpec
+from scipy.special import logsumexp
+from scipy.stats import multivariate_normal
+from strokestyles.cocircularity import ernst_association
+
+p1 = geom.vec(0,0)
+p2 = geom.vec(100,0)
+
+vh = geom.unitvec
+scales = [1, 1, 2, 2]
+num = len(tangents)
+plut.figure(num*3,1*3)
+gs = GridSpec(3, num)
+
+sigma_a = geom.radians(7.59)
+sigma_da = sigma_a*0.25 #*0.25
+ro = 0.8
+Sigma_a_da = np.array([[sigma_a**2, ro*sigma_a*sigma_da],
+                           [ro*sigma_a*sigma_da, sigma_da**2]])
+
+N_a_da = multivariate_normal([0,0], Sigma_a_da)
+
+def d2(A, dA, Sigma):
+    Lambda = np.linalg.inv(Sigma)
+    d = 0
+    for a, da in zip(A, dA):
+        v = np.array([a, da])
+        d += v @ Lambda @ v
+    return d
+
+def x01(v):
+    return np.linspace(0, 1, len(v))
+
+tangents = [(vh(0.3,0.3), vh(0.3,0.4)),
+            (vh(0.5,1*0.75), vh(0.5,-1*0.5))]
+
+def isoperimetric_quotient(X):
+    P = geom.chord_length(X, closed=True)
+    A = abs(geom.polygon_area(X))
+    return (A * np.pi * 4) / (P**2)
+
+for i, (t1, t2) in enumerate(tangents):
+
+    ds = 1
+    Q = es.transition_clothoid(p1, t1, p2, t2, 30)
+    #P = np.hstack([P, P[:,-1].reshape(-1,1)])
+    #P = geom.uniform_sample_spline(es.transition_clothoid(p1, t1, p2, t2), 1) #, smooth_k=0.0)
+
+    #ds = geom.chord_length(Q) / 100
+    ds = geom.chord_length(Q) / 20
+    P, dP = geom.smoothing_spline(0, Q, der=[0,1], ds=ds, closed=False, w=None, smooth_k=Q.shape[1]*0.5, degree=3)
+
+    dP = dP.T
+    a = np.array([geom.angle_between(t1, t2) for t1, t2 in zip(dP, dP[1:])])
+    #a = geom.turning_angles(P, all_points=1)
+
+    da = np.gradient(a)
+    m = P.shape[1]
+    Lc = []
+    for j in range(m-1):
+        p_i, t_i = P[:,j], dP[j]
+        p_j, t_j = P[:,j+1], dP[j+1]
+        alpha = ernst_association(p_i, t_i, p_j, t_j, geom.distance(p1, p2)*2, flip_first=False, flip_second=False)
+        Lc.append(np.log(alpha))
+    Lc = 100*np.sum(Lc)/(m-1)
+    La = np.sum(N_a_da.logpdf(np.vstack([a, da]).T)) #/len(a) #- 2*len(a)*np.log(0.333)
+    #La = La - logsumexp([La, 2*len(a)*np.log(0.333)])
+    Da = np.sum(d2(a, da, Sigma_a_da))/len(a)*2
+    print(La)
+    plt.subplot(gs[0,i])
+    iso = isoperimetric_quotient(P)
+    plt.title('L: %.3f D: %.3f i: %.3f'%(Lc, Da, iso))
+    plut.stroke_poly(Q, 'r', closed=False, alpha=0.5)
+    plut.stroke_poly(P, 'k', closed=False)
+    plut.setup(axis=True)
+
+
+    plt.subplot(gs[1,i])
+    plt.plot(x01(a), a)
+    #plt.plot(x01(ad), ad)
+    plt.subplot(gs[2,i])
+    plt.plot(x01(da), da)
+
+plt.show()
+#print(dk2)
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+: 35.27259372081717
+: 62.13095201397162
+[[file:./.ob-jupyter/3f5399e10bb93e43f09b807f9eb77e853612f816.png]]
+:END:
+
+
+
+#+BEGIN_SRC jupyter-python :session py
+reload(es)
+reload(geom)
+from matplotlib.gridspec import GridSpec
+p1 = geom.vec(0,0)
+p2 = geom.vec(100,0)
+
+vh = geom.unitvec
+tangents = [(vh(0.3,0.2), vh(1,0)),
+            (vh(0.5,-1*0.5), vh(0.5,1*0.5))]
+scales = [1, 1, 2, 2]
+num = len(tangents)
+plut.figure(num*3,1*3)
+gs = GridSpec(5, num)
+
+K = []
+dK = []
+
+def curvature(dP, ddP):
+    dx = dP[0,:]
+    dy = dP[1,:]
+    ddx = ddP[0,:]
+    ddy = ddP[1,:]
+
+    return (dx * ddy - dy * ddx) / (np.power(dx**2 + dy**2, 3./2))
+
+def curvature_radius(dP, ddP):
+    dx = dP[0,:]
+    dy = dP[1,:]
+    ddx = ddP[0,:]
+    ddy = ddP[1,:]
+
+    return np.power(dx**2 + dy**2, 3./2) / (dx * ddy - dy * ddx)
+
+
+
+def smoothing_spline(n, pts, der=0, ds=0., closed=False, w=None, smooth_k=0, degree=3, alpha=1.):
+    ''' Computes a (2d) B-spline interpolation (or derivative of) for a sequence of points
+    Input:
+    n, number of interpolating points
+    pts, sequence of points (2 X m)
+    der, derivative order
+    ds, if non-zero an approximate arc length parameterisation is used with distance ds between points,
+    and the parameter n is ignored.
+    '''
+    from scipy.interpolate import splprep, splev
+    if closed:
+        pts = np.hstack([pts, pts[:,0].reshape(-1,1)])
+
+    if w is None:
+        w = np.ones(pts.shape[1])
+
+    D = np.diff(pts[:2,:], axis=1)
+    # chord lengths
+    s = np.sqrt(D[0,:]**2 + D[1,:]**2)
+    I = np.where(s==0)
+    pts = np.delete(pts, I, axis=1)
+    s = np.delete(s, I)
+    w = np.delete(w, I)
+
+    degree = min(degree, pts.shape[1]-1)
+
+    if pts.shape[1] < 2:
+        print('Insufficient points for smoothing spline, returning original')
+        return pts
+
+    if ds != 0:
+        print('zazzo')
+        D = np.diff(pts[:2,:], axis=1)
+        s = np.sqrt(D[0,:]**2 + D[1,:]**2)
+        l = np.sum(s)
+        s = s**2 #**(alpha)
+        u = np.cumsum(np.concatenate([[0.], s]))
+        u = u / u[-1]
+
+        spl, u = splprep(pts, w=w, u=u, k=degree, per=closed, s=smooth_k)
+        n = max(2, int(l / ds))
+        t = np.linspace(u[0], u[-1], n)
+    else:
+        u = np.linspace(0, 1, pts.shape[1])
+        spl, u = splprep(pts, u=u, w=w, k=degree, per=closed, s=smooth_k)
+        t = np.linspace(0, 1, n)
+
+    if type(der)==list:
+        res = []
+        for d in der:
+            res.append(np.vstack(splev(t, spl, der=d)))
+        return res
+    res = splev(t, spl, der=der)
+    return np.vstack(res)
+
+for i, (t1, t2) in enumerate(tangents):
+    plt.subplot(gs[0,i])
+    ds = 0.2
+    P = es.transition_clothoid(p1, t1, p2, t2, 4)
+    #P = np.hstack([P, P[:,-1].reshape(-1,1)])
+    #P = geom.uniform_sample_spline(es.transition_clothoid(p1, t1, p2, t2), 1) #, smooth_k=0.0)
+    X = smoothing_spline(0, P, der=[0,1,2,3], ds=ds, closed=False, w=None, smooth_k=10, degree=5, alpha=1.)
+
+    P = X[0]
+    dP = X[1]
+    ddP = X[2]
+    kN = X[2]
+    dkT = X[3]
+    kappa = curvature(dP, ddP) #
+    l = geom.chord_length(P)
+    nkN = geom.col_norms(kN) #/(l**2)
+    plut.stroke_poly(P, 'k', closed=False)
+    #for p, n in zip(P.T, kN.T):
+    #    plut.draw_line(p, p+n*0.1, 'r')
+    #plut.draw_arrow(p1, p1+t1*30, 'r', head_width=0.1)
+    #plut.draw_arrow(p2, p2+t2*30, 'r', head_width=0.1)
+    plut.setup(axis=True)
+
+
+    plt.subplot(gs[1,i])
+    #kappa = geom.turning_angles(P)
+    dkappa = np.gradient(kappa)
+    jerk = geom.col_norms(dkT)
+    #plt.plot(dkappa**2, label='k') #k2)
+    #plt.plot(kappa, label='k') #/(l**3))
+    plt.plot(jerk**2) #geom.col_norms(np.diff(P, axis=1)), label='z') #nkN) #geom.curvature(P))
+    #plt.plot(geom.turning_angles(P))
+    plt.legend()
+    #plt.plot(dkappag**2)
+    #plt.title('%.3f'%(np.sum(dk2)/(l**3 / ds**3))) # (l**3 * P.shape[1])))
+    K.append(kappa) #np.sum(k2)/P.shape[1])
+    dK.append(dkappa) #np.sum(dk2)/P.shape[1])
+
+labels = ['abcdef'[i] for i in range(num)]
+plt.subplot(gs[2,:])
+plt.bar(labels, [np.sum(k**2)/len(k) for k in K])
+
+plt.subplot(gs[3,:])
+plt.bar(labels, [np.sum(dk**2)/len(dk) for dk in dK])
+
+def turning_feldman(Phi, sigma=0.2):
+    l1 = 0
+    for phi in Phi:
+        l1 += ((1./(sigma*np.sqrt(2*np.pi)))*
+        np.exp(-(phi**2)/(2*sigma**2)))
+    v = l1 / len(Phi)
+    print(v) #np.max(Phi)) #np.sum(np.exp(-Phi**2)))
+    return v
+
+plt.subplot(gs[4,:])
+plt.bar(labels, [turning_feldman(k*ds) for k, dk in zip(K, dK)])
+
+plt.show()
+#print(dk2)
+#+END_SRC
+
+#+BEGIN_SRC jupyter-python :session py
+from autograff.numeric import normalize_signal
+from autograff.geom.tangent_cover import tangent_cover
+from strokestyles.cocircularity import ernst_association
+from autograff.geom.simplify import dce
+
+p1 = geom.vec(0,0)
+p2 = geom.vec(100,0)
+
+vh = geom.unitvec
+tangents = [(vh(0.5,0.5), vh(1,0)),
+            (vh(0.25,-1*0.5), vh(0.25,1*0.5))]
+t1, t2 = tangents[0]
+P = es.transition_clothoid(p1, t1, p2, t2, 100)
+P = P + np.random.uniform(-1,1,P.shape)*0.1
+ds = 1
+X1 = geom.smoothing_spline(P.shape[1], P, der=[0,1,2,3], ds=1, closed=False, w=None, smooth_k=P.shape[1]*0.005, degree=3, alpha=1.)
+X2 = geom.smoothing_spline(30, P[:,:53], der=[0,1,2,3], ds=1, closed=False, w=None, smooth_k=30*0.005, degree=3, alpha=1.)
+
+def hermite_association(pl, tl, pr, tr):
+    d = geom.distance(pl, pr)
+    a = ernst_association(pl, tl, pr, tr, d, flip_first=False)
+    return a
+
+# P1 = X1[0][:,1:].T
+# T1 = [geom.normalize(dx) for dx in X1[1][:,1:].T]
+
+# P2 = X2[0][:,1:].T
+# T2 = [geom.normalize(dx) for dx in X2[1][:,1:].T]
+
+P1, T1 = tangent_cover(X1[0], 1.5, get_pos=True)
+P2, T2 = tangent_cover(X2[0], 1.5, get_pos=True)
+plut.figure(3,3)
+plt.subplot(2,1,1)
+#plut.plot(X1[0], 'r')
+# for  p, t in zip(P1, T1):
+#     plut.draw_line(p, p+t*20, 'r')
+# for p, t in zip(P2, T2):
+#     p = p + [0, 4]
+#     plut.draw_line(p, p+t*20, 'b')
+#plut.plot(X2[0], 'k')
+plut.plot(dce(X1[0], 0, 0.7), 'g')
+plut.plot(dce(X2[0], 0, 0.7)+0, 'm')
+
+plut.setup()
+plt.subplot(2,1,2)
+
+a1 = [hermite_association(p1, t1, p2, t2) for p1, t1, p2, t2 in zip(P1, T1, P1[1:], T1[1:])]
+plt.plot(a1)
+a2 = [hermite_association(p1, t1, p2, t2) for p1, t1, p2, t2 in zip(P2, T2, P2[1:], T2[1:])]
+
+# if len(T1) > 2:
+#     d = np.diff([geom.angle_between(t1, t2) for t1, t2 in zip(T1, T1[1:])])**2
+# else:
+#     d = [0.]
+
+# plt.plot(d)
+plt.title('%.3f'%(np.exp(-np.sum(d)/(len(d)/(10*np.pi)))))
+#plt.plot(geom.col_norms(X1[3])**2)
+#plt.plot(geom.col_norms(X2[3])**2)
+#plt.plot([geom.angle_between(t1, t2) for t1, t2 in zip(T1, T2)]) #[1:])])
+#plt.plot(geom.turning_angles(X1[0]))
+#plt.plot(geom.turning_angles(X2[0]))
+#plt.plot(curvature(X1[1], X1[2]), label='1')
+#plt.plot(curvature(X2[1], X2[2]))
+print(d)
+plt.legend()
+plt.show()
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+: No handles with labels found to put in legend.
+: cazzo
+: cazzo
+: [4.36173886e-04 3.74570092e-07 4.77924681e-04]
+[[file:./.ob-jupyter/06bea2e9f2948525a890d32b83b7e2dc4ce7c23f.png]]
+:END:
+
+#+BEGIN_SRC jupyter-python :session py
+from mvbspline import MVBSpline
+
+P = np.random.uniform(-10, 10, (2, 10))
+spline = MVBSpline(P, degree=4)
+spline.solve()
+plut.figure(3,3)
+plut.plot(P, 'r')
+
+plut.show()
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+#+begin_example
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 8.672078e+02
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 8.672080e+02
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 8.672092e+02
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 8.672071e+02
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 8.672079e+02
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 8.672081e+02
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 8.672076e+02
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 3.115910e+01
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 3.435115e+01
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 4.161117e+01
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 3.134501e+01
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 2.161330e+01
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 8.221658e+00
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 7.172094e-01
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 1.522485e-01
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 9.694893e-02
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 5.806741e-01
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 1.271430e+01
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 4.732081e+00
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 1.378390e+00
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 1.147034e-01
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 2.389977e-01
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 2.522849e-01
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 1.732235e-01
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 9.602720e-02
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 4.523435e-02
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 1.840639e-02
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 6.525165e-03
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 2.048498e-03
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 6.002970e-04
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 1.862334e-04
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 6.976299e-05
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 3.006654e-05
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 1.274928e-05
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 4.845984e-06
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 1.620218e-06
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 4.970136e-07
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 1.591878e-07
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 6.329837e-08
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 3.142085e-08
+  warnings.warn(
+/Users/colormotor/opt/miniconda3/lib/python3.8/site-packages/scipy/integrate/_quadrature.py:832: AccuracyWarning: divmax (10) exceeded. Latest difference = 1.709453e-08
+  warnings.warn(
+Optimization terminated successfully    (Exit mode 0)
+            Current function value: 0.00022539826013266804
+            Iterations: 28
+            Function evaluations: 598
+            Gradient evaluations: 28
+#+end_example
+[[file:./.ob-jupyter/3defd5f11b2ba2adde25454e8f21daced1b2d8bd.png]]
+:END:
+
+#+BEGIN_SRC jupyter-python :session py
+
+def smoothing_spline(n, pts, der=0, ds=0., closed=False, w=None, smooth_k=0, degree=3, alpha=1.):
+    ''' Computes a (2d) B-spline interpolation (or derivative of) for a sequence of points
+    Input:
+    n, number of interpolating points
+    pts, sequence of points (2 X m)
+    der, derivative order
+    ds, if non-zero an approximate arc length parameterisation is used with distance ds between points,
+    and the parameter n is ignored.
+    '''
+    from scipy.interpolate import splprep, splev
+    if closed:
+        pts = np.hstack([pts, pts[:,0].reshape(-1,1)])
+
+    if w is None:
+        w = np.ones(pts.shape[1])
+
+    D = np.diff(pts[:2,:], axis=1)
+    # chord lengths
+    s = np.sqrt(D[0,:]**2 + D[1,:]**2)
+    I = np.where(s==0)
+    pts = np.delete(pts, I, axis=1)
+    s = np.delete(s, I)
+    w = np.delete(w, I)
+
+    degree = min(degree, pts.shape[1]-1)
+
+    if pts.shape[1] < 2:
+        print('Insufficient points for smoothing spline, returning original')
+        return pts
+
+    if ds != 0:
+        print('zazzo')
+        D = np.diff(pts[:2,:], axis=1)
+        s = np.sqrt(D[0,:]**2 + D[1,:]**2)
+        l = np.sum(s)
+        s = s**2 #**(alpha)
+        u = np.cumsum(np.concatenate([[0.], s]))
+        u = u / u[-1]
+
+        spl, u = splprep(pts, w=w, u=u, k=degree, per=closed, s=smooth_k)
+        n = max(2, int(l / ds))
+        t = np.linspace(u[0], u[-1], n)
+    else:
+        print(n)
+        u = np.linspace(0, 1, pts.shape[1])
+        spl, u = splprep(pts, u=u, w=w, k=degree, per=closed, t=np.linspace(0, 1, n//6), s=smooth_k, task=-1)
+        t = np.linspace(0, 1, n)
+
+    #print(spl)
+    if type(der)==list:
+        res = []
+        for d in der:
+            res.append(np.vstack(splev(t, spl, der=d)))
+        return res
+    res = splev(t, spl, der=der)
+    return np.vstack(res)
+
+#+END_SRC
+
+#+RESULTS:
 
 ** Smoothing
 
@@ -903,3 +2312,68 @@ plt.show()
 
 #+RESULTS:
 [[file:./.ob-jupyter/265e4edf0b4b6763a96e5884cdf373df2b635227.png]]
+
+* Hertz
+#+BEGIN_SRC jupyter-python :session py
+import matplotlib
+
+def hertzianStressField(r, z, a, nu, p0):
+    R = r/a
+    Z = z/a
+    L = np.sqrt(0.5*( R**2 + Z**2 - 1 + np.sqrt( (R**2 + Z**2
+                                             - 1)**2 + 4*Z**2) ))
+    sig0 = 1.5*p0 # Maximum contact pressure
+    sigR = (- (L**3*R**2*Z)/((L**4+Z**2)*(1+L**2)**2)
+           - (1 - 2*nu) * ( Z / (L*(1+L**2)) - (1/(3*R**2)) * (1 - Z**3/L**3))
+           + (Z/L) * ( L*(1+nu)*np.arctan(1/L)
+           - (1 - nu) * L**2/(1+L**2) - 2*nu ))
+    sigR *= sig0
+    sigT = (-(1 - 2*nu)/(3*R**2) * (1 - Z**3/L**3)
+            + (Z/L) * (L*(1+nu)*np.arctan(1/L)
+           -(1 - nu) * L**2/(1+L**2) - 2*nu ))
+    sigT *= sig0
+    sigZ = -Z**3/(L*(L**4+Z**2))
+    sigZ *= sig0
+    tauRZ = -L*R*Z**2 / ((L**4+Z**2)*(1+L**2))
+    tauRZ *= sig0
+    sig1 = 0.5*(sigR + sigZ) + np.sqrt((0.5*(sigR - sigZ)) **2+tauRZ**2)
+    sig2 = sigT
+    sig3 = 0.5*(sigR + sigZ) - np.sqrt((0.5*(sigR - sigZ)) **2+tauRZ**2)
+    tau13 = 0.5*(sig1 -  sig3)
+    return (sigR, sigT, sigZ, tauRZ, sig1, sig2, sig3, tau13)
+
+font = {'family' : 'serif',
+        'weight' : 'normal',
+        'size' : 20}
+
+matplotlib.rc('font', **font)
+a = 0.1
+p0 = 13.4795134 # any p0, will be normalized by mean pressure
+nu = 0.42
+# Meshgrid definition
+N = 200
+rlist = np.concatenate([np.linspace(-2, -1e-4, N//2), np.linspace(1e-4, 2, N//2)])
+zlist = np.linspace(1e-4, 3, N)
+# List of contours to be displayed
+clist = list()
+clist = [0,1]*10
+clist[4] = [-1, -0.5, -0.2, -0.05, 0, 0.015, 0.02, 0.2]
+clist[6] = [-1.4, -1.25, -1, -0.85, -0.75, -0.5, -0.4, -0.25, -0.1, -0.02]
+clist[7] = [0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.48]
+
+sig1field = np.zeros((N,N))
+for ifield in [4, 6, 7]:
+    for i,r in enumerate(rlist):
+        for j,z in enumerate(zlist):
+            sig = hertzianStressField(r, z, a, nu, p0)
+            sig1field[i,j] = sig[ifield]/p0 # In Lawn’s, stress is normalized
+                                            # by MEAN pressure
+CS = plt.contour(rlist, -zlist, sig1field.T, clist[ifield], colors='k')
+plt.xlabel("r/a")
+plt.ylabel("z/a")
+plt.clabel(CS,clist[ifield])
+plt.show()
+#+END_SRC
+
+#+RESULTS:
+[[file:./.ob-jupyter/a87bed356f8eaade7a6bac701ff1a74261ee5a15.png]]
