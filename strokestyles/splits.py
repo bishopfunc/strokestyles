@@ -496,16 +496,18 @@ def discard_perceptually_invalid(Sd, H):
         if cfg.use_gestalt:
             # if pair(a,b) == pair(76, 79): # CORNER CASE anchor expansion hanzi 37276
             #     brk()
-            if cfg.simple_gestalt:
-                if not concavity_visibility(Sd, a, b):
-                    discarded_edges.add((a, b))
-                    continue
-            else:
-                if not split_gestalt(Sd, a, b) > -(
-                (np.sin(geom.radians(cfg.locally_convex_thresh))) ** 2
-                ):
-                    discarded_edges.add((a, b))
-                    continue
+            if not local_convexity(Sd, a, b):
+                discarded_edges.add((a,b))
+            # if cfg.simple_gestalt:
+            #     if not concavity_visibility(Sd, a, b):
+            #         discarded_edges.add((a, b))
+            #         continue
+            # else:
+            #     if not split_gestalt(Sd, a, b) > -(
+            #     (np.sin(geom.radians(cfg.locally_convex_thresh))) ** 2
+            #     ):
+            #         discarded_edges.add((a, b))
+            #         continue
 
         # make sure that split connects two compatible concavities
         # 1 - overlapping forks. 2 - connected by branch (this will be discarded, but available later for inferred edge splits)
@@ -738,7 +740,7 @@ def create_split_and_concavity_graph(Sd, forks, callback=None, step_data={}):
 
     keep_best_branch_splits(Sd, H, splits)
     #keep_shortest_branch_splits(Sd, H, splits)
-    discard_intersecting_splits(Sd, H)
+    # discard_intersecting_splits(Sd, H)
 
     if callback is not None:
         callback(Sd, H.edges(), "candidate")
@@ -1177,6 +1179,8 @@ def compute_split(Sd, intersecting_branches, a, b):
     if len(host) != 2:
         # pdb.set_trace()
         print("did not identify 2 host branches??")
+
+
         host = host[:2]
 
     return Split(
@@ -1200,7 +1204,7 @@ def compute_split(Sd, intersecting_branches, a, b):
 def split_good_continuation(Sd, split):
     fskel = Sd.fskel
     hermite_pair = split.hermite_pair_side
-    sigma_d = Sd.mean_radius * 2 * np.sqrt(2)
+    sigma_d = Sd.mean_radius * np.sqrt(2) * 2
     association = fs.hermite_association(Sd, *hermite_pair[0], *hermite_pair[1], sigma_d)
     a, b = split.features
     #association_bi = fs.hermite_association(Sd, fskel.feature_point(a), fskel.feature_bisector(a),
@@ -1234,7 +1238,7 @@ def split_score(Sd, split):
 
 
     #return association + features[a].saliency*features[b].saliency + shortcut_saliency #*rfactor #*shortcut_saliency
-    return association * rfactor # + shortcut_saliency #*rfactor #*shortcut_saliency
+    return association * rfactor #* shortcut_saliency #*rfactor #*shortcut_saliency
 #
     #l = split_length(Sd, a, b)
 
@@ -1458,24 +1462,34 @@ def split_gestalt(Sd, a, b):
     return x
 # endf
 
-
 def local_convexity(Sd, a, b):
-    # Simple variant, does not work well
-    fskel = Sd.fskel
+    if cfg.simple_gestalt:
+        if not concavity_visibility(Sd, a, b):
+            return False
+    else:
+        if not split_gestalt(Sd, a, b) > -(
+                    (np.sin(geom.radians(cfg.locally_convex_thresh))) ** 2
+                    ):
+            return False
+    return True
 
-    TA = fskel.feature_tangents[a]
-    TB = fskel.feature_tangents[b]
-    pa = fskel.feature_point(a)
-    pb = fskel.feature_point(b)
-    b1 = feature_bisector(fskel, a)
-    b2 = feature_bisector(fskel, b)
-    d = geom.normalize(pb - pa)
-    #return abs(geom.angle_between()
-    n = geom.perp(d)
-    # brk()
-    c = [[np.dot(n, ta) * np.dot(n, tb) for tb in TB] for ta in TA]
-    return np.max(c)
-# endf
+# def local_convexity(Sd, a, b):
+#     # Simple variant, does not work well
+#     fskel = Sd.fskel
+
+#     TA = fskel.feature_tangents[a]
+#     TB = fskel.feature_tangents[b]
+#     pa = fskel.feature_point(a)
+#     pb = fskel.feature_point(b)
+#     b1 = feature_bisector(fskel, a)
+#     b2 = feature_bisector(fskel, b)
+#     d = geom.normalize(pb - pa)
+#     #return abs(geom.angle_between()
+#     n = geom.perp(d)
+#     # brk()
+#     c = [[np.dot(n, ta) * np.dot(n, tb) for tb in TB] for ta in TA]
+#     return np.max(c)
+# # endf
 
 
 def separation(Sd, split):

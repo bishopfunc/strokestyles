@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 from importlib import reload
+from pprint import pprint
 import copy
 from collections import namedtuple
 import networkx as nx
@@ -540,6 +541,11 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
                 for br in Sd.fork_incident_branches(root_branch[-1])
                 if BID(br) != BID(root_branch)
             ]
+
+            # Loop case, invalid
+            if len(blunt_branches) < 2:
+                return invalid_junction('elb_loop')
+
             # Fit segment to tips
             tips = fit_end_segment(Sd, blunt_branches)
             mid_points = [(cpos + p) / 2 for p in tips]
@@ -1266,6 +1272,7 @@ def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split,
 
     disqualified = []
 
+    #brk()
     protruding_seg_and_hierarchy = Sd.paths.get_branch_segment_and_hierarchy(
         protruding_branch, output=output
     )
@@ -1620,7 +1627,10 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
     # branch_association = alpha1*alpha2
 
     # Width disparity
-    r1, r2 = Rgap[0], Rgap[-1]
+    if len(Rgap) > 1:
+        r1, r2 = Rgap[0], Rgap[-1]
+    else:
+        r1, r2 = seg_left[1].r, seg_right[1].r
     r_factor = min(r1, r2)/max(r1, r2)
 
     if has_intermediate:
@@ -1799,6 +1809,8 @@ def get_branch_hierarchy_tips(Sd, branch):
     # Case 2 (we are considering T-junctions)
     if not tips:
         tips = [n for n in nodes if n in avoid_nodes]
+    # Case 3 (sort me out, probably a loop, e.g Times New Roman Bold)
+    return [branch[-1]]
 
     return tips
 
@@ -1835,7 +1847,7 @@ def fit_end_segment(Sd, branches, output={}):
 
     output['segment'] = (a, b)
 
-    return a, b
+    return [a, b]
 
 def get_tip_and_radius(Sd, origin, branches, output={}):
     a, b = fit_end_segment(Sd, branches, output)

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 from importlib import reload
+from pprint import pprint
 import copy
 from collections import namedtuple, defaultdict
 import networkx as nx
@@ -378,6 +379,7 @@ class StrokeGraph:
         # (e.g. UnYetgul D, last blunt tip giving high cover)
         # A loop is esily detected once that path has been ordered, since it will begin and end with the same node
         # if segs[0][0].n == segs[-1][-1].n:
+        #     brk()
         #     segs = self.reorient_segments(segs, branch, stop_at_flexure=2)
 
         # This also gives us any disqualified segment along the path
@@ -499,12 +501,16 @@ class StrokeGraph:
     def connect_segments(self, seg1, seg2):
         s1 = self.set_segment(seg1)
         s2 = self.set_segment(seg2)
-        self.G.add_edge(s1, s2)
+        if s1 != s2:
+            self.G.add_edge(s1, s2)
+        # else:
+        #     brk()
 
     def connect_path(self, segs):
         sids = [self.set_segment(seg) for seg in segs]
         for s1, s2 in zip(sids, sids[1:]):
-            self.G.add_edge(s1, s2)
+            if s1 != s2:
+                self.G.add_edge(s1, s2)
 
     def draw_paths_plt(self, linewidth=3.0, alpha=1, only=set()):
         comps = list(connected_component_subgraphs(self.G))

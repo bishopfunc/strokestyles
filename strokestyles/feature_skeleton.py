@@ -779,6 +779,7 @@ class FeatureSkeleton:
         # what is denoted as MA is actually the CASA (extended sym ax)
         self.MA_non_ext = MA
         self.exterior_MA_no_ext = exterior_MA
+
         # Extend MA to CSF tips,
         # this can results in additional forks that map to either flexures or NULL junctions
         casaf = casa.compute_casa
@@ -788,6 +789,7 @@ class FeatureSkeleton:
         #self.MA = casa.compute_casa(MA, MA.graph['features'], include_terminals=False)
         #self.exterior_MA = casa.compute_casa_null(exterior_MA, MA.graph['features'], sign=-1)
         self.MA = casa.compute_flexures(MA, MA.graph['features'])
+        self.exterior_MA = exterior_MA
 
         disks = self.MA.graph['disks']
         # Stats
@@ -822,7 +824,7 @@ class FeatureSkeleton:
         self.compute_closest_branch_endpoints()
         self.assign_outline_features()
         self.assign_branch_features()
-        self.compute_ligatures()
+        self.compute_ligatures_and_assignments()
         #self.assign_fork_concavities()
 
         # precomputed protruding directions
@@ -1273,6 +1275,9 @@ class FeatureSkeleton:
 
         C = [fi for fi in range(len(features)) if features[fi].sign < 0]
 
+        from scipy.stats import multivariate_normal
+        from autograff.gauss import gmm
+
         def gmm_likelihood(mog, X):
             Mu, Sigma, W = mog
             m = len(W)
@@ -1294,7 +1299,7 @@ class FeatureSkeleton:
 
         def disk_to_covariance(r):
             ''' Create spherical covariance given a radius'''
-            return np.eye(2) * ((r * r)/4)
+            return np.eye(2) * ((r * r)/100)
 
         # Compute ligatures
         self.compute_ligature_regions()
@@ -1322,10 +1327,12 @@ class FeatureSkeleton:
                             invalid.add(c)
                             continue
                         C.add(c)
+                if not C:
+                    continue
 
                 # Construct GMM
-                a = find_gmm_disk(self, branches[0])
-                b = find_gmm_disk(self, branches[1])
+                a = find_gmm_disk(branches[0])
+                b = find_gmm_disk(branches[1])
                 #a, b = branches[0][-1], branches[1][-1]
 
                 Mu = np.array([disks[fork].center,
@@ -1388,13 +1395,20 @@ class FeatureSkeleton:
 
                 # Set ligature segments for branches (starting at fork)
                 lig = self.ligature_vertices[c]
+                if not lig:
+                    continue
 
                 for branch in branches:
-                    for k, n in enumerate(branch[::-1]):
+                    found = False
+                    for iv, n in enumerate(branch):
                         if n in lig:
+                            found = True
+                            continue
+                        if found:
                             break
-                    iv = len(branch)-k-1
-                    ligature_segment = set(branch[:iv+1])
+                    if not found:
+                        continue
+                    ligature_segment = set(branch[:iv])
                     bk = branch_key(branch)
                     self.ligatures[(bk, c)] = ligature_segment
 
@@ -2211,7 +2225,7 @@ def bisector_offset(p1, t1, p2, t2):
         x = -x
     return x
 
-def hermite_association(Sd, pl, tl, pr, tr, d=None, use_exp_dist=True):
+def hermite_association(Sd, pl, tl, pr, tr, d=None, use_exp_dist=False):
     if d is None:
         d = geom.distance(pl, pr)
         # See Amador A (1116) as an example

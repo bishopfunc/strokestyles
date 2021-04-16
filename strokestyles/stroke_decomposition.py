@@ -332,9 +332,9 @@ def splits_association(Sd, H, si, sj, debug_draw=False):
     ssl = (ai, bj)
     ssr = (bi, aj)
 
-    if not spl.concavity_visibility(Sd, *ssl):
+    if not spl.local_convexity(Sd, *ssl): #spl.concavity_visibility(Sd, *ssl):
         return not_associated
-    if not spl.concavity_visibility(Sd, *ssr):
+    if not spl.local_convexity(Sd, *ssr): #spl.concavity_visibility(Sd, *ssr):
         return not_associated
 
     # This does not work for ligature-5.svg
@@ -419,8 +419,8 @@ def splits_association(Sd, H, si, sj, debug_draw=False):
 
     sigma_d = Sd.max_radius * 2 * np.sqrt(2)
 
-    alpha_l = ernst_association(*pair_l[0], *pair_l[1], sigma_d, flip_first=True)
-    alpha_r = ernst_association(*pair_r[0], *pair_r[1], sigma_d, flip_first=True)
+    alpha_l = fs.hermite_association(Sd, *pair_l[0], *pair_l[1], sigma_d) # ernst_association(*pair_l[0], *pair_l[1], sigma_d, flip_first=True)
+    alpha_r = fs.hermite_association(Sd, *pair_r[0], *pair_r[1], sigma_d) #, flip_first=True)
 
     return alpha_l, alpha_r
 # endf
@@ -747,7 +747,6 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
     # offset_shape = clip.offset(
     #     Sd.shape, fskel.ds * 2
     # )  # Magnificat -> ds is not sufficient
-
     Sd.crossing_connected_branch_keys = set()
     Sd.connections = {}
 
@@ -2897,6 +2896,8 @@ def get_influence_point_and_weights(Sd, fork, forkC, use_mean=False):
         center = np.mean([fskel.feature_point(c) for c in forkC], axis=0)
     else:
         center = np.average(pts, axis=0, weights=W)
+
+    # WHAT THE FUCK WHY DOES THIS CONTINUE TO GET COMMENTED?????????
     center = fskel.vpos[fork]
     return center, pts, W
 
@@ -3109,6 +3110,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
         alpha = o['score_data']['alpha']
         radius = o['score_data']['r_factor']
         if i < len(splits):
+            # split_gc = spl.split_good_continuation(Sd, splits[i]) #spl.split_score(Sd, splits[i])
             split_gc = spl.split_score(Sd, splits[i])
         else:
             split_gc = 0
