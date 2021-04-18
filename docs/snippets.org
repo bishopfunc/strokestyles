@@ -194,9 +194,11 @@ inputs = [('HWT Geometric', 'B'),
           ("Keep on Truckin'FW", 'A'),
           ("HeavyHeap-Regular", "M"),
           ("College Semi condensed", "R"),
-          ("Orbe Pro", "R"),
-          ("Amador", "A"),
-
+          ("Amador", "R"),
+          ("Un Yetgul", "R"),
+          ("Times New Roman Bold", "R"),
+          ("Orbe Pro", "B"),
+          ("Times New Roman Bold", "A")
           ]
 
 #fskel = fs.create_feature_skeleton(data_path("old-london-1.svg"))
@@ -207,7 +209,7 @@ inputs = [('HWT Geometric', 'B'),
 # fskel = fs.create_feature_skeleton(data_path("a-cursive.svg"))
 #fskel = fs.create_feature_skeleton(data_path("elbow-nested.svg"))
 #fskel = fs.create_feature_skeleton(data_path("a-times.svg"))
-fskel = fs.create_feature_skeleton((db, *inputs[1])) #data_path("elbow-nested.svg"))
+fskel = fs.create_feature_skeleton((db, *inputs[-1])) #data_path("elbow-nested.svg"))
 
 plut.figure(3, 3)
 fskel.draw_shape_and_skeleton()
@@ -217,9 +219,9 @@ plut.show(axis=True)
 
 #+RESULTS:
 :RESULTS:
-: Computing voronoi skeleton: elapsed time 302.473
-: Computing concavities and convexities: elapsed time 774.494
-[[file:./.ob-jupyter/70d3f1fbd6abac7d1e4a60791278be694558c86e.png]]
+: Computing voronoi skeleton: elapsed time 164.597
+: Computing concavities and convexities: elapsed time 386.493
+[[file:./.ob-jupyter/0462dd919dd1a22b4cdbb34e3843532f8b5bb39f.png]]
 :END:
 
 ** Stress field test (Von mises etc)
@@ -231,9 +233,9 @@ from strokestyles.disk_rasterizer import DiskRasterizer
 from itertools import combinations
 
 reload(geom)
-fork = 931 #1172
+fork = 633 #1172
 disk = fskel.disks[fork]
-rect = geom.make_centered_rect(disk.center, np.ones(2)*disk.r*4)
+rect = geom.make_centered_rect(disk.center, np.ones(2)*disk.r*4.5)
 #rect = geom.make_rect(*rect)
 plut.figure(5, 3)
 #fskel.draw_shape_and_skeleton()
@@ -352,9 +354,9 @@ plt.show()
 
 #+RESULTS:
 :RESULTS:
-: 1.17658036688092e-09
+: 4.4891045943497e-05
 : 1.0
-[[file:./.ob-jupyter/a96536d1b3311841a01414475c505709fff792b0.png]]
+[[file:./.ob-jupyter/fb6da88e54009832c7ca98141c54c0b6029596da.png]]
 :END:
 
 ** Simple Boussinesq-like approximation using fork center
@@ -369,16 +371,16 @@ pie = fs.ForkPie(fskel, fork)
 def boussinesq_influence(fskel, c, fork, center):
     features = fskel.features
     #L0 = fskel.disks[fork].r*2 #features[c].r
-    A = max(fskel.features[c].r, fskel.ds)
+    A = max(fskel.features[c].contact_length, fskel.ds)
     p = fskel.feature_point(c)
     h  = 0
-    for i in fskel.features[c].contact_inds:
+    for i in fskel.features[c].contact_inds: #[:-1]:
         p = fskel.points[i]
         b = fskel.feature_bisector(c)
         d = geom.distance(center, p)
-        theta = geom.angle_between(geom.normalize(center - p), -b)
+        theta = abs(geom.angle_between(geom.normalize(center - p), -b))
         #f = max(0, np.cos(theta))/(A*d)
-        #plut.draw_line(p, center, 'r')
+        plut.draw_line(p, center, 'r')
         f = np.cos(theta)/(A*d)
         h += f
     print(h)
@@ -387,8 +389,8 @@ def boussinesq_influence(fskel, c, fork, center):
     # h = f * (max(0, L0-d) / L0)
     return h #/len(fskel.features[c].contact_inds)
 
-for i, P in enumerate(pie.sector_polygons):
-    plut.fill_poly(P, plut.default_color(i), alpha=0.25)
+#for i, P in enumerate(pie.sector_polygons):
+#    plut.fill_poly(P, plut.default_color(i), alpha=0.25)
 
 histogram = np.zeros(3)
 for c in C:
@@ -407,13 +409,29 @@ def draw_sector(pie, i, amt=1, clr='c', alpha=1.):
     plut.fill_shape(S, clr, alpha=alpha)
 
 for i in range(3):
-    draw_sector(pie, i, histogram[i], plut.default_color(i), alpha=1)
+    draw_sector(pie, i, histogram[i], 'k', alpha=0.5)
 plut.setup(axis_limits=rect)
 
+plut.fill_circle(fskel.vpos[fork], 5, 'k', zorder=1000)
+for c in C:
+    plut.stroke_circle(fskel.features[c].center, fskel.features[c].r, 'r', linewidth=0.25, alpha=0.5)
+    plut.stroke_poly(fskel.features[c].contact, 'k', closed=False, linewidth=2)
+    b = fskel.feature_bisector(c)
+    p = fskel.feature_point(c)
+    plut.draw_arrow(p + b*60, p, 'r')
+plt.savefig('bussinesq.pdf')
 plt.show()
 
 print(C)
 #+END_SRC
+
+#+RESULTS:
+:RESULTS:
+: 0.0011310997096426927
+: 0.0005555742657856151
+[[file:./.ob-jupyter/c0751af53cf1f33a4d1a5ea0ed744e94c8da02b5.png]]
+: [8, 13]
+:END:
 
 ** Notes
 *** Links
@@ -652,8 +670,9 @@ inputs = [('HWT Geometric', 'B'),
           ]
 
 #fskel = fs.create_feature_skeleton((db, *inputs[1])) #data_path("elbow-nested.svg"))
-fskel = fs.create_feature_skeleton(data_path('test_svgs/h-map.svg'))
-# fskel = fs.create_feature_skeleton(data_path('silhouettes/hand-1.svg'))
+# fskel = fs.create_feature_skeleton(data_path('test_svgs/assignment-1.svg'))
+#fskel = fs.create_feature_skeleton(data_path('silhouettes/hand-1.svg'))
+fskel = fs.create_feature_skeleton(data_path('test_svgs/cross-tester.svg'))
 
 plut.figure(3, 3)
 fskel.draw_shape_and_skeleton()
@@ -663,32 +682,33 @@ plut.show(axis=True)
 
 #+RESULTS:
 :RESULTS:
-: Computing voronoi skeleton: elapsed time 174.399
-: Computing concavities and convexities: elapsed time 568.621
-[[file:./.ob-jupyter/37d7109202c897e37262f8f5efba6cd769b97962.png]]
+: Computing voronoi skeleton: elapsed time 219.385
+: Computing concavities and convexities: elapsed time 657.249
+: <Figure size 450x150 with 0 Axes>
+[[file:./.ob-jupyter/9dae7b1ada25077137beb93d96670808046facde.png]]
 :END:
 
 Find all concavities that are part of a ligature region that overlaps with any
 of the two branches delimiting a sector, and are contained in the sector.
 Cluster the ligature points according to disks. Among all points assigned to the
-fork, select the one with the highest posterior
-- Get ligature points
-- each ligature point points to a concavity
+fork, select the one with the highest likelihood.
+
+See ~hand-1.svg~: seems like overlapping Gaussians give problems.
 
 #+BEGIN_SRC jupyter-python :session py
 import autograff.gauss.gmm as gmm
 
-fork = 493
+fork = 46 #803 #46 #686 #803 #686 #387 #803 #390 #46 #335 #46 # 12
 disk = fskel.disks[fork]
-rect = geom.make_centered_rect(disk.center, np.ones(2)*disk.r*4)
+rect = geom.make_centered_rect(disk.center-[100,0], np.ones(2)*disk.r*6)
 #rect = geom.make_rect(*rect)
 plut.figure(5, 3)
 fskel.draw_shape_and_skeleton()
 #fs.draw_forks(fskel, [fork])
 
-def disk_to_covariance(r):
+def disk_to_covariance(r, scale_fac=4):
     ''' Create spherical covariance given a radius'''
-    return np.eye(2) * ((r * r)/4)
+    return np.eye(2) * ((r * r)/(scale_fac**2))
 
 disks = fskel.disks
 vpos = fskel.vpos
@@ -717,11 +737,12 @@ def find_gmm_disk(fskel, branch):
             break
     return v
 
-for j in [0]: #range(1):
+def sector_concavities(fskel, pie, sector, debug_draw=True):
     # branches on the side of this sector
-    branches = pie.get_sector_adjacent_branches(j)
-    #for branch in branches:
-    #    fs.draw_branch(fskel.MA, branch, 'k', linewidth=3)
+    branches = pie.get_sector_adjacent_branches(sector)
+    if debug_draw:
+        for branch in branches:
+            fs.draw_branch(fskel.MA, branch, 'k', linewidth=1)
 
     # Concavities that are in sector and are part of an ligature region overlapping the branches
     C = set()
@@ -739,81 +760,188 @@ for j in [0]: #range(1):
     # Construct GMM
     a = find_gmm_disk(fskel, branches[0])
     b = find_gmm_disk(fskel, branches[1])
-    #a, b = branches[0][-1], branches[1][-1]
 
     Mu = np.array([disks[fork].center,
                        disks[a].center,
                        disks[b].center])
 
     R = [disks[fork].r, disks[a].r, disks[b].r]
-    Sigma = np.array([disk_to_covariance(r*1) for r in R])
+
+    cscale = 10 #max(R)/c_separation(Mu, 0.5) #2 # max(R)/c_separation(Mu, 3)
+    Sigma = np.array([disk_to_covariance(r, cscale) for r in R])
     weights = np.ones(3)/3
     mog = (Mu, Sigma, weights)
+
     for i, n in enumerate([fork, a, b]):
         plut.plot_gauss(Mu[i]/scale, Sigma[i], color=plut.default_color(i), alpha=0.3)
 
-    pC = []
-    dC = []
     C = list(C)
-    #C = C[::-1]
-    X = []
-    Xc = []
-    for c in C:#[C[2]]: #[:1]:
+    if not C:
+        return -1
+
+    # Ligature points and corresponding concavities
+    def ligature_points(c):
         lig = fskel.ligature_vertices[c]
-        pts = np.array([vpos[n] for n in lig])
-        X += [vpos[n] for n in lig]
-        Xc += [c for _ in lig]
+        pts = [vpos[n] for n in lig]
+        return pts
+
+    X, Xc = [], []
+    for c in C:
+        Xl = ligature_points(c)
+        X += Xl
+        Xc += [c for _ in Xl]
+
+    if debug_draw:
+        nc = 150
+        xx, yy = np.meshgrid(np.linspace(rect[0][0], rect[1][0], nc),
+                             np.linspace(rect[0][1], rect[1][1], nc))
+        xxx = np.array([xx.ravel(), yy.ravel()]).T
+        zz = gmm.gmm_sample_logprobabilities(mog, xxx)
+        zz = zz.reshape((nc,nc))
+        plt.contour(xx, yy, zz, 40, linewidths=0.25, alpha=0.5)
 
     X = np.array(X)
     P = gmm_likelihood(mog, X)
-    #print(D0)
-    #print(P)
-    pC.append(np.max(P[:,0]))
-    dC.append(np.min(D0))
+    labels = gmm.gmm_predict(mog, X)
 
-    bar = plut.ColorBar(D0)
-    labels = gmm.gmm_predict(mog, X*scale)
-    for p, i, d in zip(X, labels, D0):
-        plut.fill_circle(p, 6, plut.default_color(i), zorder=1000) #bar.color(d)) #
+    if debug_draw:
+        bar = plut.ColorBar(P)
+        for p, i in zip(X, labels):
+            plut.fill_circle(p, 28, plut.default_color(i), zorder=1000) #bar.color(d)) #
 
-    # Cluster all points
-    # If multiple points are assigned to
+    # Single point selection
     Pfork = []
     Cfork = []
-    for p, label, c in zip(P, labels, Xc):
-        if label==0:
-            Pfork.append(p[0])
-            Cfork.append(c)
+    pts = []
+    lik = []
+    # for p, label, c, x in zip(P, labels, Xc, X):
+    #     if label==0:
+    #         Pfork.append(((p[0]+1)/(np.sum(p)+3))) # Add-one (Laplace) smoothing
+    #         #Pfork.append(((p[0]))) #/(np.sum(p)+1e-15))) # Add-one (Laplace) smoothing
+    #         lik.append(p[0])
+    #         Cfork.append(c)
+    #         pts.append(x)
+
+    # multiple point
+    Cfork = set()
+    for label, c in zip(labels, Xc):
+        Cfork.add(c)
+    Cfork = list(Cfork)
+    for c in Cfork:
+        Xl = np.array(ligature_points(c))
+        L = gmm_likelihood(mog, Xl)[:,0]
+        Pfork.append(np.sum(np.log(L)))
+
+        #Cfork.append(c)
+    print(Pfork)
+    # Select best
     best = -1
     if Pfork:
-        best = Cfork[np.argmax(Pfork)]
-
+        ind = np.argmax(Pfork)
+        best = Cfork[ind]
+        #if debug_draw:
+        #    plut.fill_circle(pts[ind], 30, 'r')
+        #best = Cs[np.argmax(Cprob)]
     for c in C:
         if c==best:
             clr = 'r'
         else:
             clr = np.ones(3)*0.5
-        plut.fill_circle(fskel.feature_point(c), 9, clr, zorder=2000)
+        if debug_draw:
+            plut.fill_circle(fskel.feature_point(c), 9, clr, zorder=2000)
+    return best
 
-plut.show()
+for j in [1]: #range(1):
+    sector_concavities(fskel, pie, j)
+
+plut.setup(axis_limits=rect)
+plt.savefig('assign-missed.pdf')
+plt.show()
+
+plut.figure(3,1)
+plt.plot(Pfork)
+plt.show()
 
 #+END_SRC
 
 #+RESULTS:
 :RESULTS:
-: /Users/colormotor/develop/autograff/strokestyles_workspace/autograff/autograff/plut.py:1270: RuntimeWarning: divide by zero encountered in double_scalars
+: [-685.991097154553, -184.24947479327346]
+: /Users/colormotor/develop/autograff/strokestyles_workspace/autograff/autograff/plut.py:1280: RuntimeWarning: divide by zero encountered in double_scalars
 :   angle = np.arctan(u[1] / u[0])
+: <Figure size 450x150 with 0 Axes>
+[[file:./.ob-jupyter/cf6e405e146050285c6e22cdc9b1af40f91c08c3.png]]
 # [goto error]
 :
-: IndexErrorTraceback (most recent call last)
-: <ipython-input-49-a9abc5f0c622> in <module>
-:      81     X = []
-:      82     Xc = []
-: ---> 83     for c in [C[2]]: #[:1]:
-:      84         lig = fskel.ligature_vertices[c]
-:      85         pts = np.array([vpos[n] for n in lig])
+: NameErrorTraceback (most recent call last)
+: <ipython-input-23-689ba33325c1> in <module>
+:     162
+:     163 plut.figure(3,1)
+: --> 164 plt.plot(Pfork)
+:     165 plt.show()
 :
-: IndexError: list index out of range
+: NameError: name 'Pfork' is not defined
+:END:
+
+*** Contour plots for GMMs with varying uniform scales
+The problem is the choice of $\sigma$ for each GMM component. This should be proportional to the radius,
+but there is no well defined proportion since a Gaussian defines a set of iso-contours.
+[[https://www.sciencedirect.com/science/article/pii/S1047847718300649][These guys]] use "radius of gyration" for a voxel problem.
+A concept of "c-separation" between Gaussians requires that (Dasgupta, Learning Mixtures of Gaussians)
+(https://digitalassets.lib.berkeley.edu/techreports/ucb/text/CSD-99-1047.pdf,
+https://cseweb.ucsd.edu/~dasgupta/papers/mog.pdf)
+For any pair of Gaussians:
+$|| \mu_1 - \mu_2 || \geq c \sigma \sqrt{n}$
+with $d$ the dimension
+
+
+#+BEGIN_SRC jupyter-python :session py
+reload(plut)
+
+mfig = plut.MultiFigure()
+mfig.begin(max_cols=3, size=(1.5,1.5))
+def c_separation(Mu, c):
+    from itertools import combinations
+    combs = combinations(Mu, 2)
+    dists = [geom.distance(mu_1, mu_2) for mu_1, mu_2 in combs]
+    return min(dists)/(np.sqrt(2)*c)
+cscale = max(R)/c_separation(Mu, 1) # (min(dists)/np.sqrt(2))
+print(cscale)
+for scale in [2, 5, cscale]:
+    mfig.add_subplot()
+    plut.stroke_shape(fskel.shape)
+    nc = 50
+    xx, yy = np.meshgrid(np.linspace(rect[0][0], rect[1][0], nc), np.linspace(rect[0][1], rect[1][1], nc))
+    grid = np.array([xx.ravel(), yy.ravel()]).T
+
+    Sigma = np.array([disk_to_covariance(r, scale) for r in R])
+    weights = np.ones(3)/3
+    mog = (Mu, Sigma, weights)
+
+    zz = gmm.gmm_sample_logprobabilities(mog, grid)
+    zz = zz.reshape((nc,nc))
+    labels = gmm.gmm_predict(mog, grid)
+
+    plt.scatter(grid[:,0], grid[:,1], c=labels,  cmap=plut.categorical_cmap(), alpha=0.5, s=0.5)
+    for i, n in enumerate([fork, a, b]):
+        plut.plot_gauss(Mu[i], Sigma[i], color=plut.default_color(i), alpha=0.6)
+
+    #plt.contour(xx, yy, zz, 13, alpha=0.3) #, ew=0.25) #, cmap='turbo')
+    plut.setup(axis_limits=rect)
+mfig.end()
+
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+: 0.6639092255729092
+: /Users/colormotor/develop/autograff/strokestyles_workspace/autograff/autograff/plut.py:1280: RuntimeWarning: divide by zero encountered in double_scalars
+:   if len(gmm) == 3:
+: /Users/colormotor/develop/autograff/strokestyles_workspace/autograff/autograff/plut.py:1280: RuntimeWarning: divide by zero encountered in double_scalars
+:   if len(gmm) == 3:
+: /Users/colormotor/develop/autograff/strokestyles_workspace/autograff/autograff/plut.py:1280: RuntimeWarning: divide by zero encountered in double_scalars
+:   if len(gmm) == 3:
+[[file:./.ob-jupyter/8bdd47b541af8401256b8074816d9e6182dafec1.png]]
 :END:
 
 * Weighted distance test
