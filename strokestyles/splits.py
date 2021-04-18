@@ -1238,7 +1238,7 @@ def split_score(Sd, split):
 
 
     #return association + features[a].saliency*features[b].saliency + shortcut_saliency #*rfactor #*shortcut_saliency
-    return association * rfactor #* shortcut_saliency #*rfactor #*shortcut_saliency
+    return association + rfactor #* shortcut_saliency #*rfactor #*shortcut_saliency
 #
     #l = split_length(Sd, a, b)
 
