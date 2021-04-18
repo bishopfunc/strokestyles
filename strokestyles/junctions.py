@@ -1172,7 +1172,7 @@ def local_outline_segments(Sd, rast, ligature_image, branches, C):
             return
         P = points[:,inds]
         N = fskel.normals[:,inds]
-        I = rast.get_subsegment_indices_in_area(mask_image, P.T)
+        I = range(len(inds)) #rast.get_subsegment_indices_in_area(mask_image, P.T)
         if not I:
             return
         P2 = [P[:,i] for i in I]

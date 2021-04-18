@@ -2588,8 +2588,8 @@ def concavity_influence_dot(Sd, c, center):
 split_score = spl.split_score #spl.split_good_continuation
 
 
-def debug_concavity_intersection(Sd, fork, forkC, split_keys, l=0, set_point=False,
-                               lambda_t=2., iso=0.25, ref=1., jval=1.25, sigmah=0.01, lmult=1, use_mean=False):
+def debug_concavity_histogram(Sd, fork, forkC, split_keys, l=0, set_point=False,
+                               lambda_t=2., iso=0.25, ref=1., jval=1.25, sigmah=0.0, lmult=1, use_mean=False):
     #print('cazzo')
     #return
     fskel = Sd.fskel
@@ -2614,122 +2614,14 @@ def debug_concavity_intersection(Sd, fork, forkC, split_keys, l=0, set_point=Fal
         lines.append((p, p+b*50))
         rays.append((p, b, features[c].r))
 
-
-    # Average of maximum influence points for each ligature region
-    print('Lmult: %.3f'%lmult)
-    center, pts, W = get_influence_point_and_weights(Sd, fork, forkC, use_mean)
-
-    # VW = defaultdict(lambda:0.0)
-    # # lig = set.union(*[fskel.ligature_vertices[c] for c in forkC])
-    # for c in forkC: #[:2]: #[:1]:
-    #     lig = fskel.ligature_vertices[c]
-    #     p = fskel.feature_point(c)
-    #     b = fskel.feature_bisector(c)
-    #     #plut.draw_arrow(p + b*50, p, 'r', head_width=0.3)
-    #     contact_to_ribs = fskel.contact_to_ribs[c]
-    #     cVW = defaultdict(lambda:0.0)
-    #     for i, v in contact_to_ribs:
-    #         w = concavity_significance(Sd, c, fork, fskel.vpos[v], lmult, fskel.points[i])
-    #         cVW[v] = max(cVW[v], w)
-    #     for v, w in cVW.items():
-    #         VW[v] += w
-    #     #for v in lig:
-    #     #    w = concavity_significance(Sd, c, fork, fskel.vpos[v], lmult)
-    #     #    VW[v] += w
-    #         #plut.draw_line(p, fskel.vpos[v], 'k', alpha=0.25, linewidth=0.25)
-
-    # W = np.array(list(VW.values()))
-    # V = list(VW.keys())
-    # #
-    # cbar = plut.ColorBar(W)
-    # cbar.draw()
-    # pts = []
-    # for v, w in zip(V, W):
-    #     #draw_vertex(fskel, v, cbar.color(w), 4)
-    #     pts.append(fskel.vpos[v])
-    # W = W / np.sum(W)
-
-    pts = np.array(pts).T
-    plt.scatter(pts[0], pts[1], c=W, cmap='turbo')
-
-    if len(forkC) > 2:
-        refp = center
-    else:
-        refp = disks[fork].center
-
-    #refp = np.average(pts, axis=0, weights=W)
-
-    # if len(forkC) > 2:
-    #     refp = np.mean([fskel.feature_point(c) for c in forkC], axis=0)
-    # else:
-    #     refp = disks[fork].center
-
-    # forkp = disks[fork].center
-    # if iso<0:
-    #     refp = geom.intersect_lines(lines, -iso, forkp)
-    # else:
-    #     refp = ray_intersection_gauss(rays, forkp, iso, ref)
-
-    # maxpts = []
-    # for c in forkC:
-    #     lig = list(fskel.ligature_region(pie.incident_branches, set([c])))
-    #     influences = [concavity_influence_dot(Sd, c, disks[n].center) for n in lig]
-    #     maxpts.append(disks[lig[np.argmax(influences)]].center)
-    # refp = np.mean(maxpts, axis=0)
-
-    # node_weights = {}
-    # for c in forkC:
-    #     lig = list(fskel.ligature_region(pie.incident_branches, set([c])))
-    #     influences = [concavity_significance(Sd, c, fork, disks[n].center) for n in lig]
-    #     for infl, n in zip(influences, lig):
-    #         if n in node_weights:
-    #             node_weights[n] += infl
-    #         else:
-    #             node_weights[n] = infl
-    # weights = [w for w in node_weights.values()]
-    # pts = [disks[n].center for n in node_weights.keys()]
-    # refp = pts[np.argmax(weights)]
-
-    #maxpts.append(disks[lig[np.argmax(influences)]].center)
-    #refp = np.mean(maxpts, axis=0)
-    # refp = disks[lig[np.argmax(influences)]].center
-    # if len(forkC) > 2:
-    #     refp = geom.intersect_lines(lines, iso) #, forkp)
-    # else:
-    #     refp = disks[fork].center
-
-
-    # if lig:
-    #     refp = np.mean([disks[n].center for n in lig], axis=0)
-    # else:
-    #     lig = forkp
-
-    # w = [1./np.sqrt(features[c].contact_length) for c in forkC]
-    # w = np.array(w)/np.sum(w)
-    # print(w)
-    # pts = [fskel.feature_point(c) for c in forkC] #+ [forkp]
-    # refp = np.average(pts, axis=0) #, weights=w)
-
-    # if len(forkC) > 2:
-    #     refp = np.mean([fskel.feature_point(c) for c in forkC], axis=0)
-    # else:
-    #     refp = disks[fork].center
-    #if len(forkC) < 2:
-    #    refp = disks[fork].center
-    # Find common center of intersection for concavity bisectors
-    # If no concavity is included the point is the fork center
-
-    # Now also consider the concavities eventually assigned to splits
     C = set(forkC)
-    for a, b in split_keys:
-        C.add(a)
-        C.add(b)
+    #for a, b in split_keys:
+    #    C.add(a)
+    #    C.add(b)
 
     histogram = [0,0,0]
 
     sectors = {}
-    pts = {}
-    weights = {}
     for sector in range(3):
 
         #continue
@@ -2737,10 +2629,9 @@ def debug_concavity_intersection(Sd, fork, forkC, split_keys, l=0, set_point=Fal
             res = pie.is_feature_in_sector(c, sector)
             print(res)
             if res:
-                h = concavity_significance(Sd, c, fork, refp, lmult)
+                h = concavity_significance(Sd, c, fork, fskel.vpos[fork], lmult)
                 histogram[sector] = max(histogram[sector], h)
                 sectors[c] = sector
-
 
     histogram = np.array(histogram)/np.sum(histogram)
     print(histogram)
@@ -2752,25 +2643,13 @@ def debug_concavity_intersection(Sd, fork, forkC, split_keys, l=0, set_point=Fal
     CT = 2*(H[1] - H[2])/(np.sum(H)+sigmah) #(H[1] - H[2])/(H[0]+sigmah) #
     #CY = (H[0] - H[1])/(H[1]+sigmah)
     CY = (H[0] - H[1])/(np.sum(H)+sigmah)
-    #p_t = CT / (CY + CT)
 
-    #alpha_T = [jval, jval, 1.]
-    #alpha_Y = [jval, 1., 1.]
-    #pT = dirichlet.pdf(histogram, alpha_T)
-    #pY = dirichlet.pdf(histogram, alpha_Y)
-
-    #plt.title('CT=%.2f CY=%.2f rt=%.2f t=%.2f y=%.2f '%(CT,CY,p_t,pT, pY), fontsize=5)
     plt.title('CT=%.2f CY=%.2f'%(CT,CY), fontsize=5)
 
-#     #         for i, split in enumerate(splits):
-#     #             d = T_junction_simplex(pie, histogram, split, forkC)
-#     #             simplex_likelihoods[i] = dirichlet.pdf(d, alpha_T)
-#
-    # # Examine saliency of splits
     split_saliencies = []
     splits = Sd.splits
     for a, b in split_keys:
-        s = spl.split_good_continuation(Sd, splits[pair(a,b)])
+        s = spl.split_score(Sd, splits[pair(a,b)])
         split_saliencies.append(s  * histogram[sectors[a]] * histogram[sectors[b]])
 
     split_saliencies = np.array(split_saliencies) / np.sum(split_saliencies)
@@ -2786,11 +2665,6 @@ def debug_concavity_intersection(Sd, fork, forkC, split_keys, l=0, set_point=Fal
                 plut.draw_line(fskel.feature_point(a), fskel.feature_point(b), 'r', linewidth=0.5)
             k += 1
         cbar.draw()
-
-
-    #plut.fill_circle(refp, 9, 'r')
-    plut.fill_circle(refp, 9, 'k')
-    plut.fill_circle(refp, 5, 'w')
 
     plut.show()
 #endf
@@ -2811,178 +2685,37 @@ def concavity_significance(Sd, c, fork, center, lmult=1, p=None):
         f = np.cos(theta)/(A*d)
         h += f
 
-
-    # Strain energy (potential) version
-    # f = max(0.0, np.dot(geom.normalize(center - p), -b))/A
-    # h = f * (max(0, L0-d) / L0)
     return h #/(len(fskel.features[c].contact_inds))
 
-def concavity_significance_old(Sd, c, fork, center, lmult=1, p=None):
-    fskel = Sd.fskel
-    features = fskel.features
-    L0 = fskel.disks[fork].r #features[c].r
-    A = max(fskel.features[c].contact_length, fskel.ds)
-    if p is None:
-        p = fskel.feature_point(c)
-    b = fskel.feature_bisector(c)
-    d = geom.distance(center, p)
-    # Generative model a-la feldman
-    f = np.exp(1*(np.dot(geom.normalize(center - p), -b)-1))/A
-    h = f
-    #return f
-
-    #h = f * np.exp(-0.5*(d/L0)**2)
-    #h = f * np.exp(-(d/L0)**2)
-
-    #h = f * np.exp(-d/(L0*lmult)) # The two seems to be important at
-
-    # Strain energy (potential) version
-    #f = max(0.0, np.dot(geom.normalize(center - p), -b))/A
-    #h = f * (max(0, L0-d) / L0)
-    return h
 
 
-    # fskel = Sd.fskel
-    # features = fskel.features
-
-    # disks = Sd.MA.graph['disks']
-
-    # r = features[c].r
-    # p = fskel.feature_point(c)
-    # b = fskel.feature_bisector(c)
-    # d = geom.distance(center, p)
-
-    # #h = ((max(0.0, 1+np.dot(geom.normalize(center - p), -b))/features[c].contact_length))/d #   *features[c].saliency*np.exp(-d/disks[fork].r)
-    # #
-    # #
-    # infl = np.exp(0.5*np.dot(geom.normalize(center - p), -b))
-    # h = (infl/features[c].contact_length) * np.exp(-d/disks[fork].r)
-    # #influence = np.exp(0.5*np.dot(geom.normalize(center - p), -b))
-    # #h = influence*features[c].saliency*np.exp(-d/disks[fork].r)
-    return h
-
-def get_influence_point_and_weights(Sd, fork, forkC, use_mean=False):
-    fskel = Sd.fskel
-
-    VW = defaultdict(lambda:0.0)
-    lig = set.union(*[fskel.ligature_vertices[c] for c in forkC])
-    for c in forkC: #[:2]: #[:1]:
-        lig = fskel.ligature_vertices[c]
-        p = fskel.feature_point(c)
-        b = fskel.feature_bisector(c)
-        #plut.draw_arrow(p + b*50, p, 'r', head_width=0.3)
-        # contact_to_ribs = fskel.contact_to_ribs[c]
-        # cVW = defaultdict(lambda:0.0)
-        # for i, v in contact_to_ribs:
-        #     w = concavity_significance(Sd, c, fork, fskel.vpos[v], 2, fskel.points[i])
-        #     cVW[v] = max(cVW[v], w)
-        # for v, w in cVW.items():
-        #     VW[v] += w
-
-        for v in lig:
-            w = concavity_significance(Sd, c, fork, fskel.vpos[v])
-            VW[v] += w
-            #plut.draw_line(p, fskel.vpos[v], 'k', alpha=0.25, linewidth=0.25)
-
-    W = np.array(list(VW.values()))
-    V = list(VW.keys())
-    pts = []
-    for v, w in zip(V, W):
-        #draw_vertex(fskel, v, cbar.color(w), 4)
-        pts.append(fskel.vpos[v])
-    W = W / np.sum(W)
-
-    if use_mean:
-        center = np.mean([fskel.feature_point(c) for c in forkC], axis=0)
-    else:
-        center = np.average(pts, axis=0, weights=W)
-
-    # WHAT THE FUCK WHY DOES THIS CONTINUE TO GET COMMENTED?????????
-    center = fskel.vpos[fork]
-    return center, pts, W
-
-def organize_concavities_and_splits(Sd, pie, forkC, split_keys):
+def concavity_histogram(Sd, pie, forkC): #, split_keys):
     forkC = list(forkC)
 
     fskel = Sd.fskel
     disks = Sd.MA.graph['disks']
     features = Sd.fskel.features
 
-    lines = []
-    rays = []
-    for c in forkC:
-        p = fskel.feature_point(c)
-        b = fskel.feature_bisector(c)
-        lines.append((p, p+b*50))
-        rays.append((p, b, features[c].r))
-
     fork = pie.fork
     forkp = disks[fork].center
-    center = forkp
-
-    # Average of maximum influence points for each ligature region
-    if len(forkC) > 2: # 1: #2:
-        center, V, W = get_influence_point_and_weights(Sd, fork, forkC)
-        #center = np.mean([fskel.feature_point(c) for c in forkC], axis=0)
-
-    else:
-        center = forkp
-
-    # maxpts = []
-    # for c in forkC:
-    #     lig = list(fskel.ligature_region(pie.incident_branches, set([c])))
-    #     influences = [concavity_influence_dot(Sd, c, disks[n].center) for n in lig]
-    #     maxpts.append(disks[lig[np.argmax(influences)]].center)
-    # center = np.mean(maxpts, axis=0)
-
-    # if forkC:
-    #     if False: #iso<0:
-    #         center = geom.intersect_lines(lines, 1., forkp)
-    #     else:
-    #         center = ray_intersection_gauss(rays, forkp, 0.25, 1.)
-
-
-
-    significance = [concavity_significance(Sd, c, fork, center) for c in forkC]
+    significance = [concavity_significance(Sd, c, fork, forkp) for c in forkC]
     best_c = None
-    best_key = None
 
     histogram = [0,0,0]
 
-    # print(significance)
     if forkC:
         best_c = forkC[np.argmax(significance)]
-
-        # Now also consider the concavities eventually assigned to splits
-        # TODO remove me...
-        # this should not be necessary as long as the split concavities are assigned to the same fork
         C = set(forkC)
-        for a, b in split_keys:
-            C.add(a)
-            C.add(b)
-
-        sectors = {}
         for i in range(3):
-            #continue
             for c in C:
                 res = pie.is_feature_in_sector(c, i)
                 if res:
-                    h = concavity_significance(Sd, c, fork, center)
+                    h = concavity_significance(Sd, c, fork, forkp)
                     histogram[i] = max(h, histogram[i])
-                    sectors[c] = i
 
         histogram = np.array(histogram)/np.sum(histogram)
 
-        # Examine saliency of splits
-        if split_keys:
-            split_saliencies = []
-            splits = Sd.splits
-            for a, b in split_keys:
-                s = spl.split_good_continuation(Sd, splits[pair(a,b)]) #score
-                split_saliencies.append(s * histogram[sectors[a]] * histogram[sectors[b]])
-            best_key = split_keys[np.argmax(split_saliencies)]
-
-    return histogram, best_c, best_key
+    return histogram, best_c #, best_key
 
 def guess_junction_config():
     '''
@@ -2990,7 +2723,7 @@ def guess_junction_config():
     All combinations of splits for
     '''
 
-def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histogram, add_junctionf, output={}):
+def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_junctionf, output={}):
     '''
     Detects all junction types, with the exception of crossings that have been detected previously.
     This is done with a two-stage procedure, which first distinguishes between topological (either T or Y), elbow, blunt, null
@@ -3013,12 +2746,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
     # For test least salient branch without considering T-junctions
     #saliency_alt = [branch_saliency_segmentation(Sd, branch, force_segmentation=True)[0] for branch in pie.incident_branches]
 
-    histogram, c, split_key = organize_concavities_and_splits(Sd, pie, forkC, split_keys)
-    if split_key is not None:
-        splits = [Sd.splits[split_key]]
-    else:
-        splits = []
-
+    histogram, c = concavity_histogram(Sd, pie, forkC) #, split_keys)
     splits = [Sd.splits[k] for k in split_keys]
     can_y = c is not None
 
@@ -3640,15 +3368,6 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, histo
 
 #     return jun  # junctions_and_scores[0][1]
 
-def concavity_histogram(Sd, pie, C, significances):
-    ''' Organises concavity significance into a histogram, with a bin for each sector produced by the fork'''
-    histogram = np.zeros(3)
-    for i in range(3):
-        for j, c in enumerate(C):
-            if pie.is_feature_in_sector(c, i):
-                histogram[i] = max(histogram[i], significances[j])
-    return histogram
-
 def preprocess_casa_null_junctions(Sd):
     def add_junction(fork, jun):
         Sd.junctions.append(jun)
@@ -3787,7 +3506,7 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
         else:
             c = None
 
-        histogram = concavity_histogram(Sd, pie, forkC, significances)
+        # histogram = concavity_histogram(Sd, pie, forkC, significances)
 
         #a, b = keys[np.argmax(split_saliencies)]c
         #with perf_timer('Testing junctions:') as tt:
@@ -3798,7 +3517,7 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
         candidate_split = keys
         # [pair(a,b)]
         jun = detect_other_junction(
-                rast, fork, pie, branch_saliencies, c, forkC, candidate_split, histogram, add_junction, output=output['junctions'][fork]
+                rast, fork, pie, branch_saliencies, c, forkC, candidate_split, add_junction, output=output['junctions'][fork]
                 )
 
         discard_C = set()
