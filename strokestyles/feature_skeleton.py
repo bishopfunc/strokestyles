@@ -1245,6 +1245,179 @@ class FeatureSkeleton:
 
         return C[i]
 
+    def draw_concavity_ribs(self, C, color_map={}):
+        MA = self.MA
+        features = MA.graph['features']
+        disks = MA.graph['disks']
+        points = MA.graph['points']
+        vpos = MA.graph['vpos']
+
+        for i, fi in enumerate(C):
+            if fi is None:
+                continue
+
+            f = features[fi]
+
+            ribs = self.contact_to_ribs[fi]
+            for i, n in ribs:
+                clr = 'k'
+                if n in color_map:
+                    clr = plut.default_color(color_map[n])
+                plut.draw_line(points[i], vpos[n], clr, alpha=0.75, linewidth=0.5)
+
+
+    def sector_concavities(self, pie, sector, debug_draw=False):
+        from scipy.stats import multivariate_normal
+        from autograff.gauss import gmm
+
+        def gmm_likelihood(mog, X):
+            Mu, Sigma, W = mog
+            m = len(W)
+            resp = np.zeros((len(X), m))
+            for k in range(m):
+                prior = W[k]
+                likelihood = multivariate_normal(Mu[k], Sigma[k]).pdf(X)
+                resp[:, k] = prior * likelihood
+            return resp
+
+        def find_gmm_disk(branch):
+            flexures = self.MA.graph['flexures']
+            for v in branch[1:]:
+                if v in flexures:
+                    m = flexures[v]
+                    #plut.draw_line(disks[v].center, self.feature_point(m), 'r', linestyle=':')
+                    break
+            return v
+
+        def disk_to_covariance(r, s):
+            ''' Create spherical covariance given a radius'''
+            return np.eye(2) * ((r * r)/(s*s))
+
+        # branches on the side of this sector
+        branches = pie.get_sector_adjacent_branches(sector)
+        if debug_draw:
+            for branch in branches:
+                fs.draw_branch(self.MA, branch, 'k', linewidth=1.5)
+
+        disks = self.disks
+        vpos = self.vpos
+        fork = pie.fork
+
+        # Concavities that are in sector and are part of an ligature region overlapping the branches
+        C = set()
+        invalid = set()
+        for v in sum(branches, []):
+            Cv = self.get_ligature_region_concavities_for_vertex(v)
+            for c in Cv:
+                if c in invalid:
+                    continue
+                if not pie.is_feature_in_sector(c, sector):
+                    invalid.add(c)
+                    continue
+                C.add(c)
+
+        # Construct GMM
+        a = find_gmm_disk(branches[0])
+        b = find_gmm_disk(branches[1])
+
+        Mu = np.array([ disks[fork].center,
+                        disks[a].center,
+                        disks[b].center])
+
+        R = [disks[fork].r, disks[a].r, disks[b].r]
+
+        cscale = 10 #max(R)/c_separation(Mu, 0.5) #2 # max(R)/c_separation(Mu, 3)
+        Sigma = np.array([disk_to_covariance(r, cscale) for r in R])
+        weights = np.ones(3)/3
+        mog = (Mu, Sigma, weights)
+
+        for i, n in enumerate([fork, a, b]):
+            plut.plot_gauss(Mu[i], disk_to_covariance(R[i], 2), color=plut.default_color(i), alpha=0.3)
+
+        C = list(C)
+        if not C:
+            return -1
+
+        # Ligature points and corresponding concavities
+        def ligature_points(c):
+            lig = self.ligature_vertices[c]
+            pts = [vpos[n] for n in lig]
+            return pts
+
+        X, Xc, Xn = [], [], []
+        for c in C:
+            lig = list(self.ligature_vertices[c])
+            pts = [vpos[n] for n in lig]
+            X += pts
+            Xn += lig
+            Xc += [c for _ in lig]
+
+        if debug_draw:
+            nc = 150
+            xx, yy = np.meshgrid(np.linspace(rect[0][0], rect[1][0], nc),
+                                np.linspace(rect[0][1], rect[1][1], nc))
+            xxx = np.array([xx.ravel(), yy.ravel()]).T
+            zz = gmm.gmm_sample_logprobabilities(mog, xxx)
+            zz = zz.reshape((nc,nc))
+            plt.contour(xx, yy, zz, 14, linewidths=0.15, alpha=0.5)
+
+        X = np.array(X)
+        P = gmm_likelihood(mog, X)
+        labels = gmm.gmm_predict(mog, X)
+
+        color_map = {}
+        for l, n in zip(labels, Xn):
+            color_map[n] = l
+
+        if debug_draw:
+            bar = plut.ColorBar(P)
+            for p, i in zip(X, labels):
+                plut.fill_circle(p, 7, plut.default_color(i), zorder=1000) #bar.color(d)) #
+            self.draw_concavity_ribs(C, color_map)
+
+        # Single point selection
+        Pfork = []
+        Cfork = []
+        pts = []
+        lik = []
+        # for p, label, c, x in zip(P, labels, Xc, X):
+        #     if label==0:
+        #         Pfork.append(((p[0]+1)/(np.sum(p)+3))) # Add-one (Laplace) smoothing
+        #         #Pfork.append(((p[0]))) #/(np.sum(p)+1e-15))) # Add-one (Laplace) smoothing
+        #         lik.append(p[0])
+        #         Cfork.append(c)
+        #         pts.append(x)
+
+        # multiple point
+        Cfork = set()
+        for label, c in zip(labels, Xc):
+            if label==0:
+                Cfork.add(c)
+        Cfork = list(Cfork)
+        for c in Cfork:
+            Xl = np.array(ligature_points(c))
+            L = gmm_likelihood(mog, Xl)[:,0]
+            Pfork.append(np.sum(np.log(L)))
+
+            #Cfork.append(c)
+        print(Pfork)
+        # Select best
+        best = -1
+        if Pfork:
+            ind = np.argmax(Pfork)
+            best = Cfork[ind]
+            #if debug_draw:
+            #    plut.fill_circle(pts[ind], 30, 'r')
+            #best = Cs[np.argmax(Cprob)]
+        for c in C:
+            if c==best:
+                clr = 'r'
+            else:
+                clr = np.ones(3)*0.5
+            if debug_draw:
+                plut.fill_circle(self.feature_point(c), 19, clr, zorder=2000)
+        return best
+
     def compute_ligatures_and_assignments(self):
         '''A ligature L(b, c, f) along a branch b with respect to a fork c and a concavity c
             Is the branch region going from the fork to any vertex that has a rib terminating in the concavity's
@@ -1271,35 +1444,8 @@ class FeatureSkeleton:
         disks = self.disks
         vpos = self.vpos
         forks = [n for n in MA.nodes() if MA.degree(n) > 2]
-        terminals = set([n for n in MA.nodes() if MA.degree(n) == 1])
 
         C = [fi for fi in range(len(features)) if features[fi].sign < 0]
-
-        from scipy.stats import multivariate_normal
-        from autograff.gauss import gmm
-
-        def gmm_likelihood(mog, X):
-            Mu, Sigma, W = mog
-            m = len(W)
-            resp = np.zeros((len(X), m))
-            for k in range(m):
-                prior = W[k]
-                likelihood = multivariate_normal(Mu[k], Sigma[k]).pdf(X)
-                resp[:, k] = prior * likelihood
-            return resp
-
-        def find_gmm_disk(branch):
-            flexures = self.MA.graph['flexures']
-            for v in branch[1:]:
-                if v in flexures:
-                    m = flexures[v]
-                    #plut.draw_line(disks[v].center, self.feature_point(m), 'r', linestyle=':')
-                    break
-            return v
-
-        def disk_to_covariance(r):
-            ''' Create spherical covariance given a radius'''
-            return np.eye(2) * ((r * r)/100)
 
         # Compute ligatures
         self.compute_ligature_regions()
@@ -1314,103 +1460,31 @@ class FeatureSkeleton:
         for i, (pie, fork) in enumerate(zip(pies, forks)):
             # Concavities that are in sector and are part of an ligature region overlapping the branches
             for j in range(3):
-                # branches on the side of this sector
-                branches = pie.get_sector_adjacent_branches(j)
-                C = set()
-                invalid = set()
-                for v in sum(branches, []):
-                    Cv = self.get_ligature_region_concavities_for_vertex(v)
-                    for c in Cv:
-                        if c in invalid:
-                            continue
-                        if not pie.is_feature_in_sector(c, j):
-                            invalid.add(c)
-                            continue
-                        C.add(c)
-                if not C:
+                c = self.sector_concavities(pie, j)
+                if c < 0:
                     continue
-
-                # Construct GMM
-                a = find_gmm_disk(branches[0])
-                b = find_gmm_disk(branches[1])
-                #a, b = branches[0][-1], branches[1][-1]
-
-                Mu = np.array([disks[fork].center,
-                                disks[a].center,
-                                disks[b].center])
-
-                R = [disks[fork].r, disks[a].r, disks[b].r]
-                Sigma = np.array([disk_to_covariance(r*1) for r in R])
-                weights = np.ones(3)/3
-                mog = (Mu, Sigma, weights)
-                #for i, n in enumerate([fork, a, b]):
-                #    plut.plot_gauss(Mu[i], Sigma[i], color=plut.default_color(i), alpha=0.3)
-
-                pC = []
-                dC = []
-                C = list(C)
-                X = []
-                Xc = []
-                for c in C:
-                    lig = self.ligature_vertices[c]
-                    pts = np.array([vpos[n] for n in lig])
-                    X += [vpos[n] for n in lig]
-                    Xc += [c for _ in lig]
-
-                X = np.array(X)
-                P = gmm_likelihood(mog, X)
-                #print(D0)
-                #print(P)
-                pC.append(np.max(P[:,0]))
-
-                labels = gmm.gmm_predict(mog, X)
-                #bar = plut.ColorBar(D0)
-                #for p, i in zip(X, labels):
-                #    plut.fill_circle(p, 6, plut.default_color(i), zorder=1000) #bar.color(d)) #
-
-                # Cluster all points
-                # If multiple points are assigned to
-                Pfork = []
-                Cfork = []
-                for p, label, c in zip(P, labels, Xc):
-                    if label==0:
-                        Pfork.append(p[0])
-                        Cfork.append(c)
-
-                if not Pfork:
-                    # Nothing to assign to this sector
-                    continue
-
-                # Most likely concavity
-                c = Cfork[np.argmax(Pfork)]
-                self.fork_concavities[fork].add(c)
-                self.concavity_forks[c].add(fork)
-
-                # for c in C:
-                #     if c==best:
-                #         clr = 'r'
-                #     else:
-                #         clr = np.ones(3)*0.5
-                #     plut.fill_circle(fskel.feature_point(c), 9, clr, zorder=2000)
 
                 # Set ligature segments for branches (starting at fork)
                 lig = self.ligature_vertices[c]
                 if not lig:
                     continue
 
-                for branch in branches:
-                    found = False
-                    for iv, n in enumerate(branch):
-                        if n in lig:
-                            found = True
-                            continue
-                        if found:
-                            break
-                    if not found:
+                self.fork_concavities[fork].add(c)
+                self.concavity_forks[c].add(fork)
+
+            for branch in pie.incident_branches:
+                found = False
+                for iv, n in enumerate(branch):
+                    if n in lig:
+                        found = True
                         continue
-                    ligature_segment = set(branch[:iv])
-                    bk = branch_key(branch)
-                    self.ligatures[(bk, c)] = ligature_segment
+                    if found:
+                        break
+                if not found:
+                    continue
+                ligature_segment = set(branch[:iv])
+                bk = branch_key(branch)
+                self.ligatures[(bk, c)] = ligature_segment
 
 
     def compute_ligatures(self):
