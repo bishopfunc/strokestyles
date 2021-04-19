@@ -92,7 +92,7 @@ def get_disqualified_hierarchy(Sd, branches):
         bids = traverse_disqualified_branches(Sd, b, Sd.branches)
         for bid in bids:
             if not bid in visited:
-                disqualified.append(Sd.paths.branches[bid])
+                disqualified.append(Sd.bid_to_branch[bid])
             visited.add(bid)
     return disqualified
 #endf
@@ -185,7 +185,7 @@ def blunt_tip(rast, fork, pie, saliency, c, forkC, splits, output={}):
     tip, r = get_tip_and_radius(Sd, disks[fork].center, disqualified, output)
 
     segments_and_hierarchy = [
-        Sd.paths.get_branch_segment_and_hierarchy(branch, output=output) for branch in branches
+        Sd.paths.get_branch_segment_and_hierarchy(Sd, branch, output=output) for branch in branches
     ]
     # Segment hierarchy before adjustments
     pre_segments = get_pre_segments(*segments_and_hierarchy)
@@ -196,7 +196,7 @@ def blunt_tip(rast, fork, pie, saliency, c, forkC, splits, output={}):
         disqualified_nodes |= set(traverse_without_topo_junctions(Sd, b))
     nodes |= disqualified_nodes
 
-    seg = segments_and_hierarchy[0][0][0]  # Sd.paths.get_branch_segment(branch)
+    seg = segments_and_hierarchy[0][0][0]  # Sd.paths.get_branch_segment(Sd, branch)
     _, _, pf, tf = Sd.paths.get_ligature_and_hermite_point(Sd, seg)
 
     pold = seg[0].p
@@ -311,7 +311,7 @@ def null_junction(rast, fork, pie, saliency, c, forkC, splits, output={}):
     other_branches = branches[1:]  # [branches[i] for i in I[1:]]
 
     segments_and_hierarchy = [
-        Sd.paths.get_branch_segment_and_hierarchy(branch, output=output) for branch in branches
+        Sd.paths.get_branch_segment_and_hierarchy(Sd, branch, output=output) for branch in branches
     ]
     # Segment hierarchy before adjustments
     pre_segments = get_pre_segments(*segments_and_hierarchy)
@@ -490,7 +490,7 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
             return invalid_junction('elb_sal')
 
     segments_and_hierarchy = [
-        Sd.paths.get_branch_segment_and_hierarchy(branch, output=output) for branch in branches
+        Sd.paths.get_branch_segment_and_hierarchy(Sd, branch, output=output) for branch in branches
     ]
     # Segment hierarchy before adjustments
     pre_segments = get_pre_segments(*segments_and_hierarchy)
@@ -499,7 +499,7 @@ def elbow(rast, fork, pie, saliency, c, forkC, splits, output={}):
     disqualified_nodes = set(traverse_without_topo_junctions(Sd, root_branch))
     nodes |= disqualified_nodes
 
-    # segments = [Sd.paths.get_branch_segment(branch) for branch in other_branches]
+    # segments = [Sd.paths.get_branch_segment(Sd, branch) for branch in other_branches]
     other_segments_and_hierarchy = [
         segments_and_hierarchy[i] for i in range(3) if i != iroot
     ]
@@ -775,13 +775,13 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
     # if not any_concavity_assigned_to_sectors(pie, other_sectors, Ca):
     #    return (loscore, None, {}, 'no_y_C')
     segments_and_hierarchy = [
-        Sd.paths.get_branch_segment_and_hierarchy(branch, output=output) for branch in branches
+        Sd.paths.get_branch_segment_and_hierarchy(Sd, branch, output=output) for branch in branches
     ]
     # Segment hierarchy before adjustments
     pre_segments = get_pre_segments(*segments_and_hierarchy)
 
     nodes = set.union(*[s[-1] for s in segments_and_hierarchy])
-    # segments = [Sd.paths.get_branch_segment(branch) for branch in other_branches]
+    # segments = [Sd.paths.get_branch_segment(Sd, branch) for branch in other_branches]
     other_segments_and_hierarchy = [
         segments_and_hierarchy[i] for i in range(3) if i != iroot
     ]
@@ -789,8 +789,8 @@ def Y_junctions(rast, kind, fork, pie, saliency, c, forkC, splits, output={}):
     root_seg = segments_and_hierarchy[iroot][0][0]
     other_segs = [s[0][0] for s in other_segments_and_hierarchy]
 
-    # root_seg = Sd.paths.get_branch_segment(root_branch)
-    # other_segs = [Sd.paths.get_branch_segment(branch) for branch in other_branches]
+    # root_seg = Sd.paths.get_branch_segment(Sd, root_branch)
+    # other_segs = [Sd.paths.get_branch_segment(Sd, branch) for branch in other_branches]
 
     # Tangents for concavity
     tangents = [t for t in Sd.fskel.feature_tangents[c]]
@@ -1273,7 +1273,7 @@ def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split,
     disqualified = []
 
     #brk()
-    protruding_seg_and_hierarchy = Sd.paths.get_branch_segment_and_hierarchy(
+    protruding_seg_and_hierarchy = Sd.paths.get_branch_segment_and_hierarchy(Sd,
         protruding_branch, output=output
     )
 
@@ -1283,7 +1283,7 @@ def T_junction(rast, fork, pie, saliency, c, forkC, split, output={}):  # split,
     #     protruding_seg = adjust_compound_segment(Sd, protruding_seg, split)
 
     host_segs_and_hierarchy = [
-        Sd.paths.get_branch_segment_and_hierarchy(branch, output=output) for branch in
+        Sd.paths.get_branch_segment_and_hierarchy(Sd, branch, output=output) for branch in
         host_branches ]
 
     pre_segments = get_pre_segments(protruding_seg_and_hierarchy, *host_segs_and_hierarchy)
@@ -1543,12 +1543,12 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
         intermediate_segments = []
 
     path = [seg_left] + intermediate_segments + [seg_right]
-    path = [Sd.paths.original_segment(seg) for seg in path]
+    path = [Sd.paths.original_segment(Sd, seg) for seg in path]
 
     seg_left = copy.deepcopy(seg_left)
     seg_right = copy.deepcopy(seg_right)
     intermediate = [copy.deepcopy(seg) for seg in intermediate_segments]
-    intermediate_orig = [Sd.paths.original_segment(seg) for seg in intermediate_segments]
+    intermediate_orig = [Sd.paths.original_segment(Sd, seg) for seg in intermediate_segments]
 
     t = np.linspace(0, 1, subd)
     l = geom.distance(pl, pr)

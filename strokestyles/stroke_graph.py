@@ -98,34 +98,12 @@ class PathDisk:
 
 class StrokeGraph:
     def __init__(self, Sd, branches):
-        self.Sd = Sd
-
-        self.branches = {}
-        for i, branch in enumerate(branches):
-            self.branches[BID(branch)] = branch
-
-        # precompute all branch lengths
-        # this will be used to compute shortest paths,
-        # since less branches does not mean a shorter path, see branch_path(..)
-        branch_lengths = {}
-        for branch in branches:
-            branch_lengths[BID(branch)] = Sd.branch_length(branch)
-
-        # Fork graph - to find paths along branches
-        self.fork_graph = nx.Graph()
-        for branch in branches:
-            self.fork_graph.add_node(BID(branch))
-            for n in [branch[0], branch[-1]]:
-                if Sd.MA.degree(n) > 2:
-                    bid = BID(branch)
-                    self.fork_graph.add_edge(bid, n, length=branch_lengths[bid])
-
         MA = Sd.MA
         disks = MA.graph["disks"]
         nodes = list(MA.nodes())
         self.cur_node = np.max(nodes)
 
-        # segment graph
+        # actual stroke graph of adjusted branches (here referred to as segments)
         self.G = nx.Graph()  # nodes are indices in self.segments
         # branch_id -> {segment_ids}
         self.branch_to_segments = defaultdict(set)
@@ -134,45 +112,46 @@ class StrokeGraph:
         # segment_id -> segment
         self.segments = []
 
+        for i, branch in enumerate(branches):
+            bid = BID(branch)
+            seg = self.segment_from_branch(Sd, branch)
+            self.G.add_node(i)
+            self.segments.append(seg)
+            self.branch_to_segments[bid].add(i)
+            self.segment_to_branch[i] = bid
+
         # multitraced segments can have multiple entries in branch_to_segments
         self.multitraced = set()
 
         # Disqualified branches are linked to path segments
         self.disqualified = defaultdict(set)
+        # Branches/segments already processed by junctions
+        self.grouped = set()
         # grouped branches, directed to handle loops
         self.grouped_directed = set()
 
-        # Create single segments (no forks no junctions)
-        for n in self.fork_graph.nodes():
-            if self.fork_graph.degree(n) == 0:
-                branch = self.branches[n]
-                self.set_segment(self.segment_from_branch(branch))
+        # # Create single segments (no forks no junctions)
+        # for n in Sd.fork_graph.nodes():
+        #     if self.fork_graph.degree(n) == 0:
+        #         branch = self.branches[n]
+        #         self.set_segment(self.segment_from_branch(branch))
 
         self.disqualified_nodes = set()
         # All disqualified branches, by ID
         self.disqualified_branches = set()
     # endf
 
-    def original_segment(self, seg):
+    def copy(self):
+        return copy.deepcopy(self)
+
+    def original_segment(self, Sd, seg):
         ''' Convert a segment to its original branch form'''
         branch = [p.n for p in seg]
-        return self.segment_from_branch(branch)
-
-    def branch_path(self, ba, bb):
-        na = BID(ba)
-        nb = BID(bb)
-        if not self.fork_graph.has_node(na) or not self.fork_graph.has_node(nb):
-            debug_print("No node in fork graph")
-            return []
-
-        # Weight the shortest path by branch length
-        # (see Hanzi 38409, and label_crossings(..), for an example where num nodes breaks)
-        path = nx.shortest_path(self.fork_graph, na, nb, weight='length')
-        return [self.branches[n] for n in path if type(n) == frozenset]
+        return self.segment_from_branch(Sd, branch)
 
     def is_segment_visited(self, seg):
         ''' Returns if a segment has been visited/adjuested by a labelled junction'''
-        return segment_to_bid(seg) in self.branch_to_segments
+        return segment_to_bid(seg) in self.grouped #self.branch_to_segments
 
     def is_branch_grouped(self, branch):
         return (
@@ -222,6 +201,8 @@ class StrokeGraph:
     def set_segment(self, seg):
         """Adds or replaces a path segment"""
         self.grouped_directed.add(segment_to_branch_key(seg))
+        self.grouped.add(segment_to_bid(seg))
+
         # Branch id for segment
         bid = segment_to_bid(seg)
         # If the branch is multitraced
@@ -240,16 +221,16 @@ class StrokeGraph:
         self.segment_to_branch[sid] = bid
         return sid
 
-    def segment_from_branch(self, branch):
-        disks = self.Sd.MA.graph["disks"]
+    def segment_from_branch(self, Sd, branch):
+        disks = Sd.MA.graph["disks"]
         return [PathDisk(disks[n].center, disks[n].r, n) for n in branch]
 
-    def get_branch_segment(self, branch):
+    def get_branch_segment(self, Sd, branch):
         bid = BID(branch)
         # if bid in self.multitraced or not BID(branch) in self.branch_to_segments:
         if not BID(branch) in self.branch_to_segments:
             # Note we ignore any modification applied to multitraced segments
-            seg = self.segment_from_branch(branch)
+            seg = self.segment_from_branch(Sd, branch)
             return seg
 
         seg = copy.deepcopy(self.segments[self.branch_to_segment_id(bid)])
@@ -281,7 +262,7 @@ class StrokeGraph:
 
         return segs
 
-    def reorient_segments(self, segs, branch=None, stop_at_flexure=0):
+    def reorient_segments(self, Sd, segs, branch=None, stop_at_flexure=0):
         # First segment
         seg = segs[0]
 
@@ -295,9 +276,9 @@ class StrokeGraph:
         def stop_cond(seg):
             if not stop_at_flexure:
                 return False
-            if seg[0].n in self.Sd.elbows:
+            if seg[0].n in Sd.elbows:
                 return True
-            if stop_at_flexure > 1 and seg[0].n in self.Sd.null:
+            if stop_at_flexure > 1 and seg[0].n in Sd.null:
                 return True
             return False
 
@@ -329,21 +310,21 @@ class StrokeGraph:
             oriented.append(seg)
         return oriented
 
-    def get_nodes_for_segment_ids(self, ids, disqualified=[]):
+    def get_nodes_for_segment_ids(self, Sd, ids, disqualified=[]):
         nodes = set()
         visited = set()
         for s in ids:
             bid = self.segment_to_branch[s]
-            nodes |= set(self.branches[bid])
+            nodes |= set(Sd.bid_to_branch[bid])
             if s in self.disqualified:
                 for bid in self.disqualified[s]:
                     if not bid in visited:
-                        disqualified.append(self.branches[bid])
+                        disqualified.append(Sd.bid_to_branch[bid])
                         visited.add(bid)
-                    nodes |= set(self.branches[bid])
+                    nodes |= set(Sd.bid_to_branch[bid])
         return nodes
 
-    def get_branch_segment_and_hierarchy(self, branch, output={}):
+    def get_branch_segment_and_hierarchy(self, Sd, branch, output={}):
         ''' Returns a hierarchy of segments and the MA nodes traced by these.
         The hierarchy starts from the segment traced by the given branch.
         If the segment does not exist returns a dummy segment and the corresponding nodes.
@@ -355,7 +336,7 @@ class StrokeGraph:
 
         # Segment does not exist, create a dummy one and return
         if bid not in self.branch_to_segments:
-            seg = self.segment_from_branch(branch)
+            seg = self.segment_from_branch(Sd, branch)
             output['hierarchy'].append({
             'segs':[copy.deepcopy(seg)],
                 'branches':[branch],
@@ -372,7 +353,7 @@ class StrokeGraph:
             segs.append(copy.deepcopy(self.segments[s]))
 
         # Usually we terminate the hierarchy at any elbow
-        segs = self.reorient_segments(segs, branch, stop_at_flexure=1)
+        segs = self.reorient_segments(Sd, segs, branch, stop_at_flexure=1)
 
         # But in the case of loops, we need to terminate early, otherwise the stroke
         # will be repeated twice which can lead to problems (Only in the case of smoothing).
@@ -380,15 +361,15 @@ class StrokeGraph:
         # A loop is esily detected once that path has been ordered, since it will begin and end with the same node
         # if segs[0][0].n == segs[-1][-1].n:
         #     brk()
-        #     segs = self.reorient_segments(segs, branch, stop_at_flexure=2)
+        #     segs = self.reorient_segments(Sd, segs, branch, stop_at_flexure=2)
 
         # This also gives us any disqualified segment along the path
         disqualified = []
-        nodes = self.get_nodes_for_segment_ids(seg_ids[: len(segs)], disqualified)
+        nodes = self.get_nodes_for_segment_ids(Sd, seg_ids[: len(segs)], disqualified)
 
         output['hierarchy'].append({
             'segs':[copy.deepcopy(seg) for seg in segs],
-            'branches':[self.branches[segment_to_bid(seg)] for seg in segs],
+            'branches':[Sd.bid_to_branch[segment_to_bid(seg)] for seg in segs],
             'disqualified':disqualified})
 
         return segs, nodes
@@ -411,11 +392,11 @@ class StrokeGraph:
             if bid in self.multitraced:
                 self.multitraced.remove(bid)
 
-    def disqualify(self, seg, branches, keep=[]):
+    def disqualify(self, Sd, seg, branches, keep=[]):
         # Branches that are part of a crossing cannot be disqualified
         # (In)sanity check. This is already done in traverse_without_topo_junctions
         # TODO assert.
-        branches = [b for b in branches if not self.Sd.is_branch_protruding_from_crossing(b)]
+        branches = [b for b in branches if not Sd.is_branch_protruding_from_crossing(b)]
 
         for br in branches:
             self.grouped_directed.add(fs.branch_key(br))
@@ -433,8 +414,8 @@ class StrokeGraph:
         # Do not mark topological junction forks
         # as disqualified
         for br in branches:
-            if br[0] in self.Sd.junction_map:
-                for j in self.Sd.junction_map[br[0]]:
+            if br[0] in Sd.junction_map:
+                for j in Sd.junction_map[br[0]]:
                     if jn.is_topological(j):
                         if br[0] in self.disqualified_nodes:
                             self.disqualified_nodes.remove(br[0])
@@ -462,11 +443,11 @@ class StrokeGraph:
             )
 
     def get_ligature_and_hermite_point(self, Sd, segment, C=set(), consider_forks=False):
-        MA = self.Sd.MA
+        MA = Sd.MA
         vpos = MA.graph["vpos"]
         branch = [p.n for p in segment]
         ligature_inds, non_ligature_inds = fs.ligature_and_non_ligature_segments(
-            self.Sd, branch, C, consider_fork=consider_forks, get_indices=True
+            Sd, branch, C, consider_fork=consider_forks, get_indices=True
         )
         # if not ligature_inds:
         #    ligature_inds, non_ligature_inds = ligature_and_non_ligature_segments(self.Sd, branch, C, consider_fork=True, get_indices=True)
@@ -485,7 +466,7 @@ class StrokeGraph:
         subsegment = [segment[i] for i in non_ligature_inds]
         if len(subsegment) > 2:
             P = np.array([p.p for p in subsegment]).T
-            T = tangent_cover(P, self.Sd.fskel.get_sleeve_tolerance(), False)
+            T = tangent_cover(P, Sd.fskel.get_sleeve_tolerance(), False)
             p = P[:, 0]
             t = T[0]
         else:
@@ -512,33 +493,33 @@ class StrokeGraph:
             if s1 != s2:
                 self.G.add_edge(s1, s2)
 
-    def draw_paths_plt(self, linewidth=3.0, alpha=1, only=set()):
+    def draw_paths_plt(self, Sd, linewidth=3.0, alpha=1, only=set()):
         comps = list(connected_component_subgraphs(self.G))
         for i, comp in enumerate(comps):
             clr = plut.default_color(i)
             for si in comp.nodes():
                 dp.draw_path_segment(
-                    self.Sd, self.segments[si], clr, linewidth=linewidth, alpha=alpha
+                    Sd, self.segments[si], clr, linewidth=linewidth, alpha=alpha
                 )
 
-    def debug_paths_plt(self, linewidth=2.0, alpha=1, only=set()):
+    def debug_paths_plt(self, Sd, linewidth=2.0, alpha=1, only=set()):
         plt.clf()
         plut.figure(3, 3)
-        self.Sd.draw_shape_and_skeleton(skel_alpha=0.25)
+        Sd.draw_shape_and_skeleton(skel_alpha=0.25)
         self.draw_paths(linewidth, alpha, only)
         plut.show()
 
     # endf
 
-    def sort_nodes_top_left(self, candidate_nodes):
-        MA = self.Sd.MA
+    def sort_nodes_top_left(self, Sd, candidate_nodes):
+        MA = Sd.MA
         disks = MA.graph["disks"]
         pos = {n: disks[n].center for n in candidate_nodes}
         candidate_nodes = sorted(candidate_nodes, key=lambda n: pos[n][0] + pos[n][1])
         n = candidate_nodes[0]
         return n
 
-    def find_path(self, comp):
+    def find_path(self, Sd, comp):
         if len(comp) == 1:
             return [n for n in comp.nodes()]
 
@@ -552,21 +533,21 @@ class StrokeGraph:
             candidate_elbows = [
                 n
                 for n in nodes
-                if n in self.Sd.elbows
+                if n in Sd.elbows
             ]
             if candidate_elbows:
-                start_node = self.sort_nodes_top_left(candidate_elbows)
+                start_node = self.sort_nodes_top_left(Sd, candidate_elbows)
             else:
                 # No elbows, use NULL junctions as candidate flexures
                 candidate_flexures = [
                     n
                     for n in nodes
-                    if n in self.Sd.null
+                    if n in Sd.null
                 ]
                 if candidate_flexures:
-                    start_node = self.sort_nodes_top_left(candidate_flexures)
+                    start_node = self.sort_nodes_top_left(Sd, candidate_flexures)
                 else:
-                    start_node = self.sort_nodes_top_left(list(nodes.keys()))
+                    start_node = self.sort_nodes_top_left(Sd, list(nodes.keys()))
             start = nodes[start_node][0]
         else:
             start = ends[0]
@@ -575,7 +556,7 @@ class StrokeGraph:
         path = traverse_directed_nodes(comp, start, next)
         return path
 
-    def path_with_replacements(self, segs, replacements=[]):
+    def path_with_replacements(self, Sd, segs, replacements=[]):
         ids = {segment_to_bid(seg): seg for seg in replacements}
         segs = [
             seg if not segment_to_bid(seg) in ids else ids[segment_to_bid(seg)]
@@ -583,40 +564,40 @@ class StrokeGraph:
         ]
         if cfg.rasterize_disjoint_segments:
             return segs
-        segs = self.reorient_segments(segs)
+        segs = self.reorient_segments(Sd, segs)
         return segments_to_path(segs)
 
-    def get_paths(self):
+    def get_paths(self, Sd):
         comps = list(connected_component_subgraphs(self.G))
         paths = []
         for comp in comps:
-            path = self.find_path(comp)
-            segs = self.reorient_segments([self.segments[sid] for sid in path])
+            path = self.find_path(Sd, comp)
+            segs = self.reorient_segments(Sd, [self.segments[sid] for sid in path])
             path = segments_to_path(segs)
             paths.append(path)
         return paths
 
-    def get_piecewise_segments(self, path):
-        segs = self.reorient_segments([self.segments[sid] for sid in path])
+    def get_piecewise_segments(self, Sd, path):
+        segs = self.reorient_segments(Sd, [self.segments[sid] for sid in path])
         pieces = [[segs[0]]]
         for seg in segs[1:]:
             if (
-                seg[0].n in self.Sd.elbows
+                seg[0].n in Sd.elbows
             ):
                 pieces.append([seg])
             else:
                 pieces[-1].append(seg)
         return pieces
 
-    def discard_glue_paths(self):
+    def discard_glue_paths(self, Sd):
         ''' After segmentations, some paths can remain that only cover the multitraced branches of crossings
         and Y-junctions these should be removed to finalise segmentation'''
         comps = list(connected_component_subgraphs(self.G))
         discarded = set()
         for comp in comps:
             ids = list(comp.nodes())
-            nodes = self.get_nodes_for_segment_ids(ids)
-            if not nodes - self.Sd.crossing_glue:
+            nodes = self.get_nodes_for_segment_ids(Sd, ids)
+            if not nodes - Sd.crossing_glue:
                 discarded |= set(ids)
 
         for n in self.G.nodes():
@@ -627,48 +608,48 @@ class StrokeGraph:
         for sid in discarded:
             remove_node_safe(self.G, sid)
 
-    def get_scaffolds(self):
+    def get_scaffolds(self, Sd):
         comps = list(connected_component_subgraphs(self.G))
         scaffolds = []
         for i, comp in enumerate(comps):
             branches = []
             for s in comp.nodes():
-                branch = self.branches[self.segment_to_branch[s]]
+                branch = Sd.bid_to_branch[self.segment_to_branch[s]]
                 branches.append(list(branch))
                 if s in self.disqualified:
                     for bd in self.disqualified[s]:
-                        branches.append(list(self.branches[bd]))
+                        branches.append(list(Sd.bid_to_branch[bd]))
             scaffolds.append(branches)
         return scaffolds
 
-    def draw_scaffold(self, linewidth=2.0, alpha=1, ioffset=1):
+    def draw_scaffold(self, Sd, linewidth=2.0, alpha=1, ioffset=1):
         comps = list(connected_component_subgraphs(self.G))
         if not comps:
-            for i, branch in enumerate(self.Sd.branches):
+            for i, branch in enumerate(Sd.branches):
                 clr = plut.default_color(i + ioffset)
-                dp.draw_branch(self.Sd, branch, clr, linewidth=linewidth)
+                dp.draw_branch(Sd, branch, clr, linewidth=linewidth)
             return
 
         for i, comp in enumerate(comps):
             clr = plut.default_color(i + ioffset)
             for s in comp.nodes():
-                branch = self.branches[self.segment_to_branch[s]]
-                dp.draw_branch(self.Sd, branch, clr, linewidth=linewidth)
+                branch = Sd.bid_to_branch[self.segment_to_branch[s]]
+                dp.draw_branch(Sd, branch, clr, linewidth=linewidth)
                 if s in self.disqualified:
                     for bd in self.disqualified[s]:
 
                         dp.draw_branch(
-                            self.Sd,
-                            self.branches[bd],
+                            Sd,
+                            Sd.bid_to_branch[bd],
                             clr,
                             linewidth=linewidth,
                             linestyle=":",
                         )
 
-    def draw_paths(self, linewidth=1.0, alpha=0.8, smooth=0, path_smooth=None, ioffset=0, color=None):
+    def draw_paths(self, Sd, linewidth=1.0, alpha=0.8, smooth=0, path_smooth=None, ioffset=0, color=None):
         from strokestyles.disk_rasterizer import DiskRasterizer
 
-        rast = DiskRasterizer(self.Sd, raster_size=1024)
+        rast = DiskRasterizer(Sd, raster_size=1024)
         inv_mat = np.linalg.inv(rast.mat)
         comps = list(connected_component_subgraphs(self.G))
         k = 0
@@ -681,8 +662,8 @@ class StrokeGraph:
                 white = np.ones(3)
                 clr = np.clip(clr + (white - clr) * (-0.4), 0, 1)
                 alpha = 1
-            path = self.find_path(comp)
-            pieces = self.get_piecewise_segments(path)
+            path = self.find_path(Sd, comp)
+            pieces = self.get_piecewise_segments(Sd, path)
             Ps = []
             for segs in pieces:
                 # clr = plut.default_color(k)
@@ -709,10 +690,10 @@ class StrokeGraph:
                 Ps, 'k', closed=False, linewidth=linewidth
             ) #np.array(clr) * 0.5
 
-    def debug_paths(self, linewidth=2.0, alpha=1, smooth=0, only=set()):
+    def debug_paths(self, Sd, linewidth=2.0, alpha=1, smooth=0, only=set()):
         plt.clf()
         plut.figure(3, 3)
-        self.Sd.draw_shape_and_skeleton(skel_alpha=0.25)
+        Sd.draw_shape_and_skeleton(skel_alpha=0.25)
         self.draw_paths(linewidth, alpha, smooth)
         plut.show()
     # endf
@@ -721,8 +702,8 @@ class StrokeGraph:
 def draw_adjusted_branch_path(Sd, branch_i, branch_j, adjust=True, CC=[]):
     ''' Draws the (optionally: adjust) path connecting branch_i to branch_j'''
     import strokestyles.junctions as jn
-    branches = [branch_i] + Sd.paths.branch_path(branch_i, branch_j)[1:-1] + [branch_j]
-    segs = [Sd.paths.get_branch_segment(branch) for branch in branches]
+    branches = [branch_i] + Sd.branch_path(branch_i, branch_j)[1:-1] + [branch_j]
+    segs = [Sd.paths.get_branch_segment(Sd, branch) for branch in branches]
     if not CC:
 
         C = (Sd.fork_concavities(branches[0][0]) |

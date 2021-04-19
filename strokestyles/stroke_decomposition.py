@@ -426,9 +426,9 @@ def splits_association(Sd, H, si, sj, debug_draw=False):
 # endf
 
 def create_crossing_path(Sd, split_i, split_j, branch_path, multitraced, output={}):
-    crossing_path = [Sd.paths.get_branch_segment(b) for b in branch_path]
-    seg_i = Sd.paths.get_branch_segment(split_i.protruding)
-    seg_j = Sd.paths.get_branch_segment(split_j.protruding)
+    crossing_path = [Sd.paths.get_branch_segment(Sd, b) for b in branch_path]
+    seg_i = Sd.paths.get_branch_segment(Sd, split_i.protruding)
+    seg_j = Sd.paths.get_branch_segment(Sd, split_j.protruding)
     seg_i, crossing_path, seg_j = jn.adjust_crossing_path(
         Sd, seg_i, crossing_path, seg_j, split_i, split_j, output
     )
@@ -443,9 +443,9 @@ def create_crossing_path(Sd, split_i, split_j, branch_path, multitraced, output=
     # Sd.paths.add_crossing(path)
 
     # if len(A) > 1:
-    #     Sd.paths.disqualify(seg_i, A[1:])
+    #     Sd.paths.disqualify(Sd, seg_i, A[1:])
     # if len(B) > 1:
-    #     Sd.paths.disqualify(seg_i, B[1:])
+    #     Sd.paths.disqualify(Sd, seg_i, B[1:])
 
 
 def reorient_branch_sequence(branches, start):
@@ -627,7 +627,7 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
         branch_j = split_j.protruding
 
         # Create resulting path
-        branches = Sd.paths.branch_path(branch_i, branch_j)[1:-1]
+        branches = Sd.branch_path(branch_i, branch_j)[1:-1]
         glue = set(sum(branches, []))
 
         crossing_glue |= glue
@@ -776,8 +776,8 @@ def post_label_crossings(Sd, output={}):
         id_j = Sd.paths.branch_to_segment_id(BID(Ts[j].data['host_branches'][0]))
         if not (stroke_groups[id_i] & stroke_groups[id_j]):
             continue
-        seg_i = Sd.paths.get_branch_segment(Ts[i].data['protruding_branch'])
-        seg_j = Sd.paths.get_branch_segment(Ts[j].data['protruding_branch'])
+        seg_i = Sd.paths.get_branch_segment(Sd, Ts[i].data['protruding_branch'])
+        seg_j = Sd.paths.get_branch_segment(Sd, Ts[j].data['protruding_branch'])
         d = geom.distance(seg_i[0].p, seg_j[0].p)
         fork_i, = Ts[i].forks
         fork_j, = Ts[j].forks
@@ -1039,7 +1039,7 @@ def label_crossings_old(Sd, all_forks, debug_draw=False, step_data={}, output={}
         branch_j = split_j.protruding
 
         # Create resulting path
-        branches = Sd.paths.branch_path(branch_i, branch_j)[1:-1]
+        branches = Sd.branch_path(branch_i, branch_j)[1:-1]
         glue = set(sum(branches, []))
 
         # The crossing path should not cover any previously identified protrusion
@@ -1371,7 +1371,7 @@ def label_crossings_old(Sd, all_forks, debug_draw=False, step_data={}, output={}
 #         branch_j = split_j.protruding
 
 #         # Create resulting path
-#         branches = Sd.paths.branch_path(branch_i, branch_j)[1:-1]
+#         branches = Sd.branch_path(branch_i, branch_j)[1:-1]
 #         glue = set(sum(branches, []))
 
 #         # The crossing path should not cover any previously identified protrusion
@@ -1753,7 +1753,7 @@ def sort_ccw(pts):
     return [pts[i] for i in I]
 
 def disqualify_hierarchy(Sd, forks, seg, branches, output={}):
-    Sd.paths.disqualify(seg, branches, keep=[seg[0].n])
+    Sd.paths.disqualify(Sd, seg, branches, keep=[seg[0].n])
 
     for b in branches:
         if not b[0] in forks:
@@ -1819,7 +1819,7 @@ def other_junction_paths(Sd, jun, segments):
 
     elif jun.kind == "elbow":
         # Sd.paths.connect_segments(*segments) #["segs"])
-        # Sd.paths.disqualify(segments['segs'][0], jun.data['disqualified'])
+        # Sd.paths.disqualify(Sd, segments['segs'][0], jun.data['disqualified'])
         Sd.paths.set_segment(segments[0])
         Sd.paths.set_segment(segments[1])
         disqualify_hierarchy(Sd, jun.forks, segments[0], jun.data["disqualified"])
@@ -1828,7 +1828,7 @@ def other_junction_paths(Sd, jun, segments):
     elif jun.kind == "null":
         Sd.paths.connect_segments(*segments) #["segs"])
         disqualify_hierarchy(Sd, jun.forks, segments[0], jun.data['disqualified'])
-        #Sd.paths.disqualify(segments["segs"][0], jun.data["disqualified"])
+        #Sd.paths.disqualify(Sd, segments["segs"][0], jun.data["disqualified"])
         #Sd.paths.singletrace_segments(segments["segs"])
     elif jun.kind == "blunt":
         Sd.paths.set_segment(segments[0]) #["seg"])
@@ -3556,7 +3556,7 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
         parsed_forks.add(fork)
         parsed_forks = parsed_forks | Sd.paths.disqualified_nodes
 
-    Sd.paths.discard_glue_paths()
+    Sd.paths.discard_glue_paths(Sd)
     return set()
 #endf
 
@@ -3636,7 +3636,7 @@ class Collapsed:
         # Adjust segment
         a, b = split.C
         pa, pb = Sd.fskel.feature_point(a), Sd.fskel.feature_point(b)
-        protruding_seg = Sd.paths.get_branch_segment(protruding)
+        protruding_seg = Sd.paths.get_branch_segment(Sd, protruding)
         protruding_seg[0].p = (pa + pb) / 2
         protruding_seg[0].r = geom.distance(pa, pb) / 2
         #_, tip = get_tips(Sd, split.branches)
@@ -3647,7 +3647,7 @@ class Collapsed:
         Sd.paths.set_segment(protruding_seg)
 
         # Disqualify
-        Sd.paths.disqualify(protruding_seg, disqualified_branches, keep=[split.protruding[0]])
+        Sd.paths.disqualify(Sd, protruding_seg, disqualified_branches, keep=[split.protruding[0]])
 
 
     def get_fork_group(self, fork):
@@ -3667,7 +3667,7 @@ class Collapsed:
                 self.collapse_compound_split(split)
 
 
-class StrokeDecomposition:
+class StrokeDecomposition(fs.HasMA):
     """Performs junction analyisis and stroke grouping.
     Splits are computed here also
     """
@@ -3704,6 +3704,28 @@ class StrokeDecomposition:
         self.collapsed = Collapsed(self)
 
         self.visited_concavities = set()
+
+        # Map branch ids to branches (undirected)
+        self.bid_to_branch = {}
+        for i, branch in enumerate(self.branches):
+            self.bid_to_branch[BID(branch)] = branch
+
+        # precompute all branch lengths
+        # this will be used to compute shortest paths,
+        # since less branches does not mean a shorter path, see branch_path(..)
+        self.branch_lengths = {}
+        for branch in self.branches:
+            self.branch_lengths[BID(branch)] = geom.chord_length(branch_contour(branch, fskel.vpos))
+
+        # Fork graph - used internally to find paths along branches
+        self.fork_graph = nx.Graph()
+        for branch in self.branches:
+            self.fork_graph.add_node(BID(branch))
+            for n in [branch[0], branch[-1]]:
+                if self.MA.degree(n) > 2:
+                    bid = BID(branch)
+                    self.fork_graph.add_edge(bid, n, length=self.branch_lengths[bid])
+
     # endf
 
     @property
@@ -3762,10 +3784,20 @@ class StrokeDecomposition:
         return C
 
     def branch_length(self, branch):
-        fskel = self.fskel
-        vpos = fskel.MA.graph["vpos"]
-        P = branch_contour(branch, vpos)
-        return geom.chord_length(P)
+        return self.branch_lengths[BID(branch)]
+
+    def branch_path(self, ba, bb):
+        ''' Finds a path in MA between branch ba and branh bb'''
+        na = BID(ba)
+        nb = BID(bb)
+        if not self.fork_graph.has_node(na) or not self.fork_graph.has_node(nb):
+            debug_print("No node in fork graph")
+            return []
+
+        # Weight the shortest path by branch length
+        # (see Hanzi 38409, and label_crossings(..), for an example where num nodes breaks)
+        path = nx.shortest_path(self.fork_graph, na, nb, weight='length')
+        return [self.bid_to_branch[n] for n in path if type(n) == frozenset]
 
     def is_branch_protruding_from_crossing(self, branch):
         return fs.branch_key(branch) in self.crossing_branches
@@ -3776,15 +3808,12 @@ class StrokeDecomposition:
         if not set(branch) - self.crossing_glue:
             return True
         return False
-    # endf
 
     def junction_types_for_fork(self, f):
         """ Return junction types for a given fork"""
         if not f in self.junction_map:
             return set()
         return set([jun.kind for jun in self.junction_map[f]])
-
-    # endf
 
     def find_tip_T_junction(self, branch):
         '''Search for a T-junction that has a protruding branch emanating in the

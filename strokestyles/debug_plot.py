@@ -65,11 +65,11 @@ def junction_plot(Sd, kind, *args):
     if 'ma' in kind:
 
         casa.draw_shape_and_skeleton(Sd.MA, draw_features=False)
-        #Sd.paths.draw_paths(alpha=0.5, smooth=1)
+        #Sd.paths.draw_paths(Sd, alpha=0.5, smooth=1)
         plut.show(axis_limits=rect)
     elif 'sc' in kind:
         casa.draw_shape_and_skeleton(Sd.MA, features=False)
-        Sd.paths.draw_scaffold(linewidth=2.5, ioffset=ioffset)
+        Sd.paths.draw_scaffold(Sd, linewidth=2.5, ioffset=ioffset)
         plut.show(axis_limits=rect)
     elif 'y' in kind:
         casa.draw_shape_and_skeleton(Sd.MA, features=False)
@@ -93,7 +93,7 @@ def junction_plot(Sd, kind, *args):
     elif 's' in kind:
         casa.draw_shape_and_skeleton(Sd.MA, features=False, skel_alpha=0.3)
         Sd.paths.draw_fake_segments()
-        Sd.paths.draw_paths(alpha=0.5, linewidth=2, smooth=1., path_smooth=None, ioffset=ioffset)
+        Sd.paths.draw_paths(Sd, alpha=0.5, linewidth=2, smooth=1., path_smooth=None, ioffset=ioffset)
         Sd.draw_junctions()
         plut.show(axis_limits=rect)
 
@@ -101,8 +101,8 @@ def junction_plot(Sd, kind, *args):
 def draw_path_ligatures(Sd, branch_i, branch_j, draw_radii=False):
     ''' Draws the ligatures for branch_i and branch_j, together with tangents
     and the intermediate connecting (branch) path'''
-    branches = [branch_i] + Sd.paths.branch_path(branch_i, branch_j)[1:-1] + [branch_j]
-    segs = [Sd.paths.get_branch_segment(branch) for branch in branches]
+    branches = [branch_i] + Sd.branch_path(branch_i, branch_j)[1:-1] + [branch_j]
+    segs = [Sd.paths.get_branch_segment(Sd, branch) for branch in branches]
     C = (sd.fork_concavities(Sd, branches[0][0]) |
          sd.fork_concavities(Sd, branches[-1][0]))
     #for i, branch in enumerate(branches):
@@ -147,7 +147,7 @@ def draw_initial_segments(Sd, alpha=0.8):
     rast = sd.DiskRasterizer(Sd, raster_size=1024)
     branch_colors = get_branch_colors(Sd)
     for i, b in enumerate(Sd.branches):
-        seg = Sd.paths.get_branch_segment(b)
+        seg = Sd.paths.get_branch_segment(Sd, b)
         color = branch_colors[sd.BID(b)] #plut.default_color(i)
         area = rast.branch_area(b)
         zorder = -len(b) #np.random.randint(0, 1000) #-len(b)
@@ -509,7 +509,7 @@ class OutputDraw:
     def draw_paths(self, kind,  Sd, output, key, index=0):
         output = output['junctions'][key][kind]
         Sd.draw_shape_and_skeleton(draw_features=False)
-        Sd.paths.draw_paths(alpha=0.5)
+        Sd.paths.draw_paths(Sd, alpha=0.5)
 
     def draw_rast(self, kind,  Sd, output, key, index=0):
 
@@ -565,7 +565,7 @@ class OutputDraw:
                 if mask is not None:
                     plut.stroke_shape(mask, 'k', linewidth=0.5, linestyle=':')
 
-        #Sd.paths.draw_paths(alpha=0.5)
+        #Sd.paths.draw_paths(Sd, alpha=0.5)
 
 
 #%%

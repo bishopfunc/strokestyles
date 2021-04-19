@@ -47,8 +47,10 @@ def parse(fname=default_file):
     ##########
     
     #def parse():
-    print("Parsing arguments")
+
     args_cfg = args.parse_args()
+    # Would be nice to quickly parse fonts here, e.g.
+    # strokify.py "Old London" ABC
     config.setup_cfg(args_cfg)
     config.cfg.loaded = True
 
