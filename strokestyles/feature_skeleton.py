@@ -763,7 +763,29 @@ def concavity_significance(fskel, c, fork, center, lmult=1, p=None):
     # h = f * (max(0, L0-d) / L0)
     return h #/(len(fskel.features[c].contact_inds))
 
-class FeatureSkeleton:
+class HasMA(object):
+    @property
+    def disks(self):
+        return self.MA.graph['disks']
+
+    @property
+    def points(self):
+        return self.MA.graph['points']
+
+    @property
+    def vpos(self):
+        return self.MA.graph['vpos']
+
+    @property
+    def features(self):
+        return self.MA.graph['features']
+
+    @property
+    def C(self):
+        return [i for i, f in enumerate(self.features) if f.sign < 0]
+
+
+class FeatureSkeleton(HasMA):
     ''' Abstracts skeletal graph, CSFs and mapping between CSFs and outline/forks'''
     def __init__(self, shape, MA, exterior_MA, glyph_data):
         self.glyph_data = glyph_data
@@ -836,26 +858,6 @@ class FeatureSkeleton:
             draw_concavity_assignment(self, merge=False, overlay=True) #not cfg.multi_pass_draw)
             #draw_all_feature_tangents(self)
     #endf
-
-    @property
-    def disks(self):
-        return self.MA.graph['disks']
-
-    @property
-    def points(self):
-        return self.MA.graph['points']
-
-    @property
-    def vpos(self):
-        return self.MA.graph['vpos']
-
-    @property
-    def features(self):
-        return self.MA.graph['features']
-
-    @property
-    def C(self):
-        return [i for i, f in enumerate(self.features) if f.sign < 0]
 
     def get_sleeve_tolerance(self):
         return self.ds * cfg.tangent_sleeve_tolerance #geom.rect_h(self.rect) * cfg.tangent_sleeve_tolerance
@@ -1267,6 +1269,7 @@ class FeatureSkeleton:
 
 
     def sector_concavities(self, pie, sector, debug_draw=False):
+        ''' Returns concavity assigned to a given sector, -1 if none'''
         from scipy.stats import multivariate_normal
         from autograff.gauss import gmm
 
@@ -1331,8 +1334,9 @@ class FeatureSkeleton:
         weights = np.ones(3)/3
         mog = (Mu, Sigma, weights)
 
-        for i, n in enumerate([fork, a, b]):
-            plut.plot_gauss(Mu[i], disk_to_covariance(R[i], 2), color=plut.default_color(i), alpha=0.3)
+        if debug_draw:
+            for i, n in enumerate([fork, a, b]):
+                plut.plot_gauss(Mu[i], disk_to_covariance(R[i], 2), color=plut.default_color(i), alpha=0.3)
 
         C = list(C)
         if not C:
@@ -1399,9 +1403,7 @@ class FeatureSkeleton:
             L = gmm_likelihood(mog, Xl)[:,0]
             Pfork.append(np.sum(np.log(L)))
 
-            #Cfork.append(c)
-        print(Pfork)
-        # Select best
+            # Select best
         best = -1
         if Pfork:
             ind = np.argmax(Pfork)
@@ -1472,19 +1474,22 @@ class FeatureSkeleton:
                 self.fork_concavities[fork].add(c)
                 self.concavity_forks[c].add(fork)
 
-            for branch in pie.incident_branches:
-                found = False
-                for iv, n in enumerate(branch):
-                    if n in lig:
-                        found = True
+                # Compute ligature segments from fork (if present)
+                branches = pie.get_sector_adjacent_branches(j)
+                for branch in branches:
+                    found = False
+
+                    for iv, n in enumerate(branch):
+                        if n in lig:
+                            found = True
+                            continue
+                        if found:
+                            break
+                    if not found:
                         continue
-                    if found:
-                        break
-                if not found:
-                    continue
-                ligature_segment = set(branch[:iv])
-                bk = branch_key(branch)
-                self.ligatures[(bk, c)] = ligature_segment
+                    ligature_segment = set(branch[:iv])
+                    bk = branch_key(branch)
+                    self.ligatures[(bk, c)] = ligature_segment
 
 
     def compute_ligatures(self):
