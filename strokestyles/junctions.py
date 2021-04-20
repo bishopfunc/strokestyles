@@ -409,12 +409,13 @@ class Y_Junction_branching(Junction):
 
         if ((not Sd.is_branch_crossing(root_branch)) and
                 (not Sd.is_branch_protruding_from_crossing(other_branches[side]))):
-                paths.connect_segments(root_seg, other_segs[side])
+            self.segment_ids += paths.connect_segments(host_root, host_seg)
+        else:
+            self.segment_ids += [paths.set_segment(host_seg)]
+            self.segment_ids += [paths.set_segment(host_root)]
 
         paths.multitrace_branch(root_branch)
-        self.segment_ids += [paths.set_segment(protruding_seg)]
-        self.segment_ids += [paths.set_segment(protruding_root)]
-        paths.connect_segments(root_seg, other_segs[other])
+        self.segment_ids += paths.connect_segments(protruding_root, protruding_seg)
         paths.singletrace_branches([root_branch])
 
         self.alpha = [alpha1]
@@ -481,8 +482,6 @@ class T_Junction(Junction):
                                                        output=output,
                                                        consider_forks_l=consider_fork,
                                                        consider_forks_r=consider_fork)
-        paths.set_segment(host_l)
-        paths.set_segment(host_r)
         self.host_segments = paths.connect_segments(host_l, host_r)
 
         host_merged = merge_segment_pair(host_l, host_r)

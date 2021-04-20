@@ -1773,63 +1773,6 @@ def average_branch_radius(Sd, incident_branches):
     return np.median([disks[n].r for n in nodes])
 
 
-def other_junction_paths(Sd, jun, segments):
-    if jun.kind == "T":
-        Sd.paths.set_segment(segments[-1]) #"protruding"])
-        host_l, host_r = segments[:2] #"host"]
-        # RULE: Re-joining the protruding branch of a crossing with another branch, will create an ambiguos branch
-        # See 'old-london-A-1' in test_svgs
-        if not Sd.is_branch_protruding_from_crossing(
-            jun.data["host_branches"][0]
-        ) and not Sd.is_branch_protruding_from_crossing(jun.data["host_branches"][1]):
-            Sd.paths.connect_segments(host_l, host_r)
-            #Sd.paths.singletrace_segments([host_l, host_r])
-        #disqualify_hierarchy(Sd, jun.forks, segments["protruding"], jun.data["disqualified"])
-
-    elif jun.kind == "Y":
-        # brk()
-        if jun.data["subtype"] == "multi":
-            # Sd.paths.multitrace_branch(jun.data['root'])
-            Sd.paths.connect_segments(*segments["segs"][0])
-            Sd.paths.multitrace_branch(jun.data["root"])
-            Sd.paths.connect_segments(*segments["segs"][1])
-            #Sd.paths.singletrace_branches([jun.data["root"]])
-        else:
-            # Check order here. Keep the host last and use for further connections
-            if ((not Sd.is_branch_crossing(jun.data['root'])) and
-                (not Sd.is_branch_protruding_from_crossing(jun.data['host_branches'][0]))):
-                Sd.paths.connect_segments(*segments[:2])
-            Sd.paths.multitrace_branch(jun.data["root"])
-            Sd.paths.connect_segments(*segments[2:])
-            Sd.paths.singletrace_branches([jun.data["root"]])
-            # Sd.paths.multitrace_branch(jun.data["root"])
-            # Sd.paths.connect_segments(*segments["segs"][1])
-
-            # Sd.paths.set_segment(segments[0]) #"protruding"])
-            # host_l, host_r = segments[1:] #"host"]
-            # if not Sd.is_branch_protruding_from_crossing(
-            #         jun.data["host_branches"][0]
-            # ) and not Sd.is_branch_protruding_from_crossing(jun.data["host_branches"][1]):
-            #     Sd.paths.connect_segments(host_l, host_r)
-
-    elif jun.kind == "elbow":
-        # Sd.paths.connect_segments(*segments) #["segs"])
-        # Sd.paths.disqualify(Sd, segments['segs'][0], jun.data['disqualified'])
-        Sd.paths.set_segment(segments[0])
-        Sd.paths.set_segment(segments[1])
-        disqualify_hierarchy(Sd, jun.forks, segments[0], jun.data["disqualified"])
-        #Sd.paths.singletrace_segments(segments["segs"])
-
-    elif jun.kind == "null":
-        Sd.paths.connect_segments(*segments) #["segs"])
-        disqualify_hierarchy(Sd, jun.forks, segments[0], jun.data['disqualified'])
-        #Sd.paths.disqualify(Sd, segments["segs"][0], jun.data["disqualified"])
-        #Sd.paths.singletrace_segments(segments["segs"])
-    elif jun.kind == "blunt":
-        Sd.paths.set_segment(segments[0]) #["seg"])
-        disqualify_hierarchy(Sd, jun.forks, segments[0], jun.data["disqualified"])
-        #Sd.paths.singletrace_segments([segments["seg"]])
-
 
 
 def junction_plot(Sd, *args):

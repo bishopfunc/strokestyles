@@ -407,8 +407,14 @@ class StrokeGraph:
                 children += self.get_segment_id_hierarchy(Sd, self.get_branch_segment(Sd, b))
         return [sid] + children
 
-    def disqualify_hierarchy(self, Sd, seg):
-        pass
+    def disqualify_hierarchy(self, seg, ids):
+        sid_owner = self.segment_id(seg)
+        for sid in ids:
+            s = self.segments[sid]
+            self.disqualified[sid_owner].add(segment_to_bid(s))
+            self.disqualified_nodes |= set([p.n for p in s])
+            self.disqualified_branches.add(segment_to_bid(s))
+            remove_node_safe(self.G, sid)
 
     def disqualify(self, Sd, seg, branches, keep=[]):
         # Branches that are part of a crossing cannot be disqualified
