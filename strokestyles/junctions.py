@@ -37,14 +37,15 @@ def debug_print(s):
 BID = fs.BID
 
 class Junction:
+    ''' Generic junction class'''
     def __init__(self, kind): #**kwargs):
         self.kind = kind
         self.forks = set()
         self.C = set()
         self.data = {}
         self.status = 'ok'
-        self.segment_ids = []
-        self.disqualified_ids = []
+        self.segment_ids = set()
+        self.disqualified_ids = set()
 
         self.alpha = [] # Good continuation values for topological junctions
 
@@ -53,6 +54,7 @@ class Junction:
         return True
 
     def rasterize_pre(self, rast, output={}):
+        ''' Rasterize segments before adjustments produced by junction'''
         Sd = rast.Sd
         # Get paths for segments
         imdraw = rast.create_image()
@@ -66,6 +68,7 @@ class Junction:
         return np.array(imdraw[0])
 
     def rasterize(self, rast, paths, output={}):
+        ''' Rasterize segments after adjustments, returns also the stroke paths'''
         Sd = rast.Sd
         # Get paths for segments
         imdraw = rast.create_image()
@@ -75,6 +78,7 @@ class Junction:
         return np.array(imdraw[0]), stroke_paths
 
     def concavity_outline_segments(self, Sd, C):
+        ''' Get outline segments near conavity'''
         points = Sd.fskel.flat_shape.flat
         disks  = Sd.MA.graph['disks']
         segments = []
@@ -110,6 +114,7 @@ class Junction:
         return segments, normals
 
     def smoothness(self):
+        ''' Smoothness measure based on good continuation (depends on junction type)'''
         if self.alpha:
             return np.mean(self.alpha)
         return 0
@@ -137,7 +142,7 @@ class NullJunction(Junction):
         paths = Sd.paths.copy()
         segments = [paths.get_branch_segment(Sd, branch) for branch in branches]
 
-        self.disqualified_ids = paths.get_segment_id_hierarchy(Sd, segments[0])
+        self.disqualified_ids |= set(paths.get_segment_id_hierarchy(Sd, segments[0]))
 
         self.segment_ids = paths.connect_segments(segments[1], segments[2])
         paths.disqualify_hierarchy(segments[0], self.disqualified_ids)
@@ -162,15 +167,15 @@ class BluntTip(Junction):
         paths = Sd.paths.copy()
 
         segments = [paths.get_branch_segment(Sd, branch) for branch in branches]
-        self.disqualified_ids += paths.get_segment_id_hierarchy(Sd, segments[1])
-        self.disqualified_ids += paths.get_segment_id_hierarchy(Sd, segments[2])
+        self.disqualified_ids |= paths.get_segment_id_hierarchy(Sd, segments[1])
+        self.disqualified_ids |= paths.get_segment_id_hierarchy(Sd, segments[2])
 
         tip, r = get_tip_and_radius(Sd, disks[fork].center, self.disqualified_ids, output)
         seg = segments[0]
         seg[0].r = min(r, disks[fork].r) # avoids creating "huge" circles
         seg[0].p = tip
 
-        self.segment_ids = [paths.set_segment(seg)]
+        self.segment_ids.add(paths.set_segment(seg))
         paths.disqualify_hierarchy(seg, self.disqualified_ids)
 
         return paths
@@ -311,8 +316,8 @@ class L_Junction(Junction):
             if ligr:
                 segments[1][: len(ligr)] = straighten_segment(segments[1][: len(ligr)])
 
-            self.segment_ids += [paths.set_segment(segments[0])]
-            self.segment_ids += [paths.set_segment(segments[1])]
+            self.segment_ids.add( paths.set_segment(segments[0]) )
+            self.segment_ids.add( paths.set_segment(segments[1]) )
 
             paths.disqualify_hierarchy(segments[0], self.disqualified_ids)
 
@@ -404,18 +409,18 @@ class Y_Junction_branching(Junction):
                                                                     output=output,
                                                                     shorten_root=True)
 
-        self.segment_ids += [paths.set_segment(host_seg)]
-        self.segment_ids += [paths.set_segment(host_root)]
+        self.segment_ids.add( paths.set_segment(host_seg) )
+        self.segment_ids.add( paths.set_segment(host_root) )
 
         if ((not Sd.is_branch_crossing(root_branch)) and
                 (not Sd.is_branch_protruding_from_crossing(other_branches[side]))):
-            self.segment_ids += paths.connect_segments(host_root, host_seg)
+            self.segment_ids |= paths.connect_segments(host_root, host_seg)
         else:
-            self.segment_ids += [paths.set_segment(host_seg)]
-            self.segment_ids += [paths.set_segment(host_root)]
+            self.segment_ids.add( paths.set_segment(host_seg) )
+            self.segment_ids.add( paths.set_segment(host_root) )
 
         paths.multitrace_branch(root_branch)
-        self.segment_ids += paths.connect_segments(protruding_root, protruding_seg)
+        self.segment_ids |= paths.connect_segments(protruding_root, protruding_seg)
         paths.singletrace_branches([root_branch])
 
         self.alpha = [alpha1]
@@ -426,8 +431,8 @@ class Y_Junction_branching(Junction):
 class T_Junction(Junction):
     def __init__(self, split):
         super().__init__('T')
-        self.protruding_segments = []
-        self.host_segments = []
+        self.protruding_segments = set()
+        self.host_segments = set()
         self.mask = None
         self.split = split
 
@@ -469,6 +474,8 @@ class T_Junction(Junction):
             branch for branch in branches if fs.branch_key(branch) != fs.branch_key(protruding_branch)]
         branches = host_branches + [protruding_branch]
 
+        self.branch = protruding_branch
+
         paths = Sd.paths.copy()
 
         segments = [paths.get_branch_segment(Sd, branch) for branch in branches]
@@ -487,14 +494,14 @@ class T_Junction(Junction):
         host_merged = merge_segment_pair(host_l, host_r)
         protruding_tangent = []
         protruding_seg = adjust_incident_segment(Sd,
-                                                 protruding_seg,
+                                                 segments[-1],
                                                  C,
                                                  host_merged,
                                                  split,
                                                  output=output,
                                                  output_tangent=protruding_tangent) #['prot'])
-        self.protruding_segments = [paths.set_segment(protruding_seg)]
-        self.segment_ids = self.protruding_segments + self.host_segments
+        self.protruding_segments.add(paths.set_segment(protruding_seg))
+        self.segment_ids = self.protruding_segments | self.host_segments
 
         # Create mask for rasterization to avoid "overshoot"
         direction = -protruding_tangent[0]
@@ -504,7 +511,7 @@ class T_Junction(Junction):
         # See 'old-london-A-1' in test_svgs
         if (not Sd.is_branch_protruding_from_crossing(host_branches[0]) and
             not Sd.is_branch_protruding_from_crossing(host_branches[1])):
-            Sd.paths.connect_segments(host_l, host_r)
+            paths.connect_segments(host_l, host_r)
 
         self.alpha = [alpha]
         return paths

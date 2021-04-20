@@ -1820,21 +1820,6 @@ def Y_junction_simplex(pie, histogram, c):
 
 import autograff.numeric as numeric
 
-def curv_score(Sd, output):
-    S = [np.array([p.p for p in stroke_info['path']]).T for stroke_info in output['score_data']['stroke_infos']]
-    n = 0
-    s = 0
-    #brk()
-    for P in S:
-        P = geom.uniform_sample_spline(P, Sd.ds)
-        kappa = geom.turning_angles(P)
-        #kappa = geom.curvature(P)
-        #s += np.sum(kappa**2) #numeric.jerk_norm(P, 1 )) #/P.shape[1]
-        s += np.sum(np.gradient(kappa)**2)
-        #s += np.sum(np.gradient(kappa)**2 + kappa**4)
-        #s += np.sum((np.diff(kappa)**2)) + np.sum(kappa**2) #numeric.jerk_norm(P, 1 )) #/P.shape[1]
-        n += P.shape[1]
-    return s/n #len(S) #/n
 
 def template_coords_and_gradients(rast, segments, normals):
     pmap = np.zeros((rast.raster_size, rast.raster_size)).astype(np.uint8)
@@ -1894,7 +1879,11 @@ def compute_cover_and_shape_score(rast, jun, C, paths, output):
     im2, paths = jun.rasterize(rast, paths)
     score_cover = rast.score(im1, im2, imaging.recall) #fbeta_score(1.)) # )
     outline, normals =  jun.concavity_outline_segments(Sd, C)
-    score_shape, chamfer_im = compute_shape_score(rast, im2, outline, normals)
+    if np.max(im2) > 0:
+        score_shape, chamfer_im = compute_shape_score(rast, im2, outline, normals)
+    else:
+        score_shape = 0.
+        chamfer_im = np.zeros_like(im2)
     output['chamfer_im'] = chamfer_im
     output['im1'] = im1
     output['im2'] = im2
@@ -1902,8 +1891,6 @@ def compute_cover_and_shape_score(rast, jun, C, paths, output):
     output['paths'] = paths
     return score_cover, score_shape
     #return ImScore(score_cover, score_shape, alpha)
-
-
 
 def debug_signal(y):
     plt.clf()

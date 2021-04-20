@@ -396,16 +396,24 @@ class StrokeGraph:
             if bid in self.multitraced:
                 self.multitraced.remove(bid)
 
-    def get_segment_id_hierarchy(self, Sd, seg):
+    def get_segment_id_hierarchy(self, Sd, seg, visited=None):
         MA = Sd.MA
         sid = self.segment_id(seg)
-        children = []
+        children = set()
+        if visited is None:
+            visited = set()
+        visited.add(segment_to_bid(seg))
         if MA.degree(seg[-1].n) > 1:
             for b in Sd.fork_incident_branches(seg[-1].n):
-                if BID(b) == segment_to_bid(seg):
+                bid = BID(b)
+                if bid in visited:
                     continue
-                children += self.get_segment_id_hierarchy(Sd, self.get_branch_segment(Sd, b))
-        return [sid] + children
+                visited.add(bid)
+                #if BID(b) == segment_to_bid(seg):
+                #    continue
+                #brk()
+                children |= self.get_segment_id_hierarchy(Sd, self.get_branch_segment(Sd, b), visited)
+        return set([sid]) | children
 
     def disqualify_hierarchy(self, seg, ids):
         sid_owner = self.segment_id(seg)
@@ -508,7 +516,7 @@ class StrokeGraph:
         s2 = self.set_segment(seg2)
         if s1 != s2:
             self.G.add_edge(s1, s2)
-        return [s1, s2]
+        return set([s1, s2])
         # else:
         #     brk()
 
@@ -517,7 +525,7 @@ class StrokeGraph:
         for s1, s2 in zip(sids, sids[1:]):
             if s1 != s2:
                 self.G.add_edge(s1, s2)
-        return sids
+        return set(sids)
 
     def draw_paths_plt(self, Sd, linewidth=3.0, alpha=1, only=set()):
         comps = list(connected_component_subgraphs(self.G))
@@ -732,7 +740,7 @@ class StrokeGraph:
         plt.clf()
         plut.figure(3, 3)
         Sd.draw_shape_and_skeleton(skel_alpha=0.25)
-        self.draw_paths(linewidth, alpha, smooth)
+        self.draw_paths(Sd, linewidth, alpha, smooth)
         plut.show()
     # endf
 # endcls
