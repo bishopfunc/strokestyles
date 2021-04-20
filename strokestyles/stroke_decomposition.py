@@ -767,12 +767,12 @@ def post_label_crossings(Sd, output={}):
 
     combs = combinations(range(len(Ts)), 2)
     for i, j in combs:
-        id_i = Sd.paths.branch_to_segment_id(BID(Ts[i].data['host_branches'][0]))
-        id_j = Sd.paths.branch_to_segment_id(BID(Ts[j].data['host_branches'][0]))
+        id_i = Sd.paths.branch_to_segment_id(BID(Ts[i].host_branches[0]))
+        id_j = Sd.paths.branch_to_segment_id(BID(Ts[j].host_branches[0]))
         if not (stroke_groups[id_i] & stroke_groups[id_j]):
             continue
-        seg_i = Sd.paths.get_branch_segment(Sd, Ts[i].data['protruding_branch'])
-        seg_j = Sd.paths.get_branch_segment(Sd, Ts[j].data['protruding_branch'])
+        seg_i = Sd.paths.get_branch_segment(Sd, Ts[i].protruding_branch)
+        seg_j = Sd.paths.get_branch_segment(Sd, Ts[j].protruding_branch)
         d = geom.distance(seg_i[0].p, seg_j[0].p)
         fork_i, = Ts[i].forks
         fork_j, = Ts[j].forks
@@ -1861,24 +1861,12 @@ def compute_shape_score(rast, im, segs, normals):
             p = 1.
     return p, dist
 
-def compute_shape_distance(rast, im, segs, normals):
-    ''' This is based on the conventional chamfer distance, but oriented chamfer distance should be better,
-    and possibly avoid the need for considering a good continuation score.
-    '''
-    template, dxt, dyt = template_coords_and_gradients(rast, segs, normals)
-    edgemap = imaging.edges(im)
-    dist, Id = imaging.distance_transform(edgemap)
-
-    dx, dy = imaging.normalized_gradients(~im)
-    d = imaging.oriented_chamfer_distance(dist, Id, dx, dy, template, dxt, dyt, 0.5, cfg.distance_falloff)
-    return d, dist
-
-def compute_cover_and_shape_score(rast, jun, C, paths, output):
+def compute_cover_and_shape_score(rast, jun, C, paths, mask_image, output):
     Sd = rast.Sd
     im1 = jun.rasterize_pre(rast)
     im2, paths = jun.rasterize(rast, paths)
     score_cover = rast.score(im1, im2, imaging.recall) #fbeta_score(1.)) # )
-    outline, normals =  jun.concavity_outline_segments(Sd, C)
+    outline, normals =  jun.concavity_outline_segments(rast, C, mask_image)
     if np.max(im2) > 0:
         score_shape, chamfer_im = compute_shape_score(rast, im2, outline, normals)
     else:
@@ -2117,6 +2105,11 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     J.append(jn.BluntTip())
     J.append(jn.NullJunction())
 
+    # Create branch raster image for limiting extent of concavity support segments
+    mask_image = rast.create_image()
+    rast.draw_disks(mask_image, sum(pie.incident_branches, []))
+    mask_image = np.array(mask_image[0])
+    mask_image = cv2.dilate(mask_image, imaging.kernel(), iterations=2)
 
     H = np.array(sorted(histogram)[::-1])
     # Histogram terms
@@ -2132,7 +2125,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
         paths = jun.apply(Sd, pie, forkC, saliency, output=output)
         stroke_graphs.append(paths)
         if paths is not None:
-            pcover, pshape = compute_cover_and_shape_score(rast, jun, forkC, paths, output=output)
+            pcover, pshape = compute_cover_and_shape_score(rast, jun, forkC, paths, mask_image, output=output)
             psmoothness = jun.smoothness()
             pwidth = jun.width_disparity()
             psplit = jun.split_score()
@@ -2142,7 +2135,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
                   'CT':CT,
                   'CY':CY,
                   'alpha':psmoothness,
-                  'width':pwidth,
+                  'radius':pwidth,
                   'split_gc':psplit})
         else:
             measures.append({'kind':jun.kind,
@@ -2251,7 +2244,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     Sd.paths = stroke_graphs[best]
 
     # Now we can...
-    Sd.paths.ulock()
+    Sd.paths.unlock()
 
     if jun.kind == "elbow":
         Sd.elbows[fork] = jun
@@ -2261,6 +2254,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     elif jun.kind == "null":
         Sd.null[fork] = jun
 
+    Sd.junctions.append(jun)
     return jun
 
 def preprocess_casa_null_junctions(Sd):
@@ -2535,7 +2529,11 @@ class Collapsed:
         protruding_seg[0].p = (pa + pb) / 2
         protruding_seg[0].r = geom.distance(pa, pb) / 2
         #_, tip = get_tips(Sd, split.branches)
-        tip, r = jn.get_tip_and_radius(Sd, protruding_seg[0].p, split.branches)
+        ids = set()
+        for branch in split.branches:
+            ids |= Sd.paths.get_segment_id_hierarchy(Sd, Sd.paths.get_branch_segment(Sd, branch))
+        tip, r = jn.get_tip_and_radius(Sd, protruding_seg[0].p, ids)
+
         protruding_seg[-1].p = tip
         protruding_seg[-1].r = geom.distance(pa, pb) / 2 #r
         protruding_seg = jn.straighten_segment(protruding_seg)

@@ -40,7 +40,7 @@ class Junction:
     ''' Generic junction class'''
     def __init__(self, kind): #**kwargs):
         self.kind = kind
-        self.forks = set()
+        self.forks = []
         self.C = set()
         self.data = {}
         self.status = 'ok'
@@ -51,6 +51,7 @@ class Junction:
 
     @staticmethod
     def is_feasible(**args):
+        ''' Implements constraints for junction validity'''
         return True
 
     def rasterize_pre(self, rast, output={}):
@@ -77,8 +78,9 @@ class Junction:
             rast.draw_path_segment(imdraw, path, output)
         return np.array(imdraw[0]), stroke_paths
 
-    def concavity_outline_segments(self, Sd, C):
+    def concavity_outline_segments(self, rast, C, mask_image=None):
         ''' Get outline segments near conavity'''
+        Sd = rast.Sd
         points = Sd.fskel.flat_shape.flat
         disks  = Sd.MA.graph['disks']
         segments = []
@@ -88,7 +90,10 @@ class Junction:
                 return
             P = points[:,inds]
             N = fskel.normals[:,inds]
-            I = range(len(inds)) #rast.get_subsegment_indices_in_area(mask_image, P.T)
+            if mask_image is not None:
+                I = rast.get_subsegment_indices_in_area(mask_image, P.T)
+            else:
+                I = range(len(inds)) #
             if not I:
                 return
             P2 = [P[:,i] for i in I]
@@ -157,7 +162,7 @@ class BluntTip(Junction):
         fork = pie.fork
         disks = Sd.disks
 
-        self.forks = set([fork])
+        self.forks = [fork]
 
         I = np.argsort(branch_saliency)[::-1]
         branches = [pie.incident_branches[i] for i in I]
@@ -219,7 +224,7 @@ class L_Junction(Junction):
         MA = Sd.MA
         cpos = Sd.fskel.feature_point(c)
 
-        self.forks = set([fork])
+        self.forks = [fork]
 
         branches = pie.incident_branches
         root_branch = pie.get_feature_opposite_branch(c)
@@ -366,7 +371,7 @@ class Y_Junction_branching(Junction):
         disks = Sd.disks
         c = self.c
         self.C = set([c])
-        self.forks = set([fork])
+        self.forks = [fork]
 
         branches = pie.incident_branches
         root_branch = pie.get_feature_opposite_branch(c)
@@ -466,7 +471,7 @@ class T_Junction(Junction):
         split = self.split
         a, b = split.C
         self.C = set([a, b])
-        self.forks = set([fork])
+        self.forks = [fork]
 
         protruding_branch = split.branches[0]
         branches = pie.incident_branches
@@ -474,6 +479,8 @@ class T_Junction(Junction):
             branch for branch in branches if fs.branch_key(branch) != fs.branch_key(protruding_branch)]
         branches = host_branches + [protruding_branch]
 
+        self.host_branches = host_branches
+        self.protruding_branch = protruding_branch
         self.branch = protruding_branch
 
         paths = Sd.paths.copy()
@@ -517,9 +524,9 @@ class T_Junction(Junction):
         return paths
 
 class Crossing(Junction):
-    def __init__(self, forks, glue_nodes, data):
+    def __init__(self, forks, glue_nodes, C, data):
         super().__init__('crossing')
-        self.forks = set(forks)
+        self.forks = forks
         self.glue_nodes = glue_nodes
         self.C = C
         self.data = data
