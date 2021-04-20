@@ -180,9 +180,9 @@ class DiskRasterizer:
         for seg in replacements:
             self.draw_path_segment(imdraw, seg, smooth)
 
-    def score(self, imdraw1, imdraw2, metric=imaging.recall): #imaging.fbeta_score(2)): #
+    def score(self, im1, im2, metric=imaging.recall): #imaging.fbeta_score(2)): #
         #s = metric(np.array(imdraw1[0]), np.array(imdraw2[0]))
-        s = metric(np.array(imdraw1[0]), np.array(imdraw2[0]))
+        s = metric(np.array(im1), np.array(im2))
         if np.isnan(s):
             return 0
         return s

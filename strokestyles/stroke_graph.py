@@ -198,6 +198,9 @@ class StrokeGraph:
         return min(ids) # Important detail:
                     # Always return the first branch (before it was multitraced)
 
+    def segment_id(self, seg):
+        return self.branch_to_segment_id(segment_to_bid(seg))
+
     def set_segment(self, seg):
         """Adds or replaces a path segment"""
         self.grouped_directed.add(segment_to_branch_key(seg))
@@ -372,7 +375,8 @@ class StrokeGraph:
             'branches':[Sd.bid_to_branch[segment_to_bid(seg)] for seg in segs],
             'disqualified':disqualified})
 
-        return segs, nodes
+        return segs
+
 
     def multitrace_segment(self, seg):
         self.multitraced.add(segment_to_bid(seg))
@@ -391,6 +395,18 @@ class StrokeGraph:
             bid = BID(branch)
             if bid in self.multitraced:
                 self.multitraced.remove(bid)
+
+    def get_segment_id_hierarchy(self, Sd, seg):
+        MA = Sd.MA
+        sid = self.segment_id(seg)
+        if MA.degree(seg[-1].n) > 1:
+            children = []
+            for b in Sd.fork_incident_branches(seg[-1].n):
+                children += self.get_hierarchy(Sd, self.get_branch_segment(b))
+        return [sid] + children
+
+    def disqualify_hierarchy(self, Sd, seg):
+        pass
 
     def disqualify(self, Sd, seg, branches, keep=[]):
         # Branches that are part of a crossing cannot be disqualified
@@ -484,6 +500,7 @@ class StrokeGraph:
         s2 = self.set_segment(seg2)
         if s1 != s2:
             self.G.add_edge(s1, s2)
+        return [s1, s2]
         # else:
         #     brk()
 
@@ -492,6 +509,7 @@ class StrokeGraph:
         for s1, s2 in zip(sids, sids[1:]):
             if s1 != s2:
                 self.G.add_edge(s1, s2)
+        return sids
 
     def draw_paths_plt(self, Sd, linewidth=3.0, alpha=1, only=set()):
         comps = list(connected_component_subgraphs(self.G))
@@ -518,6 +536,14 @@ class StrokeGraph:
         candidate_nodes = sorted(candidate_nodes, key=lambda n: pos[n][0] + pos[n][1])
         n = candidate_nodes[0]
         return n
+
+    def get_paths_for_segments(self, segment_ids):
+        ''' Get paths for connected components that contain the segment ids'''
+        segment_ids = set(segment_ids)
+        comps = list(connected_component_subgraphs(self.G))
+        comp_nodes = [set(comp.nodes()) for comp in comps]
+        return [self.find_path(Sd, comp) for i, comp in enumerate(comps)
+           if segment_ids & comp_nodes[i]]
 
     def find_path(self, Sd, comp):
         if len(comp) == 1:

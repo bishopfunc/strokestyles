@@ -35,7 +35,465 @@ def debug_print(s):
         print(s)
 
 BID = fs.BID
-Junction = namedtuple("Junction", "forks kind glue_nodes branch C data")
+
+class Junction:
+    def __init__(self, kind): #**kwargs):
+        self.kind = kind
+        self.forks = set()
+        self.C = set()
+        self.data = {}
+        self.status = 'ok'
+        self.segment_ids = []
+        self.disqualified_ids = []
+
+        self.alphas = [] # Good continuation values for topological junctions
+
+    @staticmethod
+    def is_feasible(self, **args):
+        return True
+
+    def rasterize_pre(self, rast, output={}):
+        # Get paths for segments
+        imdraw = rast.create_image()
+        paths = rast.Sd.paths
+        stroke_paths = paths.get_paths_for_segments(self.segment_ids)
+        for path in stroke_paths:
+            rast.draw_path_segment(imdraw, path, output)
+        # Draw disqualified segments
+        for sid in self.disqualified_ids:
+            rast.draw_path_segment(imdraw, paths.get_segment(sid), output)
+        return np.array(imdraw[0])
+
+    def rasterize(self, rast, paths, output={}):
+        # Get paths for segments
+        imdraw = rast.create_image()
+        stroke_paths = paths.get_paths_for_segments(self.segments)
+        for path in stroke_paths:
+            rast.draw_path_segment(imdraw, path, output)
+        return np.array(imdraw[0])
+
+    def concavity_outline_segments(self, Sd, C):
+        points = Sd.fskel.flat_shape.flat
+        disks  = Sd.MA.graph['disks']
+        segments = []
+        normals = []
+        def add_segment(inds):
+            if not inds:
+                return
+            P = points[:,inds]
+            N = fskel.normals[:,inds]
+            I = range(len(inds)) #rast.get_subsegment_indices_in_area(mask_image, P.T)
+            if not I:
+                return
+            P2 = [P[:,i] for i in I]
+            N2 = [N[:,i] for i in I]
+            if P2:
+                segments.append(np.array(P2).T)
+                normals.append(np.array(N2).T)
+
+        fskel = Sd.fskel
+        features = fskel.features
+
+        visited = set()
+
+        # Always consider also concavities if present
+        for c in C:
+            if not (c, 'support_left') in visited:
+                add_segment(features[c].support_inds[0])
+            if not (c, 'support_right') in visited:
+                add_segment(features[c].support_inds[1])
+            if not (c, 'contact') in visited:
+                add_segment(features[c].contact_inds)
+
+        return segments, normals
+
+    def smoothness(self):
+        if self.alpha:
+            return np.mean(self.alpha)
+        return 0
+
+    def width_disparity(self):
+        return 0.
+
+    def split_score(self):
+        return 0
+
+    def apply(self, Sd, pie, C, branch_saliency, output={}):
+        pass
+
+class NullJunction(Junction):
+    def __init__(self):
+        super().__init__(self, 'null')
+
+    def apply(self, Sd, pie, C, branch_saliency, output={}):
+        fork = pie.fork
+
+        I = np.argsort(branch_saliency)
+        branches = [pie.incident_branches[i] for i in I]
+        other_branches = branches[1:]  # [branches[i] for i in I[1:]]
+
+        paths = Sd.paths.copy()
+        segments = [paths.get_branch_segment(Sd, branch) for branch in branches]
+
+        self.disqualified_ids = paths.get_segment_id_hierarchy(Sd, segments[0])
+
+        self.segment_ids = paths.connect_segments(segments[1], segments[2])
+        paths.disqualify_hierarchy(segments[0], self.disqualified_ids)
+
+        return paths
+
+class BluntTip(Junction):
+    def __init__(self):
+        super().__init__(self, 'blunt')
+
+    def apply(self, Sd, pie, C, branch_saliency, output={}):
+        fork = pie.fork
+        disks = Sd.disks
+
+        I = np.argsort(branch_saliency)[::-1]
+        branches = [pie.incident_branches[i] for i in I]
+        branch = branches[0]
+        disqualified_branches = branches[1:]  # [branches[i] for i in I[1:]]
+
+        paths = Sd.paths.copy()
+
+        segments = [paths.get_branch_segment(Sd, branch) for branch in branches]
+        self.disqualified_ids += paths.get_segment_id_hierarchy(Sd, segments[1])
+        self.disqualified_ids += paths.get_segment_id_hierarchy(Sd, segments[2])
+
+        tip, r = get_tip_and_radius(Sd, disks[fork].center, self.disqualified_ids, output)
+        seg = segments[0]
+        seg[0].r = min(r, disks[fork].r) # avoids creating "huge" circles
+        seg[0].p = tip
+
+        self.segment_ids = [paths.set_segment(seg)]
+        paths.disqualify_hierarchy(seg, self.disqualified_ids)
+
+        return paths
+
+def saliency_below_lower_bound(saliency):
+    # Lower saliency bound (except for root) (disabled)
+    for sal in saliency:
+        if sal < cfg.lower_branch_saliency_bound:
+            return True
+    return False
+
+class L_Junction(Junction):
+    def __init__(self, c):
+        super().__init__(self, 'elbow')
+        self.c = c
+
+    @staticmethod
+    def is_feasible(self, Sd, pie, C, c, branch_saliency):
+        root = pie.get_feature_opposite_branch(c)
+        if root is None:
+            self.set_status('no root')
+            return False
+
+        # Root alignment
+        if not is_root_aligned(Sd, root, C, c):
+            self.set_status('not aligned')
+            return False
+
+        # Lower saliency bound
+        if saliency_below_lower_bound(branch_saliency):
+            self.set_status('lower saliency bound')
+            return False
+
+        return True
+
+    def apply(self, Sd, pie, C, branch_saliency, output={}):
+        fork = pie.fork
+        c = self.c
+        disks = Sd.disks
+        MA = Sd.MA
+        cpos = Sd.fskel.feature_point(c)
+
+        branches = pie.incident_branches
+        root_branch = pie.get_feature_opposite_branch(c)
+        other_branches = [branch for branch in branches if fs.branch_key(branch) != fs.branch_key(root_branch)]
+        branches = [other_branches] + [root_branch]
+
+        paths = Sd.paths.copy()
+
+        segments = [paths.get_branch_segment(Sd, branch) for branch in branches]
+
+        tip_node = root_branch[-1]
+
+        ligl, nonligl, pl, tl = Sd.paths.get_ligature_and_hermite_point(
+            Sd, segments[0], [c]
+        )
+        ligr, nonligr, pr, tr = Sd.paths.get_ligature_and_hermite_point(
+            Sd, segments[1], [c]
+        )
+
+        self.disqualified_ids = paths.get_segment_id_hierarchy(Sd, segments[-1])
+        protruding_root = False
+        if is_protruding_branch(Sd, root_branch): # An elbow can be "nested" with a T-junction
+            r = np.min([disks[n].r for n in root_branch])
+
+            res, ins = True, disks[root_branch[-1]].center
+            tips = [disks[root_branch[-1]].center]
+            mid_points = [ins, ins]
+            protruding_root = True
+        else:
+            # Otherwise the root is either branching, or not
+
+            if MA.degree(root_branch[-1]) > 1:
+                # branching case
+                blunt_branches = [
+                    br
+                    for br in Sd.fork_incident_branches(root_branch[-1])
+                    if BID(br) != BID(root_branch)
+                ]
+
+                # Loop case, invalid
+                if len(blunt_branches) < 2:
+                    return invalid_junction('elb_loop')
+
+                # Fit segment to tips
+                tips = fit_end_segment(Sd, self.disqualified_ids)
+                mid_points = [(cpos + p) / 2 for p in tips]
+                if geom.distance(mid_points[1], pl) < geom.distance(mid_points[0], pl):
+                    mid_points = mid_points[::-1]
+            else:
+                # terminal root case, assume two points for next stage
+                mid_points = [(cpos + disks[root_branch[-1]].center) / 2] * 2
+                tips = [disks[root_branch[-1]].center]
+
+            if len(mid_points) != 2:
+                brk()
+
+            # The midpoints are not guaranteed to be ordered alike the tangent origins
+            mid = (mid_points[0] + mid_points[1])/2
+            if geom.left_of(mid_points[0], cpos, mid) != geom.left_of(pl, cpos, mid):
+                mid_points = mid_points[::-1]
+            # Find ray intersection
+            res, ins = geom.ray_intersection(pl, mid_points[0], pr, mid_points[1])
+            r = None
+
+            # if res:
+            #     output['hpl'] = (pl, tl)
+            #     output['hpr'] = (pr, tr)
+            #     output['tips'] = tips
+            #     output['mid_points'] = mid_points
+            #     output['ins'] = ins
+
+        if not res:
+            return None
+
+        if res: # We have an intersection
+            segments[0][0].p = ins
+            segments[1][0].p = ins
+
+            if True: #not protruding_root:
+                # Normal case,
+                segments[0][0].r = nonligl[0].r
+                segments[1][0].r = nonligr[0].r
+            else:
+                # TODO: check deprecation
+                segments[0][0].r = r
+                segments[1][0].r = r
+
+            output['rl'] = nonligl[0].r
+            output['rr'] = nonligr[0].r
+
+            # Perform adjustments
+            if ligl:
+                segments[0][: len(ligl)] = adjust_straight(segments[0][: len(ligl)])
+            if ligr:
+                segments[1][: len(ligr)] = adjust_straight(segments[1][: len(ligr)])
+
+            self.segment_ids += [paths.set_segment(segments[0])]
+            self.segment_ids += [paths.set_segment(segments[1])]
+
+            paths.disqualify_hierarchy(segments[0], self.disqualified_ids)
+
+            # "fake" tangents for good continuation
+            output['ttl'] = geom.normalize(ins - pl)
+            output['ttr'] = geom.normalize(ins - pr)
+
+            alpha_l = fs.hermite_association(Sd, pl, tl, ins, output['ttl'], geom.distance(pl, ins))
+            alpha_r = fs.hermite_association(Sd, pr, tr, ins, output['ttr'], geom.distance(pr, ins))
+            self.alphas = [alpha_l, alpha_r]
+
+        return paths
+
+
+class Y_Junction_branching(Junction):
+    def __init__(self, side, c):
+        self.side = side
+        self.c = c
+        super().__init__(self, 'Y')
+
+    @staticmethod
+    def is_feasible(self, Sd, pie, C, c, branch_saliency):
+        root = pie.get_feature_opposite_branch(c)
+        if root is None:
+            self.set_status('no root')
+            return False
+
+        # Root alignment
+        if not is_root_aligned(Sd, root, C, c):
+            self.set_status('not aligned')
+            return False
+
+        # Lower saliency bound
+        if saliency_below_lower_bound(branch_saliency):
+            self.set_status('lower saliency bound')
+            return False
+
+        # Root must be salient
+        if (fs.branch_saliency(Sd, root) < cfg.branch_saliency_thresh):
+            self.set_status('root not salient')
+            return False
+        return True
+
+    def apply(self, Sd, pie, C, branch_saliency, output={}):
+        fork = pie.fork
+        disks = Sd.disks
+        c = self.c
+
+        branches = pie.incident_branches
+        root_branch = pie.get_featureq_opposite_branch(c)
+        other_branches = [branch for branch in branches if fs.branch_key(branch) != fs.branch_key(root_branch)]
+        branches = [other_branches] + [root_branch]
+
+        paths = Sd.paths.copy()
+
+        segments = [paths.get_branch_segment(Sd, branch) for branch in branches]
+
+        tip_node = root_branch[-1]
+
+        ligl, nonligl, pl, tl = Sd.paths.get_ligature_and_hermite_point(
+            Sd, segments[0], [c]
+        )
+        ligr, nonligr, pr, tr = Sd.paths.get_ligature_and_hermite_point(
+            Sd, segments[1], [c]
+        )
+
+        consider_fork = True
+        root_seg = segments[2]
+        other_segs = segments[:2]
+
+        side = self.side
+        other = int(not side)
+
+        protC = C #[c]
+        host_seg, host_root, alpha1, _ = adjust_continuous_segments(Sd,
+                                                                  other_segs[side], root_seg, protC, C,
+                                                                  consider_forks_l=consider_fork,
+                                                                  consider_forks_r=consider_fork,
+                                                                  output=output #['host']
+        )  # forkC)
+
+        # TODO deprecate me
+        protruding_seg, protruding_root, alpha2, _ = adjust_continuous_segments( Sd,
+                                                                other_segs[other], root_seg, protC, C,
+                                                                concavity_tangents=[], #tangents[i], None],
+                                                                consider_forks_r=consider_fork,
+                                                                    output=output,
+                                                                    shorten_root=True)
+
+        self.segment_ids += [paths.set_segment(host_seg)]
+        self.segment_ids += [paths.set_segment(host_root)]
+
+        if ((not Sd.is_branch_crossing(root_branch)) and
+                (not Sd.is_branch_protruding_from_crossing(other_branches[side]))):
+                paths.connect_segments(*segments[:2])
+
+        paths.multitrace_branch(root_branch)
+        self.segment_ids += [paths.set_segment(protruding_seg)]
+        self.segment_ids += [paths.set_segment(protruding_root)]
+        paths.connect_segments(*segments[2:])
+        paths.singletrace_branches(root_branch)
+        return paths
+
+
+class T_Junction(Junction):
+    def __init__(self, split):
+        super().__init__(self, 'T')
+        self.protruding_segments = []
+        self.host_segments = []
+        self.mask = None
+        self.split = split
+
+    @staticmethod
+    def is_feasible(self, Sd, pie, C, c, branch_saliency):
+        # Lower saliency bound
+        if saliency_below_lower_bound(branch_saliency):
+            self.set_status('lower saliency bound')
+            return False
+
+        return True
+
+    def rasterize(self, rast, paths, output={}):
+        ''' Cutom rasterization for T-junction since we mask the protruding path'''
+        # Get paths for segments
+        imdraw = rast.create_image()
+        protruding_paths  = paths.get_paths_for_segments(self.protruding_segments)
+        for path in protruding_paths:
+            rast.draw_path_segment(imdraw, path, output)
+        # mask the protruding path (mask is created in parse)
+        rast.draw_polygon(imdraw, self.mask, color=0)
+        # host paths
+        host_paths  = paths.get_paths_for_segments(self.host_segments)
+        for path in host_paths:
+            rast.draw_path_segment(imdraw, path, output)
+        return np.array(imdraw[0])
+
+    def apply(self, Sd, pie, C, branch_saliency, output={}):
+        fork = pie.fork
+        split = self.split
+        a, b = split.C
+
+        protruding_branch = split.branches[0]
+        branches = pie.incident_branches
+        host_branches = [
+            branch for branch in branches if fs.branch_key(branch) != fs.branch_key(protruding_branch)]
+        branches = host_branches + [protruding_branch]
+
+        paths = Sd.paths.copy()
+
+        segments = [paths.get_branch_segment(Sd, branch) for branch in branches]
+
+        host_segs = segments[:2]
+
+        C = set([a, b])
+
+        consider_fork = True
+        host_l, host_r, alpha, r_factor = adjust_continuous_segments(Sd, *host_segs, C, C,
+                                                       output=output,
+                                                       consider_forks_l=consider_fork,
+                                                       consider_forks_r=consider_fork)
+        paths.set_segment(host_l)
+        paths.set_segment(host_r)
+        self.host_segments = paths.connect_segments(host_l, host_r)
+
+        host_merged = merge_segment_pair(host_l, host_r)
+        protruding_tangent = []
+        protruding_seg = adjust_incident_segment(Sd,
+                                                 protruding_seg,
+                                                 C,
+                                                 host_merged,
+                                                 split,
+                                                 output=output,
+                                                 output_tangent=protruding_tangent) #['prot'])
+        self.protruding_segments = [paths.set_segment(protruding_seg)]
+        self.segments = self.protruding_segments + self.host_segments
+
+        # Create mask for rasterization to avoid "overshoot"
+        direction = -protruding_tangent[0]
+        self.mask = protruding_mask(protruding_seg[0].p, host_l, host_r, direction, protruding_seg[0].r)
+
+        # RULE: Re-joining the protruding branch of a crossing with another branch, will create an ambiguos branch
+        # See 'old-london-A-1' in test_svgs
+        if (not Sd.is_branch_protruding_from_crossing(host_branches[0]) and
+            not Sd.is_branch_protruding_from_crossing(host_branches[1])):
+            Sd.paths.connect_segments(host_l, host_r)
+
+        return paths
+
 
 def is_protruding_branch(Sd, branch):
     """ Return true if protruding branch (in opposite direction) of a T or YT-junction"""
@@ -171,8 +629,6 @@ def normalize_weights(w):
     return w / np.sum(w)
 
 def blunt_tip(rast, fork, pie, saliency, c, forkC, splits, output={}):
-
-
     Sd = rast.Sd
     disks = Sd.MA.graph["disks"]
     branches = pie.incident_branches
@@ -1834,23 +2290,23 @@ def get_tips(Sd, branches):
     return P, np.mean(P, axis=0)
 
 
-def fit_end_segment(Sd, branches, output={}):
+def fit_end_segment(Sd, segment_ids, output={}):
     MA = Sd.MA
     disks = MA.graph["disks"]
 
     tips = []
-
-    for branch in branches:
-        tips += [disks[n].center for n in get_branch_hierarchy_tips(Sd, branch)]
-
+    for sid in segment_ids:
+        seg = Sd.paths.segments[sid]
+        for p in seg:
+            if MA.degree(p.n) == 1:
+                tips.append(p.p)
     a, b = geom.fit_line_segment(tips)
-
     output['segment'] = (a, b)
 
     return [a, b]
 
-def get_tip_and_radius(Sd, origin, branches, output={}):
-    a, b = fit_end_segment(Sd, branches, output)
+def get_tip_and_radius(Sd, origin, segment_ids, output={}):
+    a, b = fit_end_segment(Sd, segment_ids, output)
 
     tip = (a + b)/2
     r = (geom.point_line_distance(a, origin, tip) + geom.point_line_distance(a, origin, tip))/2
