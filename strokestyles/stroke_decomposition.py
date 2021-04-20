@@ -2096,6 +2096,10 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     '''
     Sd = rast.Sd
 
+    # Sanity check
+    # Make sure we don't modify the original stroke graph
+    Sd.paths.lock()
+
     histogram, c = concavity_histogram(Sd, pie, forkC) #, split_keys)
     splits = [Sd.splits[k] for k in split_keys]
 
@@ -2245,6 +2249,9 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
 
     jun = J[best]
     Sd.paths = stroke_graphs[best]
+
+    # Now we can...
+    Sd.paths.ulock()
 
     if jun.kind == "elbow":
         Sd.elbows[fork] = jun

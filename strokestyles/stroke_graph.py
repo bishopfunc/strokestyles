@@ -139,10 +139,20 @@ class StrokeGraph:
         self.disqualified_nodes = set()
         # All disqualified branches, by ID
         self.disqualified_branches = set()
+
+        self.locked = False
     # endf
 
     def copy(self):
-        return copy.deepcopy(self)
+        sg = copy.deepcopy(self)
+        sg.locked = False
+        return sg
+
+    def lock(self):
+        self.locked = False
+
+    def unlock(self):
+        self.locked = False
 
     def original_segment(self, Sd, seg):
         ''' Convert a segment to its original branch form'''
@@ -203,6 +213,8 @@ class StrokeGraph:
 
     def set_segment(self, seg):
         """Adds or replaces a path segment"""
+        assert(not self.locked)
+
         self.grouped_directed.add(segment_to_branch_key(seg))
         self.grouped.add(segment_to_bid(seg))
 
@@ -223,6 +235,24 @@ class StrokeGraph:
 
         self.segment_to_branch[sid] = bid
         return sid
+
+    def connect_segments(self, seg1, seg2):
+        assert(not self.locked)
+        s1 = self.set_segment(seg1)
+        s2 = self.set_segment(seg2)
+        if s1 != s2:
+            self.G.add_edge(s1, s2)
+        return set([s1, s2])
+        # else:
+        #     brk()
+
+    def connect_path(self, segs):
+        assert(not self.locked)
+        sids = [self.set_segment(seg) for seg in segs]
+        for s1, s2 in zip(sids, sids[1:]):
+            if s1 != s2:
+                self.G.add_edge(s1, s2)
+        return set(sids)
 
     def segment_from_branch(self, Sd, branch):
         disks = Sd.MA.graph["disks"]
@@ -379,18 +409,22 @@ class StrokeGraph:
 
 
     def multitrace_segment(self, seg):
+        assert(not self.locked)
         self.multitraced.add(segment_to_bid(seg))
 
     def multitrace_branch(self, branch):
+        assert(not self.locked)
         self.multitraced.add(BID(branch))
 
     def singletrace_segments(self, segs):
+        assert(not self.locked)
         for seg in segs:
             bid = segment_to_bid(seg)
             if bid in self.multitraced:
                 self.multitraced.remove(bid)
 
     def singletrace_branches(self, branches):
+        assert(not self.locked)
         for branch in branches:
             bid = BID(branch)
             if bid in self.multitraced:
@@ -416,6 +450,7 @@ class StrokeGraph:
         return set([sid]) | children
 
     def disqualify_hierarchy(self, seg, ids):
+        assert(not self.locked)
         sid_owner = self.segment_id(seg)
         for sid in ids:
             s = self.segments[sid]
@@ -425,6 +460,7 @@ class StrokeGraph:
             remove_node_safe(self.G, sid)
 
     def disqualify(self, Sd, seg, branches, keep=[]):
+        assert(not self.locked)
         # Branches that are part of a crossing cannot be disqualified
         # (In)sanity check. This is already done in traverse_without_topo_junctions
         # TODO assert.
@@ -460,6 +496,7 @@ class StrokeGraph:
                     self.discard_existing_segment(sid)
 
     def discard_existing_segment(self, sid):
+        assert(not self.locked)
         if not self.G.has_node(sid):
             debug_print("Trying to discard non-exisiting segment/node")
             # pdb.set_trace()
@@ -511,21 +548,6 @@ class StrokeGraph:
 
         return ligature_subsegment, subsegment, p, t
 
-    def connect_segments(self, seg1, seg2):
-        s1 = self.set_segment(seg1)
-        s2 = self.set_segment(seg2)
-        if s1 != s2:
-            self.G.add_edge(s1, s2)
-        return set([s1, s2])
-        # else:
-        #     brk()
-
-    def connect_path(self, segs):
-        sids = [self.set_segment(seg) for seg in segs]
-        for s1, s2 in zip(sids, sids[1:]):
-            if s1 != s2:
-                self.G.add_edge(s1, s2)
-        return set(sids)
 
     def draw_paths_plt(self, Sd, linewidth=3.0, alpha=1, only=set()):
         comps = list(connected_component_subgraphs(self.G))
