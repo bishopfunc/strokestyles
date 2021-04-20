@@ -204,12 +204,9 @@ class DiskRasterizer:
 
         return I
 
-    def draw_bitmap_sim(self, imdraw1, imdraw2, support_segs, segs=[]):
-        if cfg.rasterize_disjoint_segments and segs:
-            segs = sum(segs, [])
-
-        src = (np.array(imdraw1[0]) > 0).astype(float)
-        dst = (np.array(imdraw2[0]) > 0).astype(float)
+    def draw_bitmap_sim(self, im1, im2, support_segs, segs=[]):
+        src = (np.array(im1) > 0).astype(float)
+        dst = (np.array(im2) > 0).astype(float)
 
         from matplotlib.colors import ListedColormap
 

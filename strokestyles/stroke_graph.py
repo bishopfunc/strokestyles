@@ -399,10 +399,12 @@ class StrokeGraph:
     def get_segment_id_hierarchy(self, Sd, seg):
         MA = Sd.MA
         sid = self.segment_id(seg)
+        children = []
         if MA.degree(seg[-1].n) > 1:
-            children = []
             for b in Sd.fork_incident_branches(seg[-1].n):
-                children += self.get_hierarchy(Sd, self.get_branch_segment(b))
+                if BID(b) == segment_to_bid(seg):
+                    continue
+                children += self.get_segment_id_hierarchy(Sd, self.get_branch_segment(Sd, b))
         return [sid] + children
 
     def disqualify_hierarchy(self, Sd, seg):
@@ -537,12 +539,12 @@ class StrokeGraph:
         n = candidate_nodes[0]
         return n
 
-    def get_paths_for_segments(self, segment_ids):
+    def get_stroke_paths_for_segments(self, Sd, segment_ids):
         ''' Get paths for connected components that contain the segment ids'''
         segment_ids = set(segment_ids)
         comps = list(connected_component_subgraphs(self.G))
         comp_nodes = [set(comp.nodes()) for comp in comps]
-        return [self.find_path(Sd, comp) for i, comp in enumerate(comps)
+        return [self.stroke_path(Sd, self.find_path(Sd, comp)) for i, comp in enumerate(comps)
            if segment_ids & comp_nodes[i]]
 
     def find_path(self, Sd, comp):
@@ -581,6 +583,10 @@ class StrokeGraph:
         next = list(comp.neighbors(start))[0]
         path = traverse_directed_nodes(comp, start, next)
         return path
+
+    def stroke_path(self, Sd, ids):
+        segs = self.reorient_segments(Sd, [self.segments[sid] for sid in ids])
+        return segments_to_path(segs)
 
     def path_with_replacements(self, Sd, segs, replacements=[]):
         ids = {segment_to_bid(seg): seg for seg in replacements}

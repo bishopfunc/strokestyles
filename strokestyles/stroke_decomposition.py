@@ -652,11 +652,9 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
 
         C = set(list(si) + list(sj))
 
-        jun = jn.Junction(
+        jun = jn.Crossing(
             forks=[branch_i[0], branch_j[0]],
-            kind="crossing",
             glue_nodes=glue,
-            branch=[],
             C=C,
             data={
                 "splits": [si, sj],
@@ -664,7 +662,7 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
                 "key": pair(si, sj),
                 "disqualified": [], #disqualified_branches
                 #"crossing_path": glue_paths[0],
-            },
+            }
         )
 
         crossings_connections_paths.append((jun, connection, branch_path))
@@ -676,10 +674,7 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
     for jun, connection, branch_path in crossings_connections_paths:
         crossing_to_path_bids.append(set([BID(b) for b in branch_path]))
 
-
-
     for i, (jun, connection, branch_path) in enumerate(crossings_connections_paths):
-
         multitraced = False
         for j, bids in enumerate(crossing_to_path_bids):
 
@@ -1950,13 +1945,18 @@ def compute_shape_distance(rast, im, segs, normals):
     d = imaging.oriented_chamfer_distance(dist, Id, dx, dy, template, dxt, dyt, 0.5, cfg.distance_falloff)
     return d, dist
 
-def compute_cover_and_shape_score(rast, jun, output):
+def compute_cover_and_shape_score(rast, jun, C, paths, output):
+    Sd = rast.Sd
     im1 = jun.rasterize_pre(rast)
-    im2 = jun.rasterize(rast)
+    im2, paths = jun.rasterize(rast, paths)
     score_cover = rast.score(im1, im2, imaging.recall) #fbeta_score(1.)) # )
-    outline, normals =
-    score_shape, chamfer_im = compute_shape_score(rast, np.array(im2[0]), outline, normals)
+    outline, normals =  jun.concavity_outline_segments(Sd, C)
+    score_shape, chamfer_im = compute_shape_score(rast, im2, outline, normals)
     output['chamfer_im'] = chamfer_im
+    output['im1'] = im1
+    output['im2'] = im2
+    output['concave_outline'] = outline
+    output['paths'] = paths
     return score_cover, score_shape
     #return ImScore(score_cover, score_shape, alpha)
 
@@ -2143,6 +2143,12 @@ def guess_junction_config():
     All combinations of splits for
     '''
 
+def debug_image(im):
+    plt.cla()
+    plut.figure(4,4)
+    plt.imshow(im, cmap='viridis')
+    plut.show(ydown=False)
+
 def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_junctionf, output={}):
     '''
     Detects all junction types, with the exception of crossings that have been detected previously.
@@ -2164,14 +2170,15 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     splits = [Sd.splits[k] for k in split_keys]
 
     # Candidate junctions
+    J = []
     for split in splits:
-        if jn.T_Junction.is_feasible(Sd, pie, C, c, saliency):
+        if jn.T_Junction.is_feasible(Sd, pie, forkC, c, saliency):
             J.append(jn.T_Junction(split))
     if forkC:
-        if jn.Y_Junction_branching.is_feasible(Sd, pie, C, c, saliency):
+        if jn.Y_Junction_branching.is_feasible(Sd, pie, forkC, c, saliency):
             J.append(jn.Y_Junction_branching(0, c))
             J.append(jn.Y_Junction_branching(1, c))
-        if jn.L_Junction.is_feasible(Sd, pie, C, c, saliency):
+        if jn.L_Junction.is_feasible(Sd, pie, forkC, c, saliency):
             J.append(jn.L_Junction(c))
     J.append(jn.BluntTip())
     J.append(jn.NullJunction())
@@ -2188,10 +2195,10 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     for jun in J:
         output = {}
         outputs.append(output)
-        paths = jun.apply(Sd, pie, saliency, forkC, output=output)
+        paths = jun.apply(Sd, pie, forkC, saliency, output=output)
         stroke_graphs.append(paths)
-        if paths in not None:
-            pcover, pshape = compute_cover_and_shape_score(rast, jun, output=output)
+        if paths is not None:
+            pcover, pshape = compute_cover_and_shape_score(rast, jun, forkC, paths, output=output)
             psmoothness = jun.smoothness()
             pwidth = jun.width_disparity()
             psplit = jun.split_score()
@@ -2230,11 +2237,14 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
         mfig = plut.MultiFigure()
         mfig.begin(size=cell_size, max_cols=4)
         plt.suptitle('fork=%d'%fork)
-        for i, (f, p) in enumerate(zip(J, P)):
+        for i, p in enumerate(P):
         #for i, (f, e) in enumerate(zip(funcs, E)):
+            o = outputs[i]
+            jun = J[i]
+            if stroke_graphs[i] is None:
+                continue
             mfig.add_subplot()
-            # plut.fill_circle(np.zeros(2), 3, 'r')
-            res = f()
+            rast.draw_bitmap_sim(o['im1'], o['im2'], o['concave_outline'], o['paths'])
             if i == best:
                 ss = " V"
             else:
@@ -2245,7 +2255,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
                     +
                     ' '
                     +
-                    res[-1]
+                    jun.kind
                     + ss
                     #+ ": $%.2f * %.2f * %.2f=%.2f$"
                     + ": $%.2f$"%p
