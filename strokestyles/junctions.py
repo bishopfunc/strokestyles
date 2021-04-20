@@ -231,6 +231,8 @@ class L_Junction(Junction):
         other_branches = [branch for branch in branches if fs.branch_key(branch) != fs.branch_key(root_branch)]
         branches = other_branches + [root_branch]
 
+        self.branch = root_branch
+
         paths = Sd.paths.copy()
 
         segments = [paths.get_branch_segment(Sd, branch) for branch in branches]
@@ -266,7 +268,7 @@ class L_Junction(Junction):
 
                 # Loop case, invalid
                 if len(blunt_branches) < 2:
-                    return invalid_junction('elb_loop')
+                    return None #invalid_junction('elb_loop')
 
                 # Fit segment to tips
                 tips = fit_end_segment(Sd, self.disqualified_ids)
@@ -377,6 +379,8 @@ class Y_Junction_branching(Junction):
         root_branch = pie.get_feature_opposite_branch(c)
         other_branches = [branch for branch in branches if fs.branch_key(branch) != fs.branch_key(root_branch)]
         branches = other_branches + [root_branch]
+
+        self.branch = root_branch
 
         paths = Sd.paths.copy()
 
@@ -748,7 +752,6 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
     # If (only) one of the segments is fully covered by a ligature
     # consider the tangent ambiguous, then assume that the segment continues until the projection of
     # the end point on the ray going from the other ligature and that the radius is constant.
-
 
     # nl, pl, tl = fs.branch_protruding_hermite_point(Sd, branch_left, C, consider_fork=True, get_non_ligature=True)
     # nr, pr, tr = fs.branch_protruding_hermite_point(Sd, branch_right, C, consider_fork=True, get_non_ligature=True)

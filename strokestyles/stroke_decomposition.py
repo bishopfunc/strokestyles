@@ -850,692 +850,6 @@ def label_ligature_region(Sd, forks, force_multitrace=False, output={}):
                 print("Could not create path")
 
 
-def label_crossings_old(Sd, all_forks, debug_draw=False, step_data={}, output={}):
-    fskel = Sd.fskel
-    MA = Sd.MA
-    H = Sd.H
-
-    if cfg.verbose:
-        print("Labelling crossings")
-    # pdb.set_trace()
-    points = MA.graph["points"]
-    disks = MA.graph["disks"]
-    features = MA.graph["features"]
-
-    paired = set()
-    add_pair = lambda p: paired.add(pair(*p))
-
-    junctions = Sd.junctions  # H.graph['junctions']
-    splits = H.graph["splits"]
-
-    split_indices = [pair(*e) for e in H.edges()]
-    # Require at least one of the concavities to be higher than a set threshold
-    # TODO remove this.
-    # split_indices = [
-    #     pair(a, b)
-    #     for a, b in split_indices
-    #     if features[a].saliency > cfg.min_crossing_concavity_saliency
-    #     or features[b].saliency > cfg.min_crossing_concavity_saliency
-    # ]
-
-    # Splits can be associated only within groups
-    # consisting of splits that are part of the same connected components of H
-    # two groups are merged if they have two splits that separate the same branch (in opposite traversal directions)
-
-    H_pruned = nx.Graph()
-    for a, b in split_indices:
-        H_pruned.add_edge(a, b)
-
-    split_groups = create_split_groups_ligature(Sd, H_pruned)
-
-
-    # Graph of paired splits
-
-    crossing_graph = nx.Graph()
-
-    offset_shape = clip.offset(
-        Sd.shape, fskel.ds * 2
-    )  # Magnificat -> ds is not sufficient
-
-    glue_paths = []
-    glue_paths_sets = []
-
-    Sd.crossing_connected_branch_keys = set()
-    Sd.connections = {}
-
-
-    glue = set()
-
-    # all combinations of splits
-    combs = list(combinations(split_indices, 2))
-    debug_print("%d potential combinations" % len(combs))
-
-    W = []
-    pairs = []
-
-    for si, sj in combs:
-        split_i = splits[si]
-        split_j = splits[sj]
-
-        # Must be same group
-        if split_groups[si] != split_groups[sj]:
-            continue
-        # Can't share concavity
-        if set(si) & set(sj):
-            continue
-
-        a1, a2 = splits_association(Sd, H, si, sj, offset_shape)
-        w = a1 * a2
-
-        if w >= cfg.crossing_association:
-            crossing_graph.add_edge(si, sj, weight=w)
-            pairs.append((si, sj))
-            W.append(w)
-
-            try:
-                path = nx.shortest_path(MA, split_i.fork, split_j.fork)
-                glue |= set(path)
-            except nx.NetworkXNoPath:
-                pdb.set_trace()
-                print("Could not create path")
-
-    # exterior (non-nested) split pairs,
-    # do not have a protruding branch covered by crossing path of another pair
-    split_protruding = {}
-    exterior_splits = set()
-    for si in crossing_graph.nodes():
-        split = splits[si]
-        P = set(split.protruding[1:])
-        split_protruding[si] = P
-        if P - glue:
-            exterior_splits.add(si)
-
-    # Test all combination of splits that are exterior
-    unnested_splits = [si for si in crossing_graph.nodes() if si in exterior_splits]
-    # or crossing_graph.degree(si)==1 ] # Deprecated
-    # ligature-5.svg for an example where the degree 1 heuristic breaks
-
-    # Compute
-    weights = []
-    paths = []
-    pairs = []
-
-    for si, sj in combinations(unnested_splits, 2):
-        if si & sj:
-            # Again, two end splits sharing a concavity are invalid
-            # this can happen still, see for example hanzi 27071
-            continue
-
-        if nx.has_path(crossing_graph, si, sj):
-            path = nx.shortest_path(crossing_graph, si, sj)
-
-            w = 1.0
-            for sa, sb in zip(path, path[1:]):
-                w *= crossing_graph.get_edge_data(sa, sb)["weight"]
-            # w = w/len(path)
-            weights.append(w)
-            pairs.append((si, sj))
-            paths.append(path)
-
-    # Sort by decreasing good continuation
-    I = np.argsort(weights)[::-1]
-    pairs = [pairs[i] for i in I]
-    paths = [paths[i] for i in I]
-    weights = [weights[i] for i in I]
-    discarded = set()
-    parsed_forks = set()
-
-
-    #brk()
-    debug_print("%d potential pairs" % len(pairs))
-
-    crossings = []
-    #crossing_branch_paths = []
-
-    crossings_connections_paths = []
-    protruding_nodes = [] #set()
-    splits_debug = []
-
-    crossing_glue = set()
-
-    brk()
-    for i, (si, sj) in enumerate(pairs):
-        # Check if nested, that is if protruding branch is covered from
-        # a previously identified crossing path
-        # if pair(si, sj) == pair(frozenset({11, 21}), frozenset({32, 13})):
-        #     brk()
-        if not split_protruding[si] - crossing_glue:
-            continue
-        if not split_protruding[sj] - crossing_glue:
-            continue
-
-        # brk()
-
-        #if si in paired or sj in paired:
-        #    continue
-
-        # Check if splits along path already part of a crossing
-        # Old London X for a case where this breaks, the test below should be sufficient
-        passed = False
-        for s in paths[i]:
-            if s in paired:
-                passed = True
-                break
-
-        if passed:
-            continue
-
-        split_i = splits[si]
-        split_j = splits[sj]
-        hermite_i = split_i.hermite_pair_flow
-        hermite_j = split_j.hermite_pair_flow
-
-        branch_i = split_i.protruding
-        branch_j = split_j.protruding
-
-        # Create resulting path
-        branches = Sd.branch_path(branch_i, branch_j)[1:-1]
-        glue = set(sum(branches, []))
-
-        # The crossing path should not cover any previously identified protrusion
-        nested = False
-
-        for nodes in protruding_nodes:
-            if not nodes - glue:
-                nested = True
-                # brk()
-                break
-
-        #if pair([frozenset({17, 12}), frozenset({24, 4})]) == pair([si, sj]):
-        #brk()
-        if nested:
-            continue
-
-        crossing_glue |= glue
-
-        # Now update the protrusions for this crossing
-        protruding_nodes += [split_protruding[si], split_protruding[sj]]
-        splits_debug += [(si, sj), (si, sj)]
-        # we have a potential crossing, which will be valid as long as it overlaps with another
-        # crossing. This is determined in the subsequent loop
-
-        # A path is only valid if it does not contain any splits that share a concavity
-        # neighboring_splits = neighboring_edges(H_pruned, *si) | neighboring_edges(H_pruned, *sj)
-        # is_valid = True
-        # if neighboring_splits:
-        #     brk()
-        # for sk in neighboring_splits:
-        #     if glue & set(splits[sk].protruding):
-        #         is_valid = False
-        #         break
-        # if not is_valid:
-        #     continue
-
-        #for s in paths[i]:
-        add_pair(si)
-        add_pair(sj)
-
-        branch_path = reorient_branch_sequence(branches, branch_i[0])
-
-        # Stores information on connected path between disjoint branches
-        connection = Connection(A=[branch_i], B=[branch_j], hermite_a=hermite_i, hermite_b=hermite_j, glue=glue)
-
-        # Compute potential junction
-        # Inferred edges
-        inferred_1 = pair(
-            splits[si].C[0], splits[sj].C[1]
-        )  # [hermite_i[0], hermite_j[1]]
-        inferred_2 = pair(
-            splits[si].C[1], splits[sj].C[0]
-        )  # pair2 = [hermite_i[1], hermite_j[0]]
-
-        C = set(list(si) + list(sj))
-
-        jun = jn.Junction(
-            forks=[branch_i[0], branch_j[0]],
-            kind="crossing",
-            glue_nodes=glue,
-            branch=[],
-            C=C,
-            data={
-                "splits": [si, sj],
-                "inferred": pair(inferred_1, inferred_2),
-                "key": pair(si, sj),
-                "disqualified": [], #disqualified_branches
-                #"crossing_path": glue_paths[0],
-            },
-        )
-
-        crossings_connections_paths.append((jun, connection, branch_path))
-
-    crossing_to_path_bids = []
-    for jun, connection, branch_path in crossings_connections_paths:
-        crossing_to_path_bids.append(set([BID(b) for b in branch_path]))
-
-    Sd.crossing_glue = set()
-    Sd.crossing_branches = set()
-
-    for i, (jun, connection, branch_path) in enumerate(crossings_connections_paths):
-
-        overlap = False
-        for j, bids in enumerate(crossing_to_path_bids):
-            if i==j:
-                continue
-            if bids & crossing_to_path_bids[i]:
-                overlap = True
-
-        si, sj = jun.data['splits']
-
-
-        #if not overlap:
-        #    continue
-
-        # Store branches covered by crossing
-        # This will be used later to determine which forks might still need to be processed
-        for branch in connection.A + connection.B:
-            Sd.crossing_branches.add(fs.branch_key(branch))
-            Sd.crossing_connected_branch_keys.add(fs.branch_key(branch))
-
-
-        split_i, split_j = splits[si], splits[sj]
-
-        crossing_output = {}
-
-        #if set([si, sj]) == set([frozenset({2, 27}), frozenset({4, 7})]):
-        #    brk()
-
-        #brk()
-        create_crossing_path(Sd, split_i, split_j, branch_path, crossing_output)
-        #brk()
-
-        Sd.crossing_glue |= connection.glue
-
-        Sd.connections[pair(si, sj)] = connection
-
-        # discard any split (globally) in the way between a crossing pair
-        for a, b in H.edges():
-            s = pair(a, b)
-            split = splits[s]
-            if split.protruding[1] in glue:
-                discarded.add(s)
-        # endfor
-        discarded.add(si)
-        discarded.add(sj)
-
-        crossing_output['jun'] = jun
-        output['junctions'][frozenset([branch_i[0],
-                                       branch_i[-1],
-                                       branch_j[0],
-                                       branch_j[-1]])] = dict(crossing=crossing_output)
-
-        Sd,crossings.append(jun)
-        Sd.junctions.append(jun)
-    #endfor
-
-    # Discard
-    for a, b in discarded:
-        remove_edge_safe(H, a, b)
-    # endfor
-
-
-# def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
-#     fskel = Sd.fskel
-#     MA = Sd.MA
-#     H = Sd.H
-
-#     if cfg.verbose:
-#         print("Labelling crossings")
-#     # pdb.set_trace()
-#     points = MA.graph["points"]
-#     disks = MA.graph["disks"]
-#     features = MA.graph["features"]
-
-#     paired = set()
-#     add_pair = lambda p: paired.add(pair(*p))
-
-#     junctions = Sd.junctions  # H.graph['junctions']
-#     splits = H.graph["splits"]
-
-#     split_indices = [pair(*e) for e in H.edges()]
-#     # Require at least one of the concavities to be higher than a set threshold
-#     # TODO remove this.
-#     # split_indices = [
-#     #     pair(a, b)
-#     #     for a, b in split_indices
-#     #     if features[a].saliency > cfg.min_crossing_concavity_saliency
-#     #     or features[b].saliency > cfg.min_crossing_concavity_saliency
-#     # ]
-
-#     # Splits can be associated only within groups
-#     # consisting of splits that are part of the same connected components of H
-#     # two groups are merged if they have two splits that separate the same branch (in opposite traversal directions)
-
-#     H_pruned = nx.Graph()
-#     for a, b in split_indices:
-#         H_pruned.add_edge(a, b)
-
-#     split_groups = create_split_groups(Sd, H_pruned)
-
-#     # evaluate of combination of incident branches
-#     combs = list(
-#         combinations(split_indices, 2)
-#     )  # list(combinations(range(len(split_indices)), 2))
-#     W = []
-#     pair_scores = []
-
-#     # Graph of paired splits
-#     pairs = []
-#     W = []
-#     visited = set()
-
-#     crossing_graph = nx.Graph()
-
-#     offset_shape = clip.offset(
-#         Sd.shape, fskel.ds * 2
-#     )  # Magnificat -> ds is not sufficient
-
-#     glue_paths = []
-#     glue_paths_sets = []
-
-#     Sd.crossing_connected_branch_keys = set()
-#     Sd.connections = {}
-
-#     debug_print("%d potential combinations" % len(combs))
-
-#     glue = set()
-
-#     for si, sj in combs:
-#         split_i = splits[si]
-#         split_j = splits[sj]
-
-#         # Must be same group
-#         if split_groups[si] != split_groups[sj]:
-#             continue
-#         # Can't share concavity
-#         if set(si) & set(sj):
-#             continue
-
-#         a1, a2 = splits_association(Sd, H, si, sj, offset_shape)
-#         w = a1 * a2  # <- used for prioritization
-
-#         if w >= cfg.crossing_association:
-#             crossing_graph.add_edge(si, sj, weight=w)
-
-#             pairs.append((si, sj))
-#             W.append(w)
-#             visited.add(pair(si, sj))
-
-#             try:
-#                 path = nx.shortest_path(MA, split_i.fork, split_j.fork)
-#                 glue |= set(path)
-#             except nx.NetworkXNoPath:
-#                 pdb.set_trace()
-#                 print("Could not create path")
-#         # endif
-#     # endfor split combs
-
-#     # exterior (potentially non-nested) split pairs,
-#     # do not have a protruding branch covered by crossing path of another pair
-#     split_protruding = {}
-#     exterior_splits = set()
-#     for si in crossing_graph.nodes():
-#         split = splits[si]
-#         P = set(split.protruding[1:])
-#         split_protruding[si] = P
-#         if P - glue:
-#             exterior_splits.add(si)
-
-#     # Test all combination of splits that are exterior
-#     unnested_splits = [si for si in crossing_graph.nodes()
-#                        if si in exterior_splits] # or crossing_graph.degree(si)==1 ]
-#     # ligature-5.svg for an example where the degree 1 heuristic breaks
-#     weights = []
-#     paths = []
-#     pairs = []
-
-#     for si, sj in combinations(unnested_splits, 2):
-#         if si & sj:
-#             # Again, two end splits sharing a concavity are invalid
-#             # this can happen still, see for example hanzi 27071
-#             continue
-
-#         if nx.has_path(crossing_graph, si, sj):
-#             path = nx.shortest_path(crossing_graph, si, sj)
-
-#             w = 1.0
-#             for sa, sb in zip(path, path[1:]):
-#                 w *= crossing_graph.get_edge_data(sa, sb)["weight"]
-#             # w = w/len(path)
-#             weights.append(w)
-#             pairs.append((si, sj))
-#             paths.append(path)
-
-#     # Sort by decreasing good continuation
-#     I = np.argsort(weights)[::-1]
-#     pairs = [pairs[i] for i in I]
-#     paths = [paths[i] for i in I]
-#     weights = [weights[i] for i in I]
-#     discarded = set()
-#     parsed_forks = set()
-
-
-#     #brk()
-#     debug_print("%d potential pairs" % len(pairs))
-
-#     crossings = []
-#     #crossing_branch_paths = []
-
-#     crossings_connections_paths = []
-#     protruding_nodes = [] #set()
-#     splits_debug = []
-
-#     crossing_glue = set()
-
-#     for i, (si, sj) in enumerate(pairs):
-#         # Check if nested, that is if protruding branch is covered from
-#         # a previously identified crossing path
-#         # if pair(si, sj) == pair(frozenset({11, 21}), frozenset({32, 13})):
-#         #     brk()
-#         if not split_protruding[si] - crossing_glue:
-#             continue
-#         if not split_protruding[sj] - crossing_glue:
-#             continue
-
-#         # brk()
-
-#         #if si in paired or sj in paired:
-#         #    continue
-
-#         # Check if splits along path already part of a crossing
-#         # Old London X for a case where this breaks, the test below should be sufficient
-#         passed = False
-#         for s in paths[i]:
-#             if s in paired:
-#                 passed = True
-#                 break
-
-#         if passed:
-#             continue
-
-#         split_i = splits[si]
-#         split_j = splits[sj]
-#         hermite_i = split_i.hermite_pair_flow
-#         hermite_j = split_j.hermite_pair_flow
-
-#         branch_i = split_i.protruding
-#         branch_j = split_j.protruding
-
-#         # Create resulting path
-#         branches = Sd.branch_path(branch_i, branch_j)[1:-1]
-#         glue = set(sum(branches, []))
-
-#         # The crossing path should not cover any previously identified protrusion
-#         nested = False
-
-#         for nodes in protruding_nodes:
-#             if not nodes - glue:
-#                 nested = True
-#                 # brk()
-#                 break
-
-#         #if pair([frozenset({17, 12}), frozenset({24, 4})]) == pair([si, sj]):
-#         #brk()
-#         if nested:
-#             continue
-
-#         crossing_glue |= glue
-
-#         # Now update the protrusions for this crossing
-#         protruding_nodes += [split_protruding[si], split_protruding[sj]]
-#         splits_debug += [(si, sj), (si, sj)]
-#         # we have a potential crossing, which will be valid as long as it overlaps with another
-#         # crossing. This is determined in the subsequent loop
-
-#         # A path is only valid if it does not contain any splits that share a concavity
-#         # neighboring_splits = neighboring_edges(H_pruned, *si) | neighboring_edges(H_pruned, *sj)
-#         # is_valid = True
-#         # if neighboring_splits:
-#         #     brk()
-#         # for sk in neighboring_splits:
-#         #     if glue & set(splits[sk].protruding):
-#         #         is_valid = False
-#         #         break
-#         # if not is_valid:
-#         #     continue
-
-#         #for s in paths[i]:
-#         add_pair(si)
-#         add_pair(sj)
-
-#         branch_path = reorient_branch_sequence(branches, branch_i[0])
-
-#         # Stores information on connected path between disjoint branches
-#         connection = Connection(A=[branch_i], B=[branch_j], hermite_a=hermite_i, hermite_b=hermite_j, glue=glue)
-
-#         # Compute potential junction
-#         # Inferred edges
-#         inferred_1 = pair(
-#             splits[si].C[0], splits[sj].C[1]
-#         )  # [hermite_i[0], hermite_j[1]]
-#         inferred_2 = pair(
-#             splits[si].C[1], splits[sj].C[0]
-#         )  # pair2 = [hermite_i[1], hermite_j[0]]
-
-#         C = set(list(si) + list(sj))
-
-#         jun = jn.Junction(
-#             forks=[branch_i[0], branch_j[0]],
-#             kind="crossing",
-#             glue_nodes=glue,
-#             branch=[],
-#             C=C,
-#             data={
-#                 "splits": [si, sj],
-#                 "inferred": pair(inferred_1, inferred_2),
-#                 "key": pair(si, sj),
-#                 "disqualified": [], #disqualified_branches
-#                 #"crossing_path": glue_paths[0],
-#             },
-#         )
-
-#         crossings_connections_paths.append((jun, connection, branch_path))
-
-#     crossing_to_path_bids = []
-#     for jun, connection, branch_path in crossings_connections_paths:
-#         crossing_to_path_bids.append(set([BID(b) for b in branch_path]))
-
-#     Sd.crossing_glue = set()
-#     Sd.crossing_branches = set()
-
-#     for i, (jun, connection, branch_path) in enumerate(crossings_connections_paths):
-
-#         overlap = False
-#         for j, bids in enumerate(crossing_to_path_bids):
-#             if i==j:
-#                 continue
-#             if bids & crossing_to_path_bids[i]:
-#                 overlap = True
-
-#         si, sj = jun.data['splits']
-
-
-#         #if not overlap:
-#         #    continue
-
-#         # Store branches covered by crossing
-#         # This will be used later to determine which forks might still need to be processed
-#         for branch in connection.A + connection.B:
-#             Sd.crossing_branches.add(fs.branch_key(branch))
-#             Sd.crossing_connected_branch_keys.add(fs.branch_key(branch))
-
-
-#         split_i, split_j = splits[si], splits[sj]
-
-#         crossing_output = {}
-
-#         #if set([si, sj]) == set([frozenset({2, 27}), frozenset({4, 7})]):
-#         #    brk()
-
-#         #brk()
-#         create_crossing_path(Sd, split_i, split_j, branch_path, crossing_output)
-#         #brk()
-
-#         Sd.crossing_glue |= connection.glue
-
-#         Sd.connections[pair(si, sj)] = connection
-
-#         # discard any split (globally) in the way between a crossing pair
-#         for a, b in H.edges():
-#             s = pair(a, b)
-#             split = splits[s]
-#             if split.protruding[1] in glue:
-#                 discarded.add(s)
-#         # endfor
-#         discarded.add(si)
-#         discarded.add(sj)
-
-#         crossing_output['jun'] = jun
-#         output['junctions'][frozenset([branch_i[0],
-#                                        branch_i[-1],
-#                                        branch_j[0],
-#                                        branch_j[-1]])] = dict(crossing=crossing_output)
-
-#         Sd,crossings.append(jun)
-#         Sd.junctions.append(jun)
-#     #endfor
-
-#     # Discard
-#     for a, b in discarded:
-#         remove_edge_safe(H, a, b)
-#     # endfor
-
-#     # (prototype) Group opposite branches if only one split is present
-#     # for jun, branch_path in zip(crossings, branch_paths):
-#     #     sa, sb = jun.data['inferred']
-#     #     si, sj = jun.data['splits']
-#     #     con = connections[pair(si, sj)]
-
-#     #     has_a = H.has_edge(*sa)
-#     #     has_b = H.has_edge(*sb)
-#     #     if has_a != has_b:
-#     #         ids = set([BID(br) for br in branch_path])
-#     #         ids |= set([BID(br) for br in con.A])
-#     #         ids |= set([BID(br) for br in con.B])
-
-#     #         forks = jun.forks
-#     #         branches = []
-#     #         for f in forks:
-#     #             incident = fork_incident_branches(Sd, f)
-#     #             branches += [b for b in incident if BID(b) not in ids]
-#     #         if len(branches) > 1:
-#     #             combs = combinations(branches, 2)
-#     #             for ba, bb in combs:
-#     #                 Sd.grouper.group([ba] + branch_path + [bb])
-
-#     #             remove_edge_safe(H, *sa)
-#     #             remove_edge_safe(H, *sb)
-# # endf
-
 def sort_forks_by_depth(Sd, forks):
     MA = Sd.MA
     return sort_nodes_deepest_first(MA, forks)
@@ -1564,26 +878,6 @@ def get_locally_convex_concavities(Sd, split):
             convex.add(split.C[i])
     return convex
 # endf
-
-# def get_locally_convex_concavities(Sd, split):
-#     fskel = Sd.fskel
-
-#     a, b = split.C
-#     hpair = spl.find_concavity_pair_side_hermite_pairs(fskel, a, b)
-#     #
-#     #f = fs.branch_protruding_direction(Sd, split.protruding, C=split.C)
-#     f = split.flow_dir
-#     n = geom.perp(geom.normalize(hpair[0][0] - hpair[1][0]))  #geom.normalize(fskel.feature_point(a) - fskel.feature_point(b)))
-#     convex = set()
-
-
-#     for i in range(2):
-#         v = (np.dot(hpair[i][1], n)*np.dot(s, f))/abs(np.dot(n, f))
-#         if v < np.sin(cfg.locally_convex_thresh): #abs(v)
-#             convex.add(split.C[i])
-#     return convex
-# #endf
-
 
 def concavity_influence(Sd, c, pos):
     return Sd.fskel.concavity_influence(c, pos)
@@ -1719,21 +1013,6 @@ def get_prioritized_fork_data(Sd, H, visited):
         "pie": pies[fork],
     }
 
-# def sample_segment(seg, ds, smooth_k=0, weight_pow=1):
-#     X = np.array([p.p for p in seg]).T
-#     X = np.vstack([X, [p.r for p in seg]])
-#     # Uniform sampling is necessary to get decent smoothing
-#     X = geom.uniform_sample(X, ds)
-#     n = X.shape[1]  # int(geom.chord_length(X[:2,:])/ds) # #
-#     w = None
-#     # w = [p.w**weight_pow for p in seg]
-#     # n = int(geom.chord_length(X) / ds)
-#     if n > 3:
-#         X = geom.smoothing_spline(n, X, smooth_k=smooth_k, w=w)
-#     samples = [PathDisk(x[:2], x[2], None) for x in X.T]
-#     return samples
-
-
 
 def segment_to_poly(seg):
     return np.array([p.p for p in seg]).T
@@ -1746,6 +1025,7 @@ def sort_ccw(pts):
     theta = [np.arctan2(*((p - cenp)[::-1])) + np.pi for p in pts]
     I = np.argsort(theta)
     return [pts[i] for i in I]
+
 
 def disqualify_hierarchy(Sd, forks, seg, branches, output={}):
     Sd.paths.disqualify(Sd, seg, branches, keep=[seg[0].n])
@@ -1760,10 +1040,12 @@ def disqualify_hierarchy(Sd, forks, seg, branches, output={}):
 def update_segment_in_hierarchy(seg, segments_and_hierarchy):
     segments_and_hierarchy[0][0] = seg
 
+
 def average_segment_radius(segs):
     # Not consistent across junctions
     R = sum([[p.r for p in seg] for seg in segs], [])
     return np.median(R) # Was mean
+
 
 def average_branch_radius(Sd, incident_branches):
     # Not reliable for thin/thick combos
@@ -1771,8 +1053,6 @@ def average_branch_radius(Sd, incident_branches):
     nodes = sum(incident_branches, [])
     disks = Sd.MA.graph['disks']
     return np.median([disks[n].r for n in nodes])
-
-
 
 
 def junction_plot(Sd, *args):
@@ -1800,6 +1080,7 @@ def T_junction_simplex(pie, histogram, split, forkC):
             d[2] = histogram[i]
             break
     return d/np.sum(d)
+
 
 def Y_junction_simplex(pie, histogram, c):
     '''Organize concavity significances as a vector [sa, sb, sc] where sa is the
@@ -1861,6 +1142,7 @@ def compute_shape_score(rast, im, segs, normals):
             p = 1.
     return p, dist
 
+
 def compute_cover_and_shape_score(rast, jun, C, paths, mask_image, output):
     Sd = rast.Sd
     im1 = jun.rasterize_pre(rast)
@@ -1880,6 +1162,7 @@ def compute_cover_and_shape_score(rast, jun, C, paths, mask_image, output):
     return score_cover, score_shape
     #return ImScore(score_cover, score_shape, alpha)
 
+
 def debug_signal(y):
     plt.clf()
     plt.figure(figsize=(3,2))
@@ -1888,6 +1171,7 @@ def debug_signal(y):
     else:
         plt.plot(y)
     plt.show()
+
 
 def debug_signals(Y):
     plt.clf()
@@ -1899,6 +1183,7 @@ def debug_signals(Y):
             plt.plot(y, label=str(i))
     plt.legend()
     plt.show()
+
 
 def curvature(dP, ddP):
     dx = dP[0,:]
@@ -3187,9 +2472,6 @@ def debug_pie(
     plut.show(axis_limits=geom.bounding_box(fskel.shape, 100))
 
 
-# endf
-
-
 def grid_at_points(p1, p2, subd=21, expandx=0, expandy=0.0, both_sides=False):
     d = p2 - p1
     l = geom.distance(p2, p1)
@@ -3304,9 +2586,6 @@ def figure_Y_junction(Sd, fork, c, filename="Y-j.pdf"):
     plt.show()
 
 
-# endf
-
-
 def figure_edges(fskel, edges, filename="edges.pdf"):
     plt.clf()
     plut.figure(6, 6)
@@ -3315,9 +2594,6 @@ def figure_edges(fskel, edges, filename="edges.pdf"):
     plut.setup()
     plt.savefig(filename)
     plt.show()
-
-
-# endf
 
 
 def figure_crossing_graph(Sd, Zlocal, Zpruned, filename="crossing_graph.pdf"):
@@ -3349,6 +2625,3 @@ def figure_crossing_graph(Sd, Zlocal, Zpruned, filename="crossing_graph.pdf"):
 
     plt.savefig(filename)
     plt.show()
-
-
-# endf
