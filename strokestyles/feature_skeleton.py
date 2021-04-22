@@ -808,7 +808,7 @@ class FeatureSkeleton(HasMA):
         if False: #not cfg.casa_has_flexures:
             casaf = casa.compute_casa_null
 
-        #self.MA = casa.compute_casa(MA, MA.graph['features'], include_terminals=False)
+        # self.MA = casa.compute_casa(MA, MA.graph['features'], include_terminals=False)
         #self.exterior_MA = casa.compute_casa_null(exterior_MA, MA.graph['features'], sign=-1)
         self.MA = casa.compute_flexures(MA, MA.graph['features'])
         self.exterior_MA = exterior_MA
@@ -1286,7 +1286,7 @@ class FeatureSkeleton(HasMA):
         def find_gmm_disk(branch):
             flexures = self.MA.graph['flexures']
             for v in branch[1:]:
-                if v in flexures:
+                if False: #v in flexures:
                     m = flexures[v]
                     #plut.draw_line(disks[v].center, self.feature_point(m), 'r', linestyle=':')
                     break
@@ -1461,6 +1461,8 @@ class FeatureSkeleton(HasMA):
 
         for i, (pie, fork) in enumerate(zip(pies, forks)):
             # Concavities that are in sector and are part of an ligature region overlapping the branches
+            if casa.is_casa_only_fork(MA, fork):
+                continue
             for j in range(3):
                 c = self.sector_concavities(pie, j)
                 if c < 0:

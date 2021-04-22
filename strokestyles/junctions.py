@@ -48,6 +48,8 @@ class Junction:
         self.disqualified_ids = set()
 
         self.alpha = [] # Good continuation values for topological junctions
+        self._split_score = 1.
+        self._width_disparity = 1.#!/usr/bin/env python
 
     @staticmethod
     def is_feasible(**args):
@@ -118,20 +120,23 @@ class Junction:
 
         return segments, normals
 
+    def apply(self, Sd, pie, C, branch_saliency, output={}):
+        pass
+
+    # Topological junction specific
     def smoothness(self):
         ''' Smoothness measure based on good continuation (depends on junction type)'''
         if self.alpha:
             return np.mean(self.alpha)
         return 0
 
+    # T-junction specific
     def width_disparity(self):
-        return 0.
+        return self._width_disparity
 
     def split_score(self):
-        return 0
+        return self._split_score
 
-    def apply(self, Sd, pie, C, branch_saliency, output={}):
-        pass
 
 class NullJunction(Junction):
     def __init__(self):
@@ -175,7 +180,13 @@ class BluntTip(Junction):
         self.disqualified_ids |= paths.get_segment_id_hierarchy(Sd, segments[1])
         self.disqualified_ids |= paths.get_segment_id_hierarchy(Sd, segments[2])
 
-        tip, r = get_tip_and_radius(Sd, disks[fork].center, self.disqualified_ids, output)
+        try:
+            tip, r = get_tip_and_radius(Sd, disks[fork].center, self.disqualified_ids, output)
+        except IndexError:
+            # We have a loop
+            print("Loop or similar for blunt tip")
+            pprint(Sd.glyph_data)
+            return None
         seg = segments[0]
         seg[0].r = min(r, disks[fork].r) # avoids creating "huge" circles
         seg[0].p = tip
@@ -271,7 +282,12 @@ class L_Junction(Junction):
                     return None #invalid_junction('elb_loop')
 
                 # Fit segment to tips
-                tips = fit_end_segment(Sd, self.disqualified_ids)
+                try:
+                    tips = fit_end_segment(Sd, self.disqualified_ids)
+                except IndexError:
+                    print("Loop or similar for L-junction")
+                    pprint(Sd.glyph_data)
+                    return None
                 mid_points = [(cpos + p) / 2 for p in tips]
                 if geom.distance(mid_points[1], pl) < geom.distance(mid_points[0], pl):
                     mid_points = mid_points[::-1]
@@ -525,6 +541,8 @@ class T_Junction(Junction):
             paths.connect_segments(host_l, host_r)
 
         self.alpha = [alpha]
+        self._width_disparity = r_factor
+        self._split_score = spl.split_score(Sd, split)
         return paths
 
 class Crossing(Junction):

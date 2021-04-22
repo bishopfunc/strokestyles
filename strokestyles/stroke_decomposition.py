@@ -199,7 +199,7 @@ def branch_saliency_segmentation(
     if fork in Sd.junction_map:
         for jun in Sd.junction_map[fork]:
             if jun.kind == "T":  # is_t_type(jun):
-                pr = jun.data["protruding_branch"]
+                pr = jun.protruding_branch
                 avoid_edges.add((pr[1], pr[0]))
                 avoid_edges.add((pr[0], pr[1]))
 
@@ -309,7 +309,7 @@ def splits_association(Sd, H, si, sj, debug_draw=False):
     not_associated = (0.0, 0.0)  # 0.
 
     # if si==pair(13,28) or sj==pair(13,28):
-    #     brk()
+    
     if spl.splits_intersect(si, sj, features, points):
         return not_associated
 
@@ -339,11 +339,11 @@ def splits_association(Sd, H, si, sj, debug_draw=False):
 
     # This does not work for ligature-5.svg
     # if not spl.is_split_internal(Sd, *ssl, shape=offset_shape):
-    #     #brk()
+    
     #     #spl.is_split_internal(Sd, *ssl, shape=offset_shape)
     #     return not_associated
     # if not spl.is_split_internal(Sd, *ssr, shape=offset_shape):
-    #     # brk()
+    
     #     return not_associated
 
     pair_l = spl.find_concavity_pair_side_hermite_pairs(fskel, *ssl)
@@ -369,8 +369,8 @@ def splits_association(Sd, H, si, sj, debug_draw=False):
     dr = geom.normalize(pair_r[0][0] - pair_r[1][0])
 
 
-    if abs(geom.angle_between(dl, dr)) > geom.radians(cfg.max_crossing_angle):
-        return not_associated
+    # if abs(geom.angle_between(dl, dr)) > geom.radians(cfg.max_crossing_angle):
+    #     return not_associated
 
     # When a split separates a non-salient branch use the flow direction instead of the tangents
     sali = fs.branch_saliency(Sd, split_i.protruding)
@@ -398,7 +398,7 @@ def splits_association(Sd, H, si, sj, debug_draw=False):
             pair_rp[1] = (pair_rp[1][0], split.flow_dir)
 
     # if si==pair(17,20) or sj==pair(17,20):
-    #     brk()
+    
     # Total angle of between tangents
     # See Apollo ASM, "R", and Kazuraki SP2N L "を", where 30deg is not sufficient
     # We need the inferred edges of crossing to separate a protrusion
@@ -470,7 +470,7 @@ def neighboring_edges(G, a, b):
 def create_split_groups(Sd, H):
     uf = UnionFind()
 
-    #brk()
+    
     H_components = list(connected_component_subgraphs(H))
     for i, comp in enumerate(H_components):
         keys = list(comp.edges())
@@ -701,7 +701,7 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
                              branch_path,
                              multitraced or force_multitrace,
                              crossing_output)
-        #brk()
+    
 
         Sd.crossing_glue |= connection.glue
 
@@ -746,7 +746,7 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
     Sd.connections = {}
 
     groups = splits_for_ligature_regions(Sd, H)
-    #brk()
+    
     for split_keys in groups:
         label_crossings_for_splits(Sd, split_keys, output=output)
 
@@ -766,6 +766,7 @@ def post_label_crossings(Sd, output={}):
     uf = UnionFind()
 
     combs = combinations(range(len(Ts)), 2)
+
     for i, j in combs:
         id_i = Sd.paths.branch_to_segment_id(BID(Ts[i].host_branches[0]))
         id_j = Sd.paths.branch_to_segment_id(BID(Ts[j].host_branches[0]))
@@ -792,9 +793,10 @@ def post_label_crossings(Sd, output={}):
             split_keys.add(pair(a, b))
         groups.append(split_keys)
 
-    #brk()
+    
     paired = set()
     for split_keys in groups:
+    
         paired |= label_crossings_for_splits(Sd, split_keys, force_multitrace=True, output=output)
 
     def is_still_valid(jun):
@@ -804,10 +806,10 @@ def post_label_crossings(Sd, output={}):
         return key not in paired
 
     # Remove paired T_junctions
-    Sd.junctions = [jun for jun in Sd.junctions if is_still_valid(jun)]
-    jun_forks = list(Sd.junction_map.keys())
-    for fork in jun_forks:
-        Sd.junction_map[fork] = [jun for jun in Sd.junction_map[fork] if is_still_valid(jun)]
+    # Sd.junctions = [jun for jun in Sd.junctions if is_still_valid(jun)]
+    # jun_forks = list(Sd.junction_map.keys())
+    # for fork in jun_forks:
+    #     Sd.junction_map[fork] = [jun for jun in Sd.junction_map[fork] if is_still_valid(jun)]
 
 #def visit_split():
 def label_ligature_region(Sd, forks, force_multitrace=False, output={}):
@@ -918,7 +920,7 @@ def get_prioritized_fork_data(Sd, H, visited):
     for f in forks:
         if split_keys[f]:
             # if f==607:
-            #     brk()
+    
 
             split_scores[f] = []
 
@@ -978,7 +980,7 @@ def get_prioritized_fork_data(Sd, H, visited):
     for f in forks:
         score = np.min(branch_saliencies[f]) #*cfg.branch_saliency_weight
 
-        #brk()
+    
         if split_scores[f]:
             score *= np.max([s for s in split_scores[f]])
             score += 100000
@@ -1129,7 +1131,7 @@ def compute_shape_score(rast, im, segs, normals):
         dx, dy = imaging.normalized_gradients(~im)
         d = imaging.oriented_chamfer_distance(dist, Id, dx, dy, template, dxt, dyt, 0.5, cfg.distance_falloff)
         d0 = imaging.oriented_chamfer_distance(dist, template, dxt, dyt, template, dxt, dyt, 0.5, cfg.distance_falloff)
-        #brk()
+   
         p = np.exp(-d) #/np.exp(-d0) # 1 - d / d0 # / d # np.exp(-d) / np.exp(-d0)
         if np.isnan(p):
             #raise ValueError
@@ -1298,7 +1300,8 @@ def concavity_significance(Sd, c, fork, center, lmult=1, p=None):
     fskel = Sd.fskel
     features = fskel.features
     #L0 = fskel.disks[fork].r*2 #features[c].r
-    A = max(fskel.features[c].contact_length, fskel.ds)
+    A = max(fskel.features[c].contact_length, fskel.ds) #
+    r = 1 #fskel.features[c].r
     p = fskel.feature_point(c)
     h  = 0
     for i in fskel.features[c].contact_inds:
@@ -1307,10 +1310,10 @@ def concavity_significance(Sd, c, fork, center, lmult=1, p=None):
         d = geom.distance(center, p)
         theta = abs(geom.angle_between(geom.normalize(center - p), -b))
         #f = max(0, np.cos(theta))/(A*d)
-        f = np.cos(theta)/(A*d)
+        f = np.cos(theta)/(r*d)
         h += f
 
-    return h #/(len(fskel.features[c].contact_inds))
+    return h/A #/(len(fskel.features[c].contact_inds))
 
 def concavity_histogram(Sd, pie, forkC): #, split_keys):
     forkC = list(forkC)
@@ -1481,13 +1484,13 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     def dbg(v=True):
         rast.debug_draw = v
 
-    # if True:
     debug_histogram = lambda use_mean=False, lmult=1.: debug_concavity_intersection(Sd, fork, forkC, split_keys, lmult=lmult, use_mean=use_mean)
 
     if cfg.stop_at_junctions or fork in cfg.break_forks:#495]: #1503, 1203, 2038, 85, 393, 1739]: #1344, 1710]:
         debug_scores()
-        # debug_concavity_intersection(Sd, fork, forkC, split_keys, l=0)
         brk()
+        # debug_concavity_intersection(Sd, fork, forkC, split_keys, l=0)
+   
 
     if cfg.create_training_data:
         debug_scores()
@@ -1540,6 +1543,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
         Sd.null[fork] = jun
 
     Sd.junctions.append(jun)
+    Sd.junction_map[fork].append(jun)
     return jun
 
 def preprocess_casa_null_junctions(Sd):
@@ -1559,11 +1563,11 @@ def preprocess_casa_null_junctions(Sd):
                 other_branches.append(b)
                 saliency.append(1)
         if len(other_branches)==2:
-            res, jun, o, _ = jn.null_junction(Sd, fork, pie, saliency, None, Sd.fork_concavities(fork), None)
-            other_junction_paths(Sd, jun, o['segments'])
-            #other_junction_paths(Sd, 0, jun, segs, '')
-            add_junction(fork, jun)
-            Sd.null[fork] = jun
+            segments = [Sd.paths.get_branch_segment(Sd, branch) for branch in other_branches]
+            Sd.paths.connect_segments(segments[0], segments[1])
+            sid = Sd.paths.branch_to_segment_id(BID(branch))
+            Sd.paths.disqualify_hierarchy(segments[0], set([sid]))
+            # Add NULL?
 
 
 def label_other_junctions(Sd, all_forks, step_data={}, output={}):
@@ -1640,12 +1644,17 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
                 other_branches.append(b)
                 saliency.append(1)
         if len(other_branches)==2:
-            res, jun, o, _ = jn.null_junction(Sd, fork, pie, saliency, None, Sd.fork_concavities(fork), None)
-            other_junction_paths(Sd, jun, o['segments'])
+            segments = [Sd.paths.get_branch_segment(Sd, branch) for branch in other_branches]
+            Sd.paths.connect_segments(segments[0], segments[1])
+            sid = Sd.paths.branch_to_segment_id(BID(branch))
+            Sd.paths.disqualify_hierarchy(segments[0], set([sid]))
 
-            #other_junction_paths(Sd, 0, jun, segs, '')
-            add_junction(fork, jun)
-            Sd.null[fork] = jun
+            # res, jun, o, _ = jn.null_junction(Sd, fork, pie, saliency, None, Sd.fork_concavities(fork), None)
+            # other_junction_paths(Sd, jun, o['segments'])
+
+            # #other_junction_paths(Sd, 0, jun, segs, '')
+            # add_junction(fork, jun)
+            # Sd.null[fork] = jun
 
     # Stroke rasterisztion helper
     # TODO build window around hierarchy?
@@ -1669,7 +1678,7 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
         keys = data["split_keys"]
 
         # if keys:
-        #     #brk()
+   
         #     a, b = keys[np.argmax(split_saliencies)]
         #     split = splits[pair(a, b)]
         # else:
@@ -1696,7 +1705,7 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
 
         discard_C = set()
         # if fork==1260:
-        #     brk()
+   
 
         if jun.kind == "T":
             Sd.branch_key_to_T[fs.branch_key(jun.branch)] = jun
@@ -1710,7 +1719,7 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
 
             for key in keys:
                 remove_edge_safe(H, *key)
-            # brk()
+ 
 
             # Always discard a concavity with two incident splits
             X.add_edge(a, b)
@@ -1965,7 +1974,7 @@ class StrokeDecomposition(fs.HasMA):
         return self.branch_lengths[BID(branch)]
 
     def branch_path(self, ba, bb):
-        ''' Finds a path in MA between branch ba and branh bb'''
+        ''' Finds a path in MA between branch ba and branch bb'''
         na = BID(ba)
         nb = BID(bb)
         if not self.fork_graph.has_node(na) or not self.fork_graph.has_node(nb):
@@ -1974,7 +1983,13 @@ class StrokeDecomposition(fs.HasMA):
 
         # Weight the shortest path by branch length
         # (see Hanzi 38409, and label_crossings(..), for an example where num nodes breaks)
-        path = nx.shortest_path(self.fork_graph, na, nb, weight='length')
+        # path = nx.shortest_path(self.fork_graph, na, nb, weight='length')
+        paths = [path for path in nx.all_simple_paths(self.fork_graph, na, nb) if len(path) > 3]
+        lengths = [np.sum([self.fork_graph.edges[a,b]['length'] for a, b in zip(path, path[1:])])
+                   for path in paths]
+        bbb = [[self.bid_to_branch[n] for n in path if type(n) == frozenset] for path in paths]
+        path = paths[np.argmin(lengths)]
+ 
         return [self.bid_to_branch[n] for n in path if type(n) == frozenset]
 
     def is_branch_protruding_from_crossing(self, branch):
@@ -2000,7 +2015,7 @@ class StrokeDecomposition(fs.HasMA):
         if branch[-1] in self.junction_map:
             for jun in self.junction_map[branch[-1]]:
                 if jn.is_t_type(jun) and fs.branch_key(branch[::-1]) == fs.branch_key(
-                    jun.data["protruding_branch"]
+                    jun.protruding_branch
                 ):
                     return jun
         return None
@@ -2072,7 +2087,7 @@ class StrokeDecomposition(fs.HasMA):
         if 'steps' in step_data:
             step_data['steps'].append(copy.deepcopy(self))
 
-        # brk()
+ 
         # Recompute feature skeleton planar map
         branches_without_compound = [branch for branch in self.branches if not BID(branch) in self.collapsed.split_extra]
 

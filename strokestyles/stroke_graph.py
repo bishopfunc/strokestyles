@@ -240,7 +240,7 @@ class StrokeGraph:
         assert(not self.locked)
         s1 = self.set_segment(seg1)
         s2 = self.set_segment(seg2)
-        if s1 != s2:
+        if True: #s1 != s2:
             self.G.add_edge(s1, s2)
         return set([s1, s2])
         # else:
@@ -250,7 +250,7 @@ class StrokeGraph:
         assert(not self.locked)
         sids = [self.set_segment(seg) for seg in segs]
         for s1, s2 in zip(sids, sids[1:]):
-            if s1 != s2:
+            if True: #s1 != s2:
                 self.G.add_edge(s1, s2)
         return set(sids)
 
@@ -295,6 +295,33 @@ class StrokeGraph:
 
         return segs
 
+    def _reorient_first_segment(self, Sd, segs):
+        # This is ugly, mainly to handle loop cases.
+        # First find if we can link two segments unambiguously
+        MA = Sd.MA
+        seg = segs[0]
+        a, b = seg[0].n, seg[-1].n
+        next_ends = [segs[1][0].n, segs[1][-1].n]
+        if b in next_ends and a not in next_ends:
+            return seg
+        if a in next_ends and b not in next_ends:
+            return seg[::-1]
+        # Should not be necessary, but consider terminals if the above did not work
+        if MA.degree(seg[0].n)==1:
+            return seg
+        if MA.degree(seg[-1].n)==1:
+            return seg[::-1]
+        # Getting here means that there is an imbiguous "loop"
+        # As a tricky example consider Times New Roman Bold "8"
+        # Because of adjustments the ambiguous segment end-points will be adjusted
+        # so find the closest pair
+        seg2 = segs[1]
+        options = [seg, seg[::-1], seg, seg[::-1]]
+        next_segs = [seg2, seg2, seg2[::-1], seg2[::-1]]
+
+        distances = [geom.distance(s1[-1].p, s2[0].p) for s1, s2 in zip(options, next_segs)]
+        return options[np.argmin(distances)]
+
     def reorient_segments(self, Sd, segs, branch=None, stop_at_flexure=0):
         # First segment
         seg = segs[0]
@@ -315,13 +342,16 @@ class StrokeGraph:
                 return True
             return False
 
-        # If no reference branch is given, find a direction that is consistent with
+        # If no reference branch is given,
+        # first search for a terminal, otherwise protruding branch, or finally simply
+        # find a direction that is consistent with
         # the following segment
         if branch is None:
-            a, b = seg[0].n, seg[-1].n
-            next_ends = [segs[1][0].n, segs[1][-1].n]
-            if b not in next_ends:
-                seg = seg[::-1]
+            seg = self._reorient_first_segment(Sd, segs)
+            # a, b = seg[0].n, seg[-1].n
+            # next_ends = [segs[1][0].n, segs[1][-1].n]
+            # if b not in next_ends:
+            #     seg = seg[::-1]
 
         oriented = [seg]
         for s1, s2 in zip(segs, segs[1:]):
@@ -588,31 +618,29 @@ class StrokeGraph:
             return [n for n in comp.nodes()]
 
         ends = [n for n in comp.nodes() if comp.degree(n) == 1]
+
+        # brk()
         if not ends:
-            nodes = defaultdict(list)
+            # There is a loop
+            # Look for protruding branch of a T-junction
+            start = None
             for sid in comp.nodes():
                 seg = self.segments[sid]
-                nodes[seg[0].n].append(sid)
-                nodes[seg[-1].n].append(sid)
-            candidate_elbows = [
-                n
-                for n in nodes
-                if n in Sd.elbows
-            ]
-            if candidate_elbows:
-                start_node = self.sort_nodes_top_left(Sd, candidate_elbows)
-            else:
-                # No elbows, use NULL junctions as candidate flexures
-                candidate_flexures = [
-                    n
-                    for n in nodes
-                    if n in Sd.null
-                ]
-                if candidate_flexures:
-                    start_node = self.sort_nodes_top_left(Sd, candidate_flexures)
-                else:
-                    start_node = self.sort_nodes_top_left(Sd, list(nodes.keys()))
-            start = nodes[start_node][0]
+                br = Sd.bid_to_branch[segment_to_bid(seg)]
+                if (Sd.find_tip_T_junction(br) is not None or
+                    Sd.find_tip_T_junction(br[::-1]) is not None):
+                    start = sid
+                    break
+
+            if start is None:
+                # find top/left most start node
+                nodes = defaultdict(list)
+                for sid in comp.nodes():
+                    seg = self.segments[sid]
+                    nodes[seg[0].n].append(sid)
+                    nodes[seg[-1].n].append(sid)
+                start_node = self.sort_nodes_top_left(Sd, list(nodes.keys()))
+                start = nodes[start_node][0]
         else:
             start = ends[0]
 
