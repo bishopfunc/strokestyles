@@ -1225,7 +1225,7 @@ def split_score(Sd, split):
     #sigma_d = Sd.mean_radius * 2 * np.sqrt(2)
     association = split_good_continuation(Sd, split) #fs.hermite_association(Sd, *hermite_pair[0], *hermite_pair[1], sigma_d)
     l= geom.distance(hermite_pair[0][0], hermite_pair[1][0])
-    rfactor = np.exp(-(features[a].r + features[b].r)/ Sd.concavity_radius_max) #l)
+    rfactor = np.exp(-(features[a].r + features[b].r)/ (Sd.concavity_radius_max/2)) #l)
     beta = fs.branch_saliency(Sd, split.protruding)
 
     std_shortcut = Sd.fskel.median_radius #Sd.fskel.median_radius #Sd.max_radius # #Sd.max_radius
