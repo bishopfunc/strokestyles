@@ -47,9 +47,11 @@ def save_datastore(path):
 
 def run():
     cfg = config.cfg
-    # cfg.stop_at_junctions = True
-    cfg.crossing_association = 0.3 #0.2 #14
+    cfg.stop_at_junctions = True
+    cfg.crossing_association = 0.2 #5 #5 #0.2 #14
     cfg.distance_falloff = 20
+    casa.cfg.feature_saliency_thresh = 0 #1e-20
+    casa.cfg.max_radius_height_ratio = 0.2
     # cfg.T_junction_weight = 1.1
     # cfg.Y_junction_weight = 0.95
     # cfg.null_junction_weight = 1
@@ -120,7 +122,7 @@ def run():
         gp.begin_draw('scaffold')
         plt.title(name + ' ' + char)
         Sd.draw_shape_and_skeleton(draw_forks=False, draw_spokes=False, draw_features=False, skel_alpha=0.9)
-        Sd.paths.draw_scaffold(alpha=0.5, linewidth=1.5)
+        Sd.paths.draw_scaffold(Sd, alpha=0.5, linewidth=1.5)
         fs.draw_forks(Sd.fskel, draw_ids=True)
         #Sd.draw_junctions()
         gp.end_draw()
@@ -130,25 +132,25 @@ def run():
         plt.title(name + ' ' + char)
         Sd.draw_shape_and_skeleton(draw_forks=False, draw_spokes=False, draw_features=False, skel_alpha=0.25)
         #Sd.grouper.draw_groups(Sd, alpha=0.5)
-        #Sd.paths.draw_scaffold()
-        Sd.paths.draw_paths(alpha=0.5, linewidth=1.5, path_smooth=10)
+        #Sd.paths.draw_scaffold(Sd)
+        Sd.paths.draw_paths(Sd, alpha=0.5, linewidth=0.5, path_smooth=100)
         #Sd.draw_junctions()
         gp.end_draw()
 
-        # Compute and draw areas
-        gp.begin_draw('Areas')
-        plt.title(name + ' ' + char)
-        areas = sa.compute_stroke_areas(Sd)
-        Sd.stroke_areas = areas
-        plut.stroke_shape(S, 'k')
-        for i, area in enumerate(areas):
-            plut.fill_shape(area, plut.default_color(i), alpha=0.75)
-        gp.end_draw()
+        # # Compute and draw areas
+        # gp.begin_draw('Areas')
+        # plt.title(name + ' ' + char)
+        # areas = sa.compute_stroke_areas(Sd)
+        # Sd.stroke_areas = areas
+        # plut.stroke_shape(S, 'k')
+        # for i, area in enumerate(areas):
+        #     plut.fill_shape(area, plut.default_color(i), alpha=0.75)
+        # gp.end_draw()
 
-        print('Building glyph')
-        glyph, glyph_name = ge.create_glyph(Sd, areas, name, char)
-        utils.save_json(glyph, os.path.join(glyph_dir, glyph_name + '.json'))
-        print('done')
+        # print('Building glyph')
+        # glyph, glyph_name = ge.create_glyph(Sd, areas, name, char)
+        # utils.save_json(glyph, os.path.join(glyph_dir, glyph_name + '.json'))
+        # print('done')
 
         # Save
         #if cfg.save_data:
@@ -169,6 +171,8 @@ if __name__ == '__main__':
     # global_args.parse('./hanzi_train.json')
     # global_args.parse('./svg_test.json')
     # global_args.parse('./fonts_debug.json')
+    # global_args.parse('./fonts_train.json')
+
     # global_args.parse('./fonts.json')
     # global_args.parse('./silhouettes.json')
 
@@ -188,24 +192,10 @@ save_datastore('./training_data/datastore_histo_sort_1')
 
 #%%
 
-#%%
-import matplotlib as pyplot
-import numpy as np
+from copy import deepcopy
+import networkx as nx
 
-import pdb
-for i in range(2):
-    plt.figure(figsize=(3,10))
-    plt.plot(np.sin(np.linspace(0, 10, 100)))
-    plt.show()
-    plt.figure(figsize=(3,10))
-    plt.plot(np.sin(np.linspace(0, 10, 100)))
-    plt.show()
-    plt.figure(figsize=(3,10))
-    plt.plot(np.sin(np.linspace(0, 10, 100)))
-    plt.show()
-    # Some longer code
-    pdb.set_trace()
-    print('press n in pdb minibuffer')
-
-#%%
-print('hello world')
+class Dummy:
+    def __init__(self):
+        self.G = nx.Graph()
+        self.G.add_edge(0, 1)
