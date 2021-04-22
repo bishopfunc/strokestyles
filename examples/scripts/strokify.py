@@ -47,11 +47,11 @@ def save_datastore(path):
 
 def run():
     cfg = config.cfg
-    cfg.stop_at_junctions = True
+    # cfg.stop_at_junctions = True
     cfg.crossing_association = 0.2 #5 #5 #0.2 #14
     cfg.distance_falloff = 20
     casa.cfg.feature_saliency_thresh = 0 #1e-20
-    casa.cfg.max_radius_height_ratio = 0.2
+    casa.cfg.max_radius_height_ratio = 0.3
     # cfg.T_junction_weight = 1.1
     # cfg.Y_junction_weight = 0.95
     # cfg.null_junction_weight = 1

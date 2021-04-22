@@ -3,11 +3,12 @@
     "params":{
         "type":"ttf",
         "save_figures":false,
-        "vma_thresh":1,
-        "smoothing":0.5
+        "gstart_from":"Impact"
     },
 
-    "items":[["Amador", "A"],
+    "items":[
+    ["Manicotti Regular", "ARB"],
+        ["Amador", "A"],
              ["Old London", "Z"],
              ["Times New Roman Bold", "R8X"],
              ["Friday Vibes", "B"],
@@ -17,7 +18,6 @@
     ["Ultra Regular", "AR"],
     ["Kegger","MBR"],
     ["Keep on Truckin'FW", "ARB"],
-    ["Manicotti Regular", "ARB"],
     ["Balloon D Extra Bold", "RAB"],
     ["Japanese 3017","A"],
     ["Un Yetgul", "RB"],

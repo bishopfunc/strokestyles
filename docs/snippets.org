@@ -851,7 +851,7 @@ def sector_concavities(fskel, pie, sector, debug_draw=True):
             plut.fill_circle(fskel.feature_point(c), 9, clr, zorder=2000)
     return best
 
-for j in [1]: #range(1):
+for j in [2]: #range(1):
     sector_concavities(fskel, pie, j)
 
 plut.setup(axis_limits=rect)
@@ -866,15 +866,15 @@ plt.show()
 
 #+RESULTS:
 :RESULTS:
-: [-685.991097154553, -184.24947479327346]
+: [-221.75732356812767]
 : /Users/colormotor/develop/autograff/strokestyles_workspace/autograff/autograff/plut.py:1280: RuntimeWarning: divide by zero encountered in double_scalars
 :   angle = np.arctan(u[1] / u[0])
 : <Figure size 450x150 with 0 Axes>
-[[file:./.ob-jupyter/cf6e405e146050285c6e22cdc9b1af40f91c08c3.png]]
+[[file:./.ob-jupyter/7de0b599e994b183187e7f83bbd0f6752f701984.png]]
 # [goto error]
 :
 : NameErrorTraceback (most recent call last)
-: <ipython-input-23-689ba33325c1> in <module>
+: <ipython-input-27-943f039ee281> in <module>
 :     162
 :     163 plut.figure(3,1)
 : --> 164 plt.plot(Pfork)
@@ -1134,7 +1134,7 @@ for entry in entries:
     fs.draw_forks(Sd.fskel, draw_ids=True)
     for f in Sd.features:
         plut.fill_circle(f.pos, 6, 'r')
-    #Sd.paths.draw_paths()
+    #Sd.paths.draw_paths(Sd, )
     print([n for n in Sd.MA.nodes() if Sd.MA.degree(n) > 2])
     plut.setup(axis=True)
 mfig.end()

@@ -1300,8 +1300,9 @@ def concavity_significance(Sd, c, fork, center, lmult=1, p=None):
     fskel = Sd.fskel
     features = fskel.features
     #L0 = fskel.disks[fork].r*2 #features[c].r
-    A = max(fskel.features[c].contact_length, fskel.ds) #
-    r = 1 #fskel.features[c].r
+    A = max(fskel.features[c].contact_length, 0) #**2 #fskel.ds) #
+    #A = max(fskel.features[c].r, fskel.ds) #
+    r = 1 #np.exp(-fskel.features[c].r / Sd.concavity_radius_max)
     p = fskel.feature_point(c)
     h  = 0
     for i in fskel.features[c].contact_inds:
@@ -1311,7 +1312,7 @@ def concavity_significance(Sd, c, fork, center, lmult=1, p=None):
         theta = abs(geom.angle_between(geom.normalize(center - p), -b))
         #f = max(0, np.cos(theta))/(A*d)
         f = np.cos(theta)/(r*d)
-        h += f
+        h += f/A
 
     return h/A #/(len(fskel.features[c].contact_inds))
 
@@ -1415,7 +1416,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
         if paths is not None:
             pcover, pshape = compute_cover_and_shape_score(rast, jun, forkC, paths, mask_image, output=output)
             psmoothness = jun.smoothness()
-            pwidth = jun.width_disparity()
+            pwidth = 1 #jun.width_disparity()
             psplit = jun.split_score()
             measures.append({'kind':jun.kind,
                   'cover':pcover,
@@ -1484,7 +1485,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     def dbg(v=True):
         rast.debug_draw = v
 
-    debug_histogram = lambda use_mean=False, lmult=1.: debug_concavity_intersection(Sd, fork, forkC, split_keys, lmult=lmult, use_mean=use_mean)
+    debug_histogram = lambda use_mean=False, lmult=1.: debug_concavity_histogram(Sd, fork, forkC, split_keys, lmult=lmult, use_mean=use_mean)
 
     if cfg.stop_at_junctions or fork in cfg.break_forks:#495]: #1503, 1203, 2038, 85, 393, 1739]: #1344, 1710]:
         debug_scores()
