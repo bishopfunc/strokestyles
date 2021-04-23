@@ -364,6 +364,13 @@ class StrokeGraph:
                     if (geom.distance(s2[-1].p, seg[-1].p) <
                         geom.distance(s2[0].p, seg[-1].p)):
                         s2 = s2[::-1]
+            elif s2[0].n == s2[-1].n: # Loop case (e.g. gyddiup A)
+                # Use angle heuristic to choose direction
+                d1 = s1[-1].p - s1[-2].p
+                if (abs(geom.angle_between(s2[-2].p - s2[-1].p, d1)) <
+                    abs(geom.angle_between(s2[1].p - s2[0].p, d1))):
+                    s2 = s2[::-1]
+
             seg = s2
             # if stop_at_null and (seg[0].n in self.Sd.flexures  or
             #                       seg[0].n in self.Sd.null):

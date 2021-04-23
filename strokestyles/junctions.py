@@ -426,17 +426,19 @@ class Y_Junction_branching(Junction):
                                                                   output=output #['host']
         )  # forkC)
 
-        # TODO deprecate me
-        protruding_seg, protruding_root, alpha2, _ = adjust_continuous_segments( Sd,
-                                                                other_segs[other], root_seg, protC, C,
-                                                                concavity_tangents=[], #tangents[i], None],
-                                                                consider_forks_r=consider_fork,
-                                                                    output=output,
-                                                                    shorten_root=True)
-
-        protruding_seg, alpha2 = adjust_incident_Y(Sd, other_segs[other],
-                                                    root_seg, [c], C, #, end_radius=min_r,
-                                                    output=output, consider_forks_r=consider_fork) #['prot'])
+        always_multitrace = False
+        if always_multitrace:
+            # TODO deprecate me
+            protruding_seg, protruding_root, alpha2, _ = adjust_continuous_segments( Sd,
+                                                                    other_segs[other], root_seg, protC, C,
+                                                                    concavity_tangents=[], #tangents[i], None],
+                                                                    consider_forks_r=consider_fork,
+                                                                        output=output,
+                                                                        shorten_root=True)
+        else:
+            protruding_seg, alpha2 = adjust_incident_Y(Sd, other_segs[other],
+                                                        root_seg, [c], C, #, end_radius=min_r,
+                                                        output=output, consider_forks_r=consider_fork) #['prot'])
 
         if ((not Sd.is_branch_crossing(root_branch)) and
                 (not Sd.is_branch_protruding_from_crossing(other_branches[side]))):
@@ -445,10 +447,13 @@ class Y_Junction_branching(Junction):
             self.segment_ids.add( paths.set_segment(host_seg) )
             self.segment_ids.add( paths.set_segment(host_root) )
 
-        self.segment_ids.add(paths.set_segment(protruding_seg))
-        #paths.multitrace_branch(root_branch)
-        #self.segment_ids |= paths.connect_segments(protruding_root, protruding_seg)
-        #paths.singletrace_branches([root_branch])
+        if always_multitrace:
+            paths.multitrace_branch(root_branch)
+            self.segment_ids |= paths.connect_segments(protruding_root, protruding_seg)
+            paths.singletrace_branches([root_branch])
+        else:
+            self.segment_ids.add(paths.set_segment(protruding_seg))
+
 
         self.alpha = [alpha1]
 

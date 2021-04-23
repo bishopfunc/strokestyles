@@ -129,7 +129,7 @@ def debug_print(s):
         print(s)
 
 # Main helper function
-def create_stroke_decomposition(input, size=150, flip_y=False, union=False, label_junctions=True):
+def create_stroke_decomposition(input, size=150, flip_y=False, union=False, label_junctions=True, save_steps=None):
     if type(input) == tuple:
         db, name, char = input
         shape, glyph_data = cmn.load_glyph(db, name, char, size)
@@ -137,7 +137,7 @@ def create_stroke_decomposition(input, size=150, flip_y=False, union=False, labe
         shape, glyph_data = cmn.load_svg(input, size=size, flip_y=flip_y, union=union)
     MA, exterior_MA, features = casa.compute_skeleton_and_features(shape)
     fskel = fs.FeatureSkeleton(shape, MA, exterior_MA, glyph_data)
-    Sd = StrokeDecomposition(fskel)
+    Sd = StrokeDecomposition(fskel, save_steps=save_steps)
     if label_junctions:
         Sd.label_junctions()
     return Sd
@@ -1531,6 +1531,8 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
 
     jun = J[best]
     Sd.paths = stroke_graphs[best]
+    if type(Sd.save_steps) == list:
+        Sd.save_steps.append(stroke_graphs[best])
 
     # Now we can...
     Sd.paths.unlock()
@@ -1860,7 +1862,7 @@ class StrokeDecomposition(fs.HasMA):
     Splits are computed here also
     """
 
-    def __init__(self, fskel):
+    def __init__(self, fskel, save_steps=None):
         glob["Sd"] = self  # <- debug
 
         self.glyph_data = fskel.glyph_data
@@ -1914,6 +1916,9 @@ class StrokeDecomposition(fs.HasMA):
                     bid = BID(branch)
                     self.fork_graph.add_edge(bid, n, length=self.branch_lengths[bid])
 
+        self.save_steps = save_steps
+        if type(self.save_steps) == list:
+            self.save_steps.append(self.paths)
     # endf
 
     @property
