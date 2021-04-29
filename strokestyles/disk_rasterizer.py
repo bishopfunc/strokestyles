@@ -46,8 +46,8 @@ class DiskRasterizer:
         # self.metric = metric
         self.draw_errors = draw_errors
 
-    def create_image(self):
-        im = Image.new("L", (self.raster_size, self.raster_size), (0))
+    def create_image(self, color=0):
+        im = Image.new("L", (self.raster_size, self.raster_size), (color))
         draw = ImageDraw.Draw(im)
         return im, draw
 
@@ -204,10 +204,10 @@ class DiskRasterizer:
 
         return I
 
-    def draw_bitmap_sim(self, im1, im2, support_segs, segs=[]):
+    def draw_bitmap_sim(self, im1, im2, support_segs, segs=[], imc=[]):
         src = (np.array(im1) > 0).astype(float)
         dst = (np.array(im2) > 0).astype(float)
-
+        imc = (imc > 0).astype(float)
         from matplotlib.colors import ListedColormap
 
         clr1 = dp.style.bmp_clr_src #np.array([0, 0.75, 1.0])  # [1, 0, 1]) #0.165,0.427,1.0])
@@ -216,11 +216,13 @@ class DiskRasterizer:
         cmap_orig = ListedColormap([clr1])
         cmap_ins = ListedColormap([clr1 + (clr2 - clr1) * 0.5])
         cmap_stroke = ListedColormap([np.ones(3) + (clr2 - np.ones(3)) * 0.5])
+        cmap_c = ListedColormap([[1.0,0.5,0.]])
 
         msk = lambda im: np.ma.masked_where(im < 0.5, im)
 
         im_orig = msk(np.clip(src - dst, 0, 1))
         im_stroke = msk(np.clip(dst - src, 0, 1))
+        imc = msk(np.clip(imc - dst, 0, 1))
         im_ins = msk(np.clip(imaging.morpho_open(src * dst), 0, 1))
 
         imshow = lambda im, cmap: plt.imshow(im, cmap=cmap, interpolation="none")
@@ -228,6 +230,7 @@ class DiskRasterizer:
         imshow(im_orig, cmap_orig)
         imshow(im_stroke, cmap_stroke)
         imshow(im_ins, cmap_ins)
+        imshow(imc, cmap_c)
 
         S = [geom.affine_mul(self.mat, P) for P in self.Sd.shape]
         plut.stroke_shape(S, "k", closed=True, linewidth=0.25)

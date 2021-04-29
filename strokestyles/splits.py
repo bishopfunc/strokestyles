@@ -60,9 +60,9 @@ cfg.debug_branch_dir = False
 cfg.debug_crossings = False
 
 
-cfg.use_gestalt = True
+cfg.use_gestalt = False #True
 cfg.use_proximity = False #True #True
-cfg.simple_gestalt = False #False # corner_seq.svg for an example where ray intersection breaks
+cfg.simple_gestalt = True #False #False # corner_seq.svg for an example where ray intersection breaks
 
 # intersections
 cfg.use_sweepline = (
@@ -739,8 +739,7 @@ def create_split_and_concavity_graph(Sd, forks, callback=None, step_data={}):
         callback(Sd, valid_splits, "valid")
 
     keep_best_branch_splits(Sd, H, splits)
-    #keep_shortest_branch_splits(Sd, H, splits)
-    # discard_intersecting_splits(Sd, H)
+    discard_intersecting_splits(Sd, H)
 
     if callback is not None:
         callback(Sd, H.edges(), "candidate")
@@ -1115,6 +1114,8 @@ def compute_split(Sd, intersecting_branches, a, b):
         # The forks are the origins of the intersecting branches that are also in FC
         protruding = []
 
+        if len(intersecting_branches) < 2:
+            return None
         for f in FI:
             incident = fs.fork_incident_branches(Sd, f)
             phidms = []

@@ -53,8 +53,7 @@ import strokestyles.splits as spl
 import strokestyles.junctions as jn
 import strokestyles.stroke_graph as sg
 import strokestyles.junction_classify as jc
-from strokestyles.disk_rasterizer import DiskRasterizer
-
+import strokestyles.disk_rasterizer as dr
 reload(geom)
 reload(graph)
 reload(casa)
@@ -66,6 +65,11 @@ reload(spl)
 reload(sg)
 reload(jn)
 reload(jc)
+reload(dr)
+
+from strokestyles.disk_rasterizer import DiskRasterizer
+
+
 
 from strokestyles.common import *
 import cautograff as ag  # <- required for shape unions etc.
@@ -447,17 +451,6 @@ def create_crossing_path(Sd, split_i, split_j, branch_path, multitraced, output=
     # if len(B) > 1:
     #     Sd.paths.disqualify(Sd, seg_i, B[1:])
 
-
-def reorient_branch_sequence(branches, start):
-    """ Makes sure a seqence of branches is oriented along a path beginning at start"""
-    oriented = []
-    for branch in branches:
-        if branch[0] != start:
-            branch = branch[::-1]
-        oriented.append(branch)
-        start = branch[-1]
-    return oriented
-
 def neighboring_edges(G, a, b):
     e = pair(a, b)
     edges = set()
@@ -627,7 +620,9 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
         branch_j = split_j.protruding
 
         # Create resulting path
-        branches = Sd.branch_path(branch_i, branch_j)[1:-1]
+        # Make sure it is a path that covers at least one branch along crossing path (for loops)
+        # (1 branch + 1 branch + two forks)
+        branches = fskel.branch_path(branch_i, branch_j, min_length=4)[1:-1]
         glue = set(sum(branches, []))
 
         crossing_glue |= glue
@@ -636,7 +631,7 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
         #protruding_nodes += [split_protruding[si], split_protruding[sj]]
         splits_debug += [(si, sj), (si, sj)]
 
-        branch_path = reorient_branch_sequence(branches, branch_i[0])
+        branch_path = fs.reorient_branch_sequence(branches, branch_i[0])
 
         # Stores information on connected path between disjoint branches
         connection = Connection(A=[branch_i], B=[branch_j], hermite_a=hermite_i, hermite_b=hermite_j, glue=glue)
@@ -656,6 +651,8 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
             forks=[branch_i[0], branch_j[0]],
             glue_nodes=glue,
             C=C,
+            branches = [branch_i, branch_j],
+            crossing_path = branch_path,
             data={
                 "splits": [si, sj],
                 "inferred": pair(inferred_1, inferred_2),
@@ -858,21 +855,14 @@ def sort_forks_by_depth(Sd, forks):
 # endf
 
 def get_locally_convex_concavities(Sd, split):
-    fskel = Sd.fskel
-
-    a, b = split.C
     hpair = split.hermite_pair_side
-    midp = (hpair[0][0] + hpair[1][0])/2
+    alpha = fs.hermite_association(Sd, *hpair[0], *hpair[1])
+    if alpha > 0.4:
+        return set(split.C)
+    return set()
 
-    hpair_perp = split.hermite_pair_flow
-    d = geom.perp(geom.normalize(fskel.feature_point(a) - fskel.feature_point(b)))
-    f = split.flow_dir
     db = fs.branch_protruding_direction(Sd, split.protruding, split.C)
-
-    if np.dot(f, d) < 0:
-        d = -d
     convex = set()
-
     for i in range(2):
         d = hpair[i][1] #_perp[i][1]
         th = abs(geom.angle_between(d, db)) #hpair[i][1]))
@@ -1132,14 +1122,16 @@ def compute_shape_score(rast, im, segs, normals):
         d = imaging.oriented_chamfer_distance(dist, Id, dx, dy, template, dxt, dyt, 0.5, cfg.distance_falloff)
         d0 = imaging.oriented_chamfer_distance(dist, template, dxt, dyt, template, dxt, dyt, 0.5, cfg.distance_falloff)
    
-        p = np.exp(-d) #/np.exp(-d0) # 1 - d / d0 # / d # np.exp(-d) / np.exp(-d0)
+        p = np.exp(-d*2) #/np.exp(-d0) # 1 - d / d0 # / d # np.exp(-d) / np.exp(-d0)
         if np.isnan(p):
             #raise ValueError
             p = 10.
             imaging.oriented_chamfer_distance(dist, Id, dx, dy, template, dxt, dyt, 0.5, cfg.distance_falloff)
 
     else:
-        p = imaging.exp_chamfer_score(dist, template, cfg.distance_falloff)
+        # This one seems to work well with falloff = 100 (using quadratic chamfer)
+        # Good tests are: Ultra Regular R, letter-B, k-example
+        p = imaging.exp_chamfer_score_2(dist, template, cfg.distance_falloff)
         if np.isnan(p):
             p = 1.
     return p, dist
@@ -1150,6 +1142,8 @@ def compute_cover_and_shape_score(rast, jun, C, paths, mask_image, output):
     im1 = jun.rasterize_pre(rast)
     im2, paths = jun.rasterize(rast, paths)
     score_cover = rast.score(im1, im2, imaging.recall) #fbeta_score(1.)) # )
+    #
+
     outline, normals =  jun.concavity_outline_segments(rast, C, mask_image)
     if np.max(im2) > 0:
         score_shape, chamfer_im = compute_shape_score(rast, im2, outline, normals)
@@ -1157,6 +1151,17 @@ def compute_cover_and_shape_score(rast, jun, C, paths, mask_image, output):
         score_shape = 0.
         chamfer_im = np.zeros_like(im2)
     output['chamfer_im'] = chamfer_im
+    output['imc'] = np.array(rast.create_image()[0])
+    # areas = jun.concavity_areas(rast, C)
+    # imc = rast.create_image()
+    # for A in areas:
+    #     rast.draw_shape(imc, [A])
+    # imc = np.array(imc[0])*np.array(Sd.complement_image[0])
+    # score_shape = np.exp(-10*rast.score(imc, im2, imaging.recall)) #fbeta_score(1.)) # )
+    # #score_shape = 1 - rast.score(imc, im2, imaging.recall) #fbeta_score(1.)) # )
+    # output['imc'] = imc
+    # outline = []
+    #
     output['im1'] = im1
     output['im2'] = im2
     output['concave_outline'] = outline
@@ -1443,6 +1448,10 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
            1.1 # T
     ]
 
+    # sums = np.sum([m['shape'] for m in measures])
+    # for m in measures:
+    #     m['shape']/=sums
+
     best, P, Pall, Kinds = jc.classify_junction(measures, priors)
     cell_size = (1.3, 1.6)
 
@@ -1460,7 +1469,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
             if stroke_graphs[i] is None:
                 continue
             mfig.add_subplot()
-            rast.draw_bitmap_sim(o['im1'], o['im2'], o['concave_outline'], o['paths'])
+            rast.draw_bitmap_sim(o['im1'], o['im2'], o['concave_outline'], o['paths'], o['imc'])
             if i == best:
                 ss = " V"
             else:
@@ -1591,23 +1600,43 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
 
     Sd.branch_key_to_T = {}
 
-    # Consider any concavity shared by two crossing splits and separating the same fork as locally convex
-    X = nx.Graph()
-    locally_convex = set()
+    use_ligature_discard = False # Heavy Heap R
+    if use_ligature_discard:
+        discard_C = set()
+        Cs = set()
+        branch_disks = set()
+        for jun in Sd.junctions:
+            if jun.kind == "crossing":
+                branch_disks |= set(sum(jun.crossing_path + jun.branches, []))
+                Cs |= set(jun.C)
 
-    for jun in Sd.junctions:
-        if jun.kind == "crossing":
-            si, sj = jun.data["splits"]
+        for c in Cs:
+            lig = fskel.ligature_vertices[c]
+            if not lig - branch_disks:
+                discard_C.add(c)
 
-            X.add_edge(*si)
-            X.add_edge(*sj)
-            connection_forks |= set(jun.glue_nodes)
-    for n in X.nodes():
-        if X.degree(n) >= 2:
-            locally_convex.add(n)
+        for n in discard_C:
+            remove_node_safe(H, n)
+    else:
+        # Consider any concavity shared by two crossing splits and separating the same fork as locally convex
+        X = nx.Graph()
+        locally_convex = set()
 
-    for n in locally_convex:
-        remove_node_safe(H, n)
+        for jun in Sd.junctions:
+            if jun.kind == "crossing":
+                si, sj = jun.data["splits"]
+
+                X.add_edge(*si)
+                X.add_edge(*sj)
+                connection_forks |= set(jun.glue_nodes)
+        for n in X.nodes():
+            if X.degree(n) >= 2:
+                locally_convex.add(n)
+
+        for n in locally_convex:
+            remove_node_safe(H, n)
+
+
 
     # Local helpers
     def remove_visited_splits():
@@ -1663,6 +1692,9 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
     # TODO build window around hierarchy?
     rast = DiskRasterizer(Sd)
 
+    Sd.complement_image = rast.create_image(255)
+    rast.draw_shape(Sd.complement_image, Sd.shape, 0)
+
     # junction loop
     while True:
         remove_visited_splits()
@@ -1709,31 +1741,37 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
         discard_C = set()
         # if fork==1260:
    
+        if use_ligature_discard:
+            branch_disks = jun.get_junction_disks(Sd) #set(sum(pie.incident_branches, []))
+            for c in forkC:
+                lig = fskel.ligature_vertices[c]
+                if not lig - branch_disks:
+                    discard_C.add(c)
+        else:
+            if jun.kind == "T":
+                Sd.branch_key_to_T[fs.branch_key(jun.branch)] = jun
+                # Remove any split that is assigned to this fork
+                a, b = jun.C
+                #Sd.visited_concavities.add(a)
+                #Sd.visited_concavities.add(b)
+                # Kegger M for examples where this useful, with respct to just ignoring split concavities
+                # (Nested elbow)
+                discard_C |= get_locally_convex_concavities(Sd, splits[pair(a, b)])
+                #brk()
+                for key in keys:
+                    remove_edge_safe(H, *key)
 
-        if jun.kind == "T":
-            Sd.branch_key_to_T[fs.branch_key(jun.branch)] = jun
-            # Remove any split that is assigned to this fork
-            a, b = jun.C
-            #Sd.visited_concavities.add(a)
-            #Sd.visited_concavities.add(b)
-            # Kegger M for examples where this useful, with respct to just ignoring split concavities
-            # (Nested elbow)
-            discard_C |= get_locally_convex_concavities(Sd, splits[pair(a, b)])
+                # Why...
+                # Always discard a concavity with two incident splits
+                X.add_edge(a, b)
+                if X.degree(a) > 1:
+                    discard_C.add(a)
+                if X.degree(b) > 1:
+                    discard_C.add(b)
 
-            for key in keys:
-                remove_edge_safe(H, *key)
- 
-
-            # Always discard a concavity with two incident splits
-            X.add_edge(a, b)
-            if X.degree(a) > 1:
-                discard_C.add(a)
-            if X.degree(b) > 1:
-                discard_C.add(b)
-
-        elif jun.kind == "Y":
-            c, = jun.C
-            discard_C.add(c)
+            elif jun.kind == "Y":
+                c, = jun.C
+                discard_C.add(c)
 
         # Discard concavities
         for n in discard_C:
@@ -1895,26 +1933,7 @@ class StrokeDecomposition(fs.HasMA):
 
         self.visited_concavities = set()
 
-        # Map branch ids to branches (undirected)
-        self.bid_to_branch = {}
-        for i, branch in enumerate(self.branches):
-            self.bid_to_branch[BID(branch)] = branch
 
-        # precompute all branch lengths
-        # this will be used to compute shortest paths,
-        # since less branches does not mean a shorter path, see branch_path(..)
-        self.branch_lengths = {}
-        for branch in self.branches:
-            self.branch_lengths[BID(branch)] = geom.chord_length(branch_contour(branch, fskel.vpos))
-
-        # Fork graph - used internally to find paths along branches
-        self.fork_graph = nx.Graph()
-        for branch in self.branches:
-            self.fork_graph.add_node(BID(branch))
-            for n in [branch[0], branch[-1]]:
-                if self.MA.degree(n) > 2:
-                    bid = BID(branch)
-                    self.fork_graph.add_edge(bid, n, length=self.branch_lengths[bid])
 
         self.save_steps = save_steps
         if type(self.save_steps) == list:
@@ -1977,26 +1996,11 @@ class StrokeDecomposition(fs.HasMA):
         return C
 
     def branch_length(self, branch):
-        return self.branch_lengths[BID(branch)]
+        return fskel.branch_length(branch)
 
     def branch_path(self, ba, bb):
         ''' Finds a path in MA between branch ba and branch bb'''
-        na = BID(ba)
-        nb = BID(bb)
-        if not self.fork_graph.has_node(na) or not self.fork_graph.has_node(nb):
-            debug_print("No node in fork graph")
-            return []
-
-        # Weight the shortest path by branch length
-        # (see Hanzi 38409, and label_crossings(..), for an example where num nodes breaks)
-        # path = nx.shortest_path(self.fork_graph, na, nb, weight='length')
-        paths = [path for path in nx.all_simple_paths(self.fork_graph, na, nb) if len(path) > 3]
-        lengths = [np.sum([self.fork_graph.edges[a,b]['length'] for a, b in zip(path, path[1:])])
-                   for path in paths]
-        bbb = [[self.bid_to_branch[n] for n in path if type(n) == frozenset] for path in paths]
-        path = paths[np.argmin(lengths)]
- 
-        return [self.bid_to_branch[n] for n in path if type(n) == frozenset]
+        return fskel.branch_path(ba, bb)
 
     def is_branch_protruding_from_crossing(self, branch):
         return fs.branch_key(branch) in self.crossing_branches

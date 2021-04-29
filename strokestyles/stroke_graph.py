@@ -385,13 +385,13 @@ class StrokeGraph:
         visited = set()
         for s in ids:
             bid = self.segment_to_branch[s]
-            nodes |= set(Sd.bid_to_branch[bid])
+            nodes |= set(Sd.fskel.bid_to_branch[bid])
             if s in self.disqualified:
                 for bid in self.disqualified[s]:
                     if not bid in visited:
-                        disqualified.append(Sd.bid_to_branch[bid])
+                        disqualified.append(Sd.fskel.bid_to_branch[bid])
                         visited.add(bid)
-                    nodes |= set(Sd.bid_to_branch[bid])
+                    nodes |= set(Sd.fskel.bid_to_branch[bid])
         return nodes
 
     def get_branch_segment_and_hierarchy(self, Sd, branch, output={}):
@@ -439,7 +439,7 @@ class StrokeGraph:
 
         output['hierarchy'].append({
             'segs':[copy.deepcopy(seg) for seg in segs],
-            'branches':[Sd.bid_to_branch[segment_to_bid(seg)] for seg in segs],
+            'branches':[Sd.fskel.bid_to_branch[segment_to_bid(seg)] for seg in segs],
             'disqualified':disqualified})
 
         return segs
@@ -633,7 +633,7 @@ class StrokeGraph:
             start = None
             for sid in comp.nodes():
                 seg = self.segments[sid]
-                br = Sd.bid_to_branch[segment_to_bid(seg)]
+                br = Sd.fskel.bid_to_branch[segment_to_bid(seg)]
                 if (Sd.find_tip_T_junction(br) is not None or
                     Sd.find_tip_T_junction(br[::-1]) is not None):
                     start = sid
@@ -717,11 +717,11 @@ class StrokeGraph:
         for i, comp in enumerate(comps):
             branches = []
             for s in comp.nodes():
-                branch = Sd.bid_to_branch[self.segment_to_branch[s]]
+                branch = Sd.fskel.bid_to_branch[self.segment_to_branch[s]]
                 branches.append(list(branch))
                 if s in self.disqualified:
                     for bd in self.disqualified[s]:
-                        branches.append(list(Sd.bid_to_branch[bd]))
+                        branches.append(list(Sd.fskel.bid_to_branch[bd]))
             scaffolds.append(branches)
         return scaffolds
 
@@ -736,14 +736,14 @@ class StrokeGraph:
         for i, comp in enumerate(comps):
             clr = plut.default_color(i + ioffset)
             for s in comp.nodes():
-                branch = Sd.bid_to_branch[self.segment_to_branch[s]]
+                branch = Sd.fskel.bid_to_branch[self.segment_to_branch[s]]
                 dp.draw_branch(Sd, branch, clr, linewidth=linewidth)
                 if s in self.disqualified:
                     for bd in self.disqualified[s]:
 
                         dp.draw_branch(
                             Sd,
-                            Sd.bid_to_branch[bd],
+                            Sd.fskel.bid_to_branch[bd],
                             clr,
                             linewidth=linewidth,
                             linestyle=":",

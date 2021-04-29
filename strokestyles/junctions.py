@@ -70,6 +70,14 @@ class Junction:
             rast.draw_path_segment(imdraw, paths.segments[sid], output)
         return np.array(imdraw[0])
 
+    def get_junction_disks(self, Sd):
+        stroke_paths = Sd.paths.get_stroke_paths_for_segments(Sd, self.segment_ids)
+        disks = set()
+        for path in stroke_paths:
+            for p in path:
+                disks.add(p.n)
+        return disks
+
     def rasterize(self, rast, paths, output={}):
         ''' Rasterize segments after adjustments, returns also the stroke paths'''
         Sd = rast.Sd
@@ -119,6 +127,20 @@ class Junction:
                 add_segment(features[c].contact_inds)
 
         return segments, normals
+
+    def concavity_areas(self, rast, C, mask_image=None):
+        ''' Get outline segments near conavity'''
+        Sd = rast.Sd
+        features = Sd.features
+
+        # Always consider also concavities if present
+        segments = []
+        for c in C:
+            f = features[c]
+            P = np.hstack([f.support[0][:,::-1], f.contact, f.support[1]])
+            segments.append(P)
+
+        return segments
 
     def apply(self, Sd, pie, C, branch_saliency, output={}):
         pass
@@ -225,6 +247,8 @@ class L_Junction(Junction):
             #self.set_status('lower saliency bound')
             return False
 
+        if Sd.features[c].r > pie.r:
+            return False
         return True
 
     def apply(self, Sd, pie, C, branch_saliency, output={}):
@@ -553,11 +577,13 @@ class T_Junction(Junction):
         return paths
 
 class Crossing(Junction):
-    def __init__(self, forks, glue_nodes, C, data):
+    def __init__(self, forks, glue_nodes, C, branches, crossing_path, data):
         super().__init__('crossing')
         self.forks = forks
         self.glue_nodes = glue_nodes
         self.C = C
+        self.branches = branches
+        self.crossing_path = crossing_path
         self.data = data
 
 
@@ -905,11 +931,11 @@ def adjust_incident_Y( Sd, seg_left, seg_right, C_left, C_right, end_radius=None
         #brk()
         r = end_radius
     else:
-        r = nonligl[0].r
-        #if ligl:
-        #    r = np.min([p.r for p in ligl])
-        #else:
-        #    r = nonligl[0].r
+        #r = nonligl[0].r
+        if ligl:
+            r = np.min([p.r for p in ligl] + [p.r for p in ligr])
+        else:
+            r = nonligl[0].r
 
     # output['ligl'] = ligl
     # output['ligr'] = ligr
