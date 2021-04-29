@@ -131,7 +131,9 @@ class ForkPie:
         disks = MA.graph['disks']
 
         self.fork = fork
+        self.subcontour_index = fskel.flat_shape.subcontour_index(disks[fork].anchors[0])
 
+        #brk()
         ##if fork==935:
         #    brk()
         self.sorted_angles, spokes, I, incident = get_incident_radial_angles_sorted(fskel, fork, branches=branches, incident=incident)
@@ -193,6 +195,9 @@ class ForkPie:
 
     def is_feature_in_sector(self, f, index):
         p = self.fskel.feature_point(f)
+        i = self.fskel.features[f].i
+        #if self.fskel.flat_shape.subcontour_index(i) != self.subcontour_index:
+        #    return False
         return self.is_point_in_sector(p, index)
 
     def is_point_in_sector(self, p, index):
@@ -690,10 +695,26 @@ def debug_weighted_distance(fskel, branch, dif=False):
     plut.show()
 
 
-
 def disks_overlap(MA, v1, v2):
+    if type(MA) != nx.Graph:
+        MA = MA.MA
     disks = MA.graph['disks']
     return geom.distance(disks[v1].center, disks[v2].center) <= (disks[v1].r + disks[v2].r)
+
+
+def point_in_disk(fskel, p, v):
+    return geom.distance(p, fskel.vpos[v]) <= fskel.disks[v].r
+
+
+def reorient_branch_sequence(branches, start):
+    """ Makes sure a seqence of branches is oriented along a path beginning at start"""
+    oriented = []
+    for branch in branches:
+        if branch[0] != start:
+            branch = branch[::-1]
+        oriented.append(branch)
+        start = branch[-1]
+    return oriented
 
 
 def debug_features(fskel, F=[]):
@@ -842,6 +863,8 @@ class FeatureSkeleton(HasMA):
         # This will be recomputed once we merge forks due to compound splits
         self.compute_branch_planar_map(self.branches)
 
+        self.compute_branch_and_fork_graph()
+
         # Compute features and assignments
         self.compute_closest_branch_endpoints()
         self.assign_outline_features()
@@ -900,7 +923,7 @@ class FeatureSkeleton(HasMA):
         MA = self.MA
         disks = MA.graph['disks']
         C = set()
-        for i in disks[v].anchors:
+        for i in disks[v].contact_points: #anchors:
             if not self.outline_map[i].has_contact:
                 continue
             fi = self.outline_map[i].contact
@@ -943,6 +966,66 @@ class FeatureSkeleton(HasMA):
         #endfor
         return concavity_branch_ids
     #endf
+
+    def compute_branch_and_fork_graph(self):
+        # Map branch ids to branches (undirected)
+        self.bid_to_branch = {}
+        for i, branch in enumerate(self.branches):
+            self.bid_to_branch[BID(branch)] = list(branch)
+
+        # precompute all branch lengths
+        # this will be used to compute shortest paths,
+        # since less branches does not mean a shorter path, see branch_path(..)
+        self.branch_lengths = {}
+        for branch in self.branches:
+            self.branch_lengths[BID(branch)] = geom.chord_length(branch_contour(branch, self.vpos))
+
+        # Fork graph - used internally to find paths along branches
+        self.fork_graph = nx.Graph()
+        for branch in self.branches:
+            self.fork_graph.add_node(BID(branch))
+            for n in [branch[0], branch[-1]]:
+                if self.MA.degree(n) > 2:
+                    bid = BID(branch)
+                    self.fork_graph.add_edge(bid, n, length=self.branch_lengths[bid])
+
+        # Assign each normal (degree 2) vertex to a branch
+        v_to_bid = {}
+        for branch in self.branches:
+            bid = BID(branch)
+            if not bid in self.bid_to_branch:
+                brk()
+            for v in branch[1:-1]:
+                v_to_bid[v] = bid
+        self.normal_vertices_to_bids = v_to_bid
+
+    def branch_length(self, branch):
+        return self.branch_lengths[BID(branch)]
+
+    def branch_path(self, na, nb, min_length=2):
+        ''' Finds a path in MA between branch ba and branch bb'''
+        if type(na) == list:
+            na = BID(na)
+        if type(nb) == list:
+            nb = BID(nb)
+        if not self.fork_graph.has_node(na) or not self.fork_graph.has_node(nb):
+            print("No node in fork graph")
+            return []
+
+        # Weight the shortest path by branch length
+        # (see Hanzi 38409, and label_crossings(..), for an example where num nodes breaks)
+        # path = nx.shortest_path(self.fork_graph, na, nb, weight='length')
+        paths = [path for path in nx.all_simple_paths(self.fork_graph, na, nb) if len(path) >= min_length]
+        if not paths:
+            print("No path in fork graph")
+            return []
+        lengths = [np.sum([self.fork_graph.edges[a,b]['length'] for a, b in zip(path, path[1:])])
+                   for path in paths]
+        bbb = [[self.bid_to_branch[n] for n in path if type(n) == frozenset] for path in paths]
+        path = paths[np.argmin(lengths)]
+
+        return [self.bid_to_branch[n] for n in path if type(n) == frozenset]
+
 
     def branch_concavities(self, branch, side=-1):
         if side < 0:
@@ -1157,96 +1240,6 @@ class FeatureSkeleton(HasMA):
             return set()
         return self.ligature_region_concavities[self.vertex_to_ligature_region[v]]
 
-    def select_concavity_for_sector(self, branches, C, debug_draw=False, scale=1):
-        #from sklearn.mixture import GaussianMixture
-        from autograff.gauss import gmm
-        # C = list(C)
-        # fork = branches[0][0]
-        # W = [concavity_significance(self, c, fork, self.vpos[fork]) for c in C]
-        # return C[np.argmax(W)]
-
-        def disk_to_covariance(r):
-            ''' Create isotropic covariance given a radius'''
-            #r = max(r, 1e-3) # Hack for CASA terminals
-            return np.eye(2) * ((r * r))
-
-        if debug_draw:
-            plt.clf()
-            plut.figure(3, 3)
-            self.draw_shape_and_skeleton()
-
-        disks = self.MA.graph['disks']
-        vpos = self.MA.graph['vpos']
-
-        fork = branches[0][0]
-        a, b = branches[0][-1], branches[1][-1]
-        if self.MA.degree(a) == 1:
-            ra = disks[branches[0][-2]].r
-        else:
-            ra = disks[a].r
-        if self.MA.degree(b) == 1:
-            rb = disks[branches[0][-2]].r
-        else:
-            rb = disks[b].r
-
-
-        Mu = np.array([disks[fork].center,
-                       disks[a].center,
-                       disks[b].center])
-
-        # Scale because of numerical precision issues
-        #scale = 1. / (np.max(np.std(Mu, axis=0))*100)
-        Mu = Mu*scale
-        R = [disks[fork].r, ra, rb]
-        Sigma = np.array([disk_to_covariance(r) for r in R])
-        #Lambda = np.array([np.linalg.inv(S) for S in Sigma])
-
-        Sigma = Sigma*(scale**2)
-        weights = np.ones(3)/3
-        mog = (Mu, Sigma, weights)
-        merged = branches[0][::-1] + branches[1]
-        #labels = gmm.gmm_predict(mog, pts)
-        if debug_draw:
-            for i, n in enumerate([fork, a, b]):
-                plut.plot_gauss(Mu[i]/scale, Sigma[i]/((scale*1)**2), color=plut.default_color(i), alpha=0.3)
-
-        from scipy.stats import multivariate_normal
-
-        pC = []
-        dC = []
-        C = list(C)
-        #C = C[::-1]
-        for c in C:
-            lig = self.ligature_vertices[c]
-            pts = np.array([vpos[n] for n in lig])
-
-            D = np.array([[(geom.distance(p, mu)**2)/(r**2) for mu, r in zip(Mu, R)]
-                          for p in pts])
-            D0 = D[:,0]/np.sum(D, axis=1)
-            #brk()
-            P = gmm.gmm_probabilities(mog, pts*scale)
-            #print(D0)
-            #print(P)
-            pC.append(np.max(P[:,0]))
-            dC.append(np.min(D0))
-            if debug_draw:
-                bar = plut.ColorBar(D0)
-
-                labels = gmm.gmm_predict(mog, pts*scale)
-                for p, i, d in zip(pts, labels, D0):
-                    plut.fill_circle(p, 6, bar.color(d)) #plut.default_color(i))
-
-        #i = np.argmax(pC)
-        i = np.argmin(dC)
-        if debug_draw:
-            plut.fill_circle(self.feature_point(C[i]), 10, plut.default_color(0))
-            # for p, i in zip(pts, labels):
-            #     plut.fill_circle(p, 6, plut.default_color(i))
-
-            plut.show()
-
-        return C[i]
-
     def draw_concavity_ribs(self, C, color_map={}):
         MA = self.MA
         features = MA.graph['features']
@@ -1268,156 +1261,384 @@ class FeatureSkeleton(HasMA):
                 plut.draw_line(points[i], vpos[n], clr, alpha=0.75, linewidth=0.5)
 
 
-    def sector_concavities(self, pie, sector, debug_draw=False):
-        ''' Returns concavity assigned to a given sector, -1 if none'''
-        from scipy.stats import multivariate_normal
-        from autograff.gauss import gmm
+    def get_longest_branch_path(self, fork, seg):
+        v_to_bid = self.normal_vertices_to_bids
+        branches = []
+        longest = -1
+        for s in [seg, seg[::-1]]:
+            v = s[0]
+            if not v in v_to_bid:
+                v = s[1]
+            bpath = fskel.branch_path(fork, v_to_bid[v])
+            if len(bpath) > len(branches):
+                branches = bpath
+        return branches
 
-        def gmm_likelihood(mog, X):
-            Mu, Sigma, W = mog
-            m = len(W)
-            resp = np.zeros((len(X), m))
-            for k in range(m):
-                prior = W[k]
-                likelihood = multivariate_normal(Mu[k], Sigma[k]).pdf(X)
-                resp[:, k] = prior * likelihood
-            return resp
+    # Otherwise, for each delimiting branch identify the first concavity (if any) that produces a ligature point
+    # along a depth-first traversal of the branch starting from the fork.
+    def get_branch_path_and_reorient_ligature(self, seg, branch):
+        fork = branch[0]
 
-        def find_gmm_disk(branch):
-            flexures = self.MA.graph['flexures']
-            for v in branch[1:]:
-                if False: #v in flexures:
-                    m = flexures[v]
-                    #plut.draw_line(disks[v].center, self.feature_point(m), 'r', linestyle=':')
-                    break
-            return v
+        v_to_bid = self.normal_vertices_to_bids
 
-        def disk_to_covariance(r, s):
-            ''' Create spherical covariance given a radius'''
-            return np.eye(2) * ((r * r)/(s*s))
+        branches = get_longest_branch_path(fork, seg)
+        if len(branches)==1 and branches[0][0] == branches[0][-1]: # Loop case
+            # make sure we are oriented properly
+            if branch_key(branches[0]) != branch_key(branch):
+                branches[0] = branches[0][::-1]
+        else:
+            branches = reorient_branch_sequence(branches, fork)
 
+        # construct path
+        path = list(branches[0])
+        for b in branches[1:]:
+            path += b[1:]
+
+        for i, v in enumerate(path):
+            if v==seg[0]:
+                a = i
+            if v==seg[-1]:
+                b = i
+        if a > b:
+            a, b = b, a
+            seg = seg[::-1]
+        return path, seg, (a, b)
+
+    def chord_length_between(L, a, b):
+        if a==b:
+            return 0
+        if b < a:
+            a, b = b, a
+        return np.sum(L[a:b]) #geom.chord_length(P[:,a:b+1])
+
+    def sector_concavities(self, pie, sector, debug_draw=True):
+        #best = sector_concavities(fskel, pie, j)
+        debug_draw = True
         # branches on the side of this sector
-        branches = pie.get_sector_adjacent_branches(sector)
-        if debug_draw:
-            for branch in branches:
-                fs.draw_branch(self.MA, branch, 'k', linewidth=1.5)
-
         disks = self.disks
         vpos = self.vpos
         fork = pie.fork
+        flexures = self.MA.graph['flexures']
+        plut.fill_poly(pie.sector_polygons[sector], plut.default_color(sector), alpha=0.25)
+        delimiting_branches = pie.get_sector_adjacent_branches(sector)
+        if debug_draw:
+            for branch in delimiting_branches:
+                draw_branch(self.MA, branch, 'k', linewidth=1)
+                plut.stroke_circle(disks[branch[-1]].center, disks[branch[-1]].r, plut.colors.cyan, alpha=0.3)
+        plut.stroke_circle(disks[fork].center, disks[fork].r, plut.colors.cyan, alpha=0.3)
 
-        # Concavities that are in sector and are part of an ligature region overlapping the branches
         C = set()
         invalid = set()
-        for v in sum(branches, []):
-            Cv = self.get_ligature_region_concavities_for_vertex(v)
-            for c in Cv:
-                if c in invalid:
-                    continue
-                if not pie.is_feature_in_sector(c, sector):
-                    invalid.add(c)
-                    continue
-                C.add(c)
-
-        # Construct GMM
-        a = find_gmm_disk(branches[0])
-        b = find_gmm_disk(branches[1])
-
-        Mu = np.array([ disks[fork].center,
-                        disks[a].center,
-                        disks[b].center])
-
-        R = [disks[fork].r, disks[a].r, disks[b].r]
-
-        cscale = 10 #max(R)/c_separation(Mu, 0.5) #2 # max(R)/c_separation(Mu, 3)
-        Sigma = np.array([disk_to_covariance(r, cscale) for r in R])
-        weights = np.ones(3)/3
-        mog = (Mu, Sigma, weights)
-
-        if debug_draw:
-            for i, n in enumerate([fork, a, b]):
-                plut.plot_gauss(Mu[i], disk_to_covariance(R[i], 2), color=plut.default_color(i), alpha=0.3)
-
+        # Candidate sector concavities
+        for c in self.C:
+            if c in invalid:
+                continue
+            if not pie.is_feature_in_sector(c, sector):
+                invalid.add(c)
+                continue
+            C.add(c)
         C = list(C)
-        if not C:
+
+        # ligature segments, ribs and paths along MA for each concavity
+        ligatures = {}
+        ribs = {}
+
+        dists = []
+        dists_to_c = []
+
+        # Find ligature segments, and if one overlaps with fork, simply assign it
+        for c in C:
+            seg, r = self.compute_ligature_segment(c)
+            ribs[c] = r
+            ligatures[c] = seg
+            lig = fskel.ligature_vertices[c]
+            if fork in lig:
+                dists.append(0)
+                dists_to_c.append(c)
+                break
+
+        # No overlap, so search along the hierarchy of each delimiting branch
+        if not dists:
+            for branch in delimiting_branches:
+                bk = branch_key(branch)
+                # Search for first ligature (if any) and identify path
+                # the includes all the branches overlapping with the ligature and with the shortest path connecting
+                # the ligature to the fork.
+                first = None
+                bestc = None
+                for c, seg in ligatures.items():
+                    cpath, cseg, (a, b) = self.get_branch_path_and_reorient_ligature(seg, branch)
+                    if branch_key(cpath) != bk:
+                        continue
+
+                    if first is None or a < first:
+                        path = cpath
+                        seg = cseg
+                        inds = [a, b]
+                        first = a
+                        bestc = c
+                if first is None:
+                    continue
+
+                # We found a ligature and a path, identify the end-disk
+                # by visiting each path disk in order startingfrom the fork and terminating early if
+                # (i) we encounter a disk that has a rib terminating at the extremum of a convex CSF
+                # (ii) we ecounter a fork that does not overlap with the previously visited fork.
+                cur_fork = fork
+                end = len(path) - 1
+                for i, v in enumerate(path):
+                    if v in flexures:
+                        if debug_draw:
+                            m = flexures[v]
+                            plut.draw_line(disks[v].center, self.feature_point(m), 'r', linestyle=':')
+                        end = i
+                        break
+                    if self.MA.degree(v) > 2:
+                        if disks_overlap(self, cur_fork, v):
+                            cur_fork = v
+                        else:
+                            end = i
+                            break
+
+                # A concavity can be assigned to the sector if for any of the ligature poins
+                # sf <
+                # Evaluate distances
+                P = branch_contour(path, self.vpos)
+                L = geom.chord_lengths(P)
+
+                a, b = inds
+                less = False
+                for i in range(a, b+1):
+                    sf = chord_length_between(L, 0, i)
+                    se = chord_length_between(L, i, end)
+                    rf = disks[fork].r
+                    re = disks[path[end]].r
+                    if sf - rf <= se - re:
+                        less = True
+                        break
+
+                if less: #
+                    sf = chord_length_between(L, 0, b)
+                    rf = disks[fork].r
+                    dists.append(sf - rf)
+                    dists_to_c.append(bestc)
+
+        if dists:
+            i = np.argmin(dists)
+            best = dists_to_c[i]
+            for c in C:
+                if c==best:
+                    clr = 'r'
+                else:
+                    clr = np.ones(3)*0.5
+                if debug_draw:
+                    plut.fill_circle(self.feature_point(c), 9, clr, zorder=2000)
+
+
+    def sector_concavities_old(self, pie, sector, debug_draw=False):
+        # branches on the side of this sector
+        def is_path_valid(fskel, branches):
+            if not branches:
+                return False
+            if len(branches)==1:
+                return True
+            for branch in branches:
+                if not disks_overlap(fskel, branch[0], branch[-1]):
+                    return False
+            return True
+        disks = self.disks
+        vpos = self.vpos
+        fork = pie.fork
+        flexures = self.MA.graph['flexures']
+        delimiting_branches = pie.get_sector_adjacent_branches(sector)
+        if debug_draw:
+            plut.fill_poly(pie.sector_polygons[sector], plut.default_color(sector), alpha=0.25)
+
+            for branch in delimiting_branches:
+                draw_branch(self.MA, branch, 'k', linewidth=1)
+                plut.stroke_circle(disks[branch[-1]].center, disks[branch[-1]].r, plut.colors.cyan, alpha=0.3)
+            plut.stroke_circle(disks[fork].center, disks[fork].r, plut.colors.cyan, alpha=0.3)
+
+        v_to_bid = self.normal_vertices_to_bids
+        C = set()
+        invalid = set()
+        # Candidate sector concavities
+        for c in self.C:
+            if c in invalid:
+                continue
+            if not pie.is_feature_in_sector(c, sector):
+                invalid.add(c)
+                continue
+            C.add(c)
+        C = list(C)
+        #brk()
+
+        # branch ids for each concavity
+        bids = set()
+        for c in C:
+            lig = self.ligature_vertices[c]
+            for v in lig:
+                if v in v_to_bid:
+                    bids.add(v_to_bid[v])
+
+        # for each incident branch
+        ratios = []
+        shortest_ratios = []
+        ratios_to_c = []
+
+        # For each delimiting branch
+        # traverse the branch starting from the fork and find first ligature (if any)
+        # produced by any concavity in C
+        # For each ligature point y, compute two radius-standardized distances
+        # df = (s_f / r_f)^2 and de = (s_e / r_e)^2
+        # where s_f, r_f are the geodesic length connecting y to the fork and the fork radius,
+        # and s_e, r_e are the geodesic length connecting the ligature point to a disk along
+        for kb, branch in enumerate(delimiting_branches):
+            bk = branch_key(branch)
+            bid_to_path = {}
+            bid_to_lengths = {}
+            for bid in bids:
+                branches = self.branch_path(fork, bid)
+                # Loop case (e.g. Impact Q)
+                if len(branches)==1 and branches[0][0] == branches[0][-1]:
+                    # make sure we are oriented properly
+                    if branch_key(branches[0]) != branch_key(branch):
+                        branches[0] = branches[0][::-1]
+                # if not branches:
+                #     continue
+                if not is_path_valid(self, branches):
+                    continue
+
+                branches = reorient_branch_sequence(branches, fork)
+                path = list(branches[0])
+                for b in branches[1:]:
+                    path += b[1:]
+
+                # Traverse path and cut short if we find a flexure
+                for i, v in enumerate(path):
+                    if v in flexures:
+                        if sector==0:
+                            m = flexures[v]
+                            #plut.draw_line(disks[v].center, self.feature_point(m), 'r', linestyle=':')
+                            #plut.draw_line(disks[v].)
+                        break
+                if i < len(path) and i > 2:
+                    path = path[:i]
+
+                #brk()
+                P = branch_contour(path, self.vpos)
+                Lf = geom.cum_chord_lengths(P)
+                Le = geom.cum_chord_lengths(P[:,::-1]) #[::-1]
+                bid_to_path[bid] = path
+                bid_to_lengths[bid] = [Lf, Le]
+
+                # Add forks also
+                for n in path[1:-1]:
+                    if self.MA.degree(n) > 2:
+                        bid_to_path[n] = path
+                        bid_to_lengths[n] = [Lf, Le]
+
+
+            # TODO add forks along path, need to consider those
+            # EG Old London A
+            c_to_ratios = defaultdict(list)
+            c_to_dfde = defaultdict(list)
+            c_to_paths = defaultdict(list)
+            c_to_lengths = defaultdict(list)
+            for c in C:
+                lig = self.ligature_vertices[c]
+                for v in lig:
+                    if v in v_to_bid: # whole branch
+                        bid = v_to_bid[v]
+                    elif v in bid_to_path: # we have a flexure
+                        bid = v
+                    else:
+                        continue
+                    if bid not in bid_to_path:
+                        continue
+
+                    path = bid_to_path[bid]
+                    if branch_key(path) != bk:
+                        continue
+                    #if c == 15:
+                    #    brk()
+
+                    Lf, Le = bid_to_lengths[bid]
+                    # Find index of v along path starting from end
+                    num = len(path)
+                    found = False
+                    for i, pv in enumerate(path[::-1]):
+                        if pv==v:
+                            found = True
+                            break
+                    if not found:
+                        continue
+                    #assert(found)
+                    #brk()
+                    path_end = num-1-i
+
+                    rf = disks[path[0]].r
+                    re = disks[path[-1]].r
+                    # df = max(0,  Lf[path_end] - rf) + 1
+                    # de = max(0,  Le[i] - re) + 1
+                    df = max(0,  Lf[path_end] - rf) + 1
+                    de = max(0,  Le[i] - re) + 1
+
+
+                    # df = (Lf[path_end] / rf)**2 + 1
+                    # de = (Le[i] / re)**2 + 1
+
+
+                    # df = (Lf[path_end] / self.disks[path[0]].r)**2 + 1
+                    # radii = ([disks[n].r for n in path[1:-1] if self.MA.degree(n) > 2] +
+                    #      [disks[path[-1]].r])
+                    # r = disks[path[-1]].r # np.max(radii)
+                    # de = (Le[i] / r)**2 + 1
+
+                    # # Distance to fork
+                    # df = (Lf[path_end] / self.disks[path[0]].r)**2
+                    # # Distance to other end
+                    # de = (Le[i] / self.disks[path[-1]].r)**2 + 1e-10
+
+                    c_to_ratios[c].append(df/de)
+                    c_to_paths[c].append(path[:path_end])
+                    c_to_dfde[c].append((df, de))
+                    c_to_lengths[c].append(path_end)
+
+            # find first ligature encountered for branch
+            #brk()
+            if c_to_lengths:
+                shortest_index = {c:np.argmin(l) for c,l in c_to_lengths.items()}
+                short_c, l, ind = sorted([(c, c_to_lengths[c][i], i) for c, i in shortest_index.items()], key=lambda it: it[1])[0]
+                paths = c_to_paths[short_c] # debug
+                if np.min(c_to_ratios[short_c]) <= 1: # Equality means that disks overlap
+                    ratios.append(c_to_ratios[short_c])
+                    ind = np.argmin(c_to_lengths[short_c])
+                    ratios_to_c.append([short_c for _ in c_to_ratios[short_c]])
+                    shortest_ratios.append(c_to_ratios[short_c][ind]) #np.min(c_to_ratios[short_c])) #_to_ratios[short_c][ind])
+
+        for c in C:
+            clr = np.ones(3)*0.5
+            if debug_draw:
+                plut.fill_circle(self.feature_point(c), 9, clr, zorder=2000)
+
+        if not ratios:
             return -1
 
-        # Ligature points and corresponding concavities
-        def ligature_points(c):
-            lig = self.ligature_vertices[c]
-            pts = [vpos[n] for n in lig]
-            return pts
+        i = np.argmin(shortest_ratios)
 
-        X, Xc, Xn = [], [], []
-        for c in C:
-            lig = list(self.ligature_vertices[c])
-            pts = [vpos[n] for n in lig]
-            X += pts
-            Xn += lig
-            Xc += [c for _ in lig]
-
-        if debug_draw:
-            nc = 150
-            xx, yy = np.meshgrid(np.linspace(rect[0][0], rect[1][0], nc),
-                                np.linspace(rect[0][1], rect[1][1], nc))
-            xxx = np.array([xx.ravel(), yy.ravel()]).T
-            zz = gmm.gmm_sample_logprobabilities(mog, xxx)
-            zz = zz.reshape((nc,nc))
-            plt.contour(xx, yy, zz, 14, linewidths=0.15, alpha=0.5)
-
-        X = np.array(X)
-        P = gmm_likelihood(mog, X)
-        labels = gmm.gmm_predict(mog, X)
-
-        color_map = {}
-        for l, n in zip(labels, Xn):
-            color_map[n] = l
-
-        if debug_draw:
-            bar = plut.ColorBar(P)
-            for p, i in zip(X, labels):
-                plut.fill_circle(p, 7, plut.default_color(i), zorder=1000) #bar.color(d)) #
-            self.draw_concavity_ribs(C, color_map)
-
-        # Single point selection
-        Pfork = []
-        Cfork = []
-        pts = []
-        lik = []
-        # for p, label, c, x in zip(P, labels, Xc, X):
-        #     if label==0:
-        #         Pfork.append(((p[0]+1)/(np.sum(p)+3))) # Add-one (Laplace) smoothing
-        #         #Pfork.append(((p[0]))) #/(np.sum(p)+1e-15))) # Add-one (Laplace) smoothing
-        #         lik.append(p[0])
-        #         Cfork.append(c)
-        #         pts.append(x)
-
-        # multiple point
-        Cfork = set()
-        for label, c in zip(labels, Xc):
-            if label==0:
-                Cfork.add(c)
-        Cfork = list(Cfork)
-        for c in Cfork:
-            Xl = np.array(ligature_points(c))
-            L = gmm_likelihood(mog, Xl)[:,0]
-            Pfork.append(np.sum(np.log(L)))
-
-            # Select best
-        best = -1
-        if Pfork:
-            ind = np.argmax(Pfork)
-            best = Cfork[ind]
-            #if debug_draw:
-            #    plut.fill_circle(pts[ind], 30, 'r')
-            #best = Cs[np.argmax(Cprob)]
+        j = np.argmin(ratios[i])
+        r = ratios[i][j]
+        best = ratios_to_c[i][j]
         for c in C:
             if c==best:
                 clr = 'r'
             else:
                 clr = np.ones(3)*0.5
             if debug_draw:
-                plut.fill_circle(self.feature_point(c), 19, clr, zorder=2000)
+                plut.fill_circle(self.feature_point(c), 9, clr, zorder=2000)
+
+            # OK
         return best
 
     def compute_ligatures_and_assignments(self):
