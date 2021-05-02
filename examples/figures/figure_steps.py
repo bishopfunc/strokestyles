@@ -32,13 +32,19 @@ db = ttf.FontDatabase(os.path.expanduser("~/Dropbox/fontdata/fonts"))
 casa.cfg.feature_saliency_thresh = 0 #1e-20
 casa.cfg.max_radius_height_ratio = 0.3
 sd.cfg.crossing_association = 0.2 #5 #5 #0.2 #14
-#
+# sd.cfg.stop_at_junctions = True
+sd.cfg.distance_falloff = 100
+
 save_steps = []
-#Sd = sd.create_stroke_decomposition((db, 'Arial Bold', 'K'), save_steps=save_steps)
-#Sd = sd.create_stroke_decomposition(data_path('test_svgs/k-example.svg'), save_steps=save_steps)
-#Sd = sd.create_stroke_decomposition(data_path('test_svgs/Atest3.svg'), save_steps=save_steps)
+# Sd = sd.create_stroke_decomposition((db, 'Ultra Regular', 'R'), save_steps=save_steps)
+#Sd = sd.create_stroke_decomposition((db, 'Impact', 'A'), save_steps=save_steps)
+Sd = sd.create_stroke_decomposition(data_path('test_svgs/a-assignment-1.svg'), save_steps=save_steps)
+# Sd = sd.create_stroke_decomposition(data_path('test_svgs/k-example.svg'), save_steps=save_steps)
+# Sd = sd.create_stroke_decomposition(data_path('test_svgs/Atest3.svg'), save_steps=save_steps)
 #Sd = sd.create_stroke_decomposition(data_path('test_svgs/fixed-corner-2.svg'), save_steps=save_steps) # Misdetected elbow
-Sd = sd.create_stroke_decomposition(data_path('test_svgs/hand-1.svg'), save_steps=save_steps) # Misdetected elbow
+#
+# Sd = sd.create_stroke_decomposition(data_path('silhouettes/letter-B.svg'), save_steps=save_steps) # Misdetected elbow
+print('done')
 #%%
 
 def draw_paths(self, Sd, linewidth=1.0, alpha=0.8, smooth=0, path_smooth=None, ioffset=0, color=None):
@@ -64,10 +70,14 @@ def draw_paths(self, Sd, linewidth=1.0, alpha=0.8, smooth=0, path_smooth=None, i
 
         for segs in pieces:
             if sg.segment_to_bid(segs[0]) in self.grouped:
-                alpha = 0.5
+                a = 0.7
                 lclr = 'w'
+                clr = 'k'
+                lw = 1
             else:
-                alpha = 0.1
+                a = alpha
+                lw = 0.5
+                #clr = plut.defualt_color(i)
             # clr = plut.default_color(k)
             # k += 1
             # dp.draw_path_segments(self.Sd, segs, clr, linewidth=linewidth, alpha=alpha)
@@ -86,19 +96,31 @@ def draw_paths(self, Sd, linewidth=1.0, alpha=0.8, smooth=0, path_smooth=None, i
             if smooth > 0:
                 ctrs = [geom.gaussian_smooth_contour(P, smooth) for P in ctrs]
                 # ctrs = [geom.uniform_sample_spline(P, self.Sd.ds, smooth_k=smooth) for P in ctrs]
-            plut.fill_shape(ctrs, clr, alpha=alpha)
+            plut.fill_shape(ctrs, clr, alpha=a)
             #plut.stroke_shape(ctrs, 'k', linewidth=0.25)
         plut.stroke_shape(
-            Ps, lclr, closed=False, linewidth=linewidth
+            Ps, lclr, closed=False, linewidth=lw
         ) #np.array(clr) * 0.5
 
-plut.figure(3, 3)
-#Sd.draw_shape_and_skeleton()
-plut.fill_shape(Sd.shape, plut.colors.cyan) #, alpha=0.25, linewidth=0.5)
-draw_paths(save_steps[-1], Sd, alpha=0.15, linewidth=1.0, path_smooth=2, color='k') #plut.colors.cyan)
-# Sd.paths.draw_paths(Sd, alpha=0.5, linewidth=0.5, path_smooth=2)
+mfig = plut.MultiFigure()
+mfig.begin(max_cols=8, size=(1,1.5))
+for i in [0, 1, 2, 3, -1]:
+    step = save_steps[i]
+    mfig.add_subplot()
+    plut.stroke_shape(Sd.shape, 'k', alpha=0.5, linewidth=0.25)
+    a = 0.2
+    if i==0:
+        a = 0.4
+    if i==0:
+        draw_paths(step, Sd, alpha=a, linewidth=1.0, path_smooth=2) #, color='k') #plut.colors.cyan)
+    else:
+        #plut.fill_shape(Sd.shape, [0.2, 0.7, 1.]) #plut.colors.cyan) #, alpha=0.25, linewidth=0.5)
+        draw_paths(step, Sd, alpha=a, linewidth=1.0, path_smooth=2) #, color='k') #plut.colors.cyan)
+    plut.setup(axis_limits=geom.scale_rect(Sd.rect, 0.86))
+#Sd.paths.draw_paths(Sd, alpha=0.5, linewidth=0.5, path_smooth=2)
 ##dd.draw_forks(fskel, [], draw_ids=True, fontsize=5, offset=[10, 0])
-plut.show(axis=True)
+mfig.end('k_steps.pdf') #padding=-0.1)
+
 
 #%%
 import autograff.gauss.gmm as gmm

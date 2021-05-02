@@ -666,14 +666,17 @@ inputs = [('HWT Geometric', 'B'),
           ("College Semi condensed", "R"),
           ("Orbe Pro", "R"),
           ("Amador", "A"),
+          ("Kegger", "K"),
+          ("Impact", "A"),
 
           ]
 
-#fskel = fs.create_feature_skeleton((db, *inputs[1])) #data_path("elbow-nested.svg"))
+# fskel = fs.create_feature_skeleton((db, *inputs[2])) #data_path("elbow-nested.svg"))
 # fskel = fs.create_feature_skeleton(data_path('test_svgs/assignment-1.svg'))
+# fskel = fs.create_feature_skeleton(data_path('test_svgs/a-assignment-1.svg'))
 #fskel = fs.create_feature_skeleton(data_path('silhouettes/hand-1.svg'))
-fskel = fs.create_feature_skeleton(data_path('test_svgs/cross-tester.svg'))
-
+#fskel = fs.create_feature_skeleton(data_path('test_svgs/cross-tester.svg'))
+fskel = fs.create_feature_skeleton(data_path('test_svgs/old-london-2.svg'))
 plut.figure(3, 3)
 fskel.draw_shape_and_skeleton()
 dd.draw_forks(fskel, [], draw_ids=True, fontsize=5, offset=[10, 0])
@@ -682,10 +685,11 @@ plut.show(axis=True)
 
 #+RESULTS:
 :RESULTS:
-: Computing voronoi skeleton: elapsed time 219.385
-: Computing concavities and convexities: elapsed time 657.249
-: <Figure size 450x150 with 0 Axes>
-[[file:./.ob-jupyter/9dae7b1ada25077137beb93d96670808046facde.png]]
+: Computing voronoi skeleton: elapsed time 1269.052
+: Computing concavities and convexities: elapsed time 2197.300
+: /Users/colormotor/develop/autograff/strokestyles_workspace/strokestyles/strokestyles/feature_skeleton.py:1404: RuntimeWarning: divide by zero encountered in log
+:   Pfork.append(np.sum(np.log(L)))
+[[file:./.ob-jupyter/6aa84e546c52252778471e80b0e21f75b2197c97.png]]
 :END:
 
 Find all concavities that are part of a ligature region that overlaps with any
@@ -698,9 +702,9 @@ See ~hand-1.svg~: seems like overlapping Gaussians give problems.
 #+BEGIN_SRC jupyter-python :session py
 import autograff.gauss.gmm as gmm
 
-fork = 46 #803 #46 #686 #803 #686 #387 #803 #390 #46 #335 #46 # 12
+fork = 1139 #803 #46 #686 #803 #686 #387 #803 #390 #46 #335 #46 # 12
 disk = fskel.disks[fork]
-rect = geom.make_centered_rect(disk.center-[100,0], np.ones(2)*disk.r*6)
+rect = geom.make_centered_rect(disk.center-[100,0], np.ones(2)*disk.r*10)
 #rect = geom.make_rect(*rect)
 plut.figure(5, 3)
 fskel.draw_shape_and_skeleton()
@@ -737,6 +741,9 @@ def find_gmm_disk(fskel, branch):
             break
     return v
 
+def point_in_disk(fskel, p, v):
+    return geom.distance(p, fskel.vpos[v]) <= fskel.disks[v].r
+
 def sector_concavities(fskel, pie, sector, debug_draw=True):
     # branches on the side of this sector
     branches = pie.get_sector_adjacent_branches(sector)
@@ -747,16 +754,19 @@ def sector_concavities(fskel, pie, sector, debug_draw=True):
     # Concavities that are in sector and are part of an ligature region overlapping the branches
     C = set()
     invalid = set()
-    for v in sum(branches, []):
-        Cv = fskel.get_ligature_region_concavities_for_vertex(v)
+    Cv = set(fskel.C)
+    for i in range(1): #v in sum(branches, []):
+        #Cv = fskel.get_ligature_region_concavities_for_vertex(v)
         for c in Cv:
             if c in invalid:
                 continue
             if not pie.is_feature_in_sector(c, j):
                 invalid.add(c)
                 continue
+
             C.add(c)
 
+    fskel.draw_concavity_ribs(fskel.C)
     # Construct GMM
     a = find_gmm_disk(fskel, branches[0])
     b = find_gmm_disk(fskel, branches[1])
@@ -767,7 +777,9 @@ def sector_concavities(fskel, pie, sector, debug_draw=True):
 
     R = [disks[fork].r, disks[a].r, disks[b].r]
 
-    cscale = 10 #max(R)/c_separation(Mu, 0.5) #2 # max(R)/c_separation(Mu, 3)
+    for p, r in zip(Mu, R):
+        plut.stroke_circle(p, r, 'r')
+    cscale = 25 #max(R)/c_separation(Mu, 0.5) #2 # max(R)/c_separation(Mu, 3)
     Sigma = np.array([disk_to_covariance(r, cscale) for r in R])
     weights = np.ones(3)/3
     mog = (Mu, Sigma, weights)
@@ -807,7 +819,7 @@ def sector_concavities(fskel, pie, sector, debug_draw=True):
     if debug_draw:
         bar = plut.ColorBar(P)
         for p, i in zip(X, labels):
-            plut.fill_circle(p, 28, plut.default_color(i), zorder=1000) #bar.color(d)) #
+            plut.fill_circle(p, 3, plut.default_color(i), zorder=1000) #bar.color(d)) #
 
     # Single point selection
     Pfork = []
@@ -825,7 +837,8 @@ def sector_concavities(fskel, pie, sector, debug_draw=True):
     # multiple point
     Cfork = set()
     for label, c in zip(labels, Xc):
-        Cfork.add(c)
+        if label==0:
+            Cfork.add(c)
     Cfork = list(Cfork)
     for c in Cfork:
         Xl = np.array(ligature_points(c))
@@ -851,36 +864,24 @@ def sector_concavities(fskel, pie, sector, debug_draw=True):
             plut.fill_circle(fskel.feature_point(c), 9, clr, zorder=2000)
     return best
 
-for j in [2]: #range(1):
+for j in [0]: #range(1):
     sector_concavities(fskel, pie, j)
 
 plut.setup(axis_limits=rect)
 plt.savefig('assign-missed.pdf')
 plt.show()
 
-plut.figure(3,1)
-plt.plot(Pfork)
-plt.show()
 
 #+END_SRC
 
 #+RESULTS:
 :RESULTS:
-: [-221.75732356812767]
 : /Users/colormotor/develop/autograff/strokestyles_workspace/autograff/autograff/plut.py:1280: RuntimeWarning: divide by zero encountered in double_scalars
 :   angle = np.arctan(u[1] / u[0])
-: <Figure size 450x150 with 0 Axes>
-[[file:./.ob-jupyter/7de0b599e994b183187e7f83bbd0f6752f701984.png]]
-# [goto error]
-:
-: NameErrorTraceback (most recent call last)
-: <ipython-input-27-943f039ee281> in <module>
-:     162
-:     163 plut.figure(3,1)
-: --> 164 plt.plot(Pfork)
-:     165 plt.show()
-:
-: NameError: name 'Pfork' is not defined
+: <ipython-input-11-0e2460cc2689>:140: RuntimeWarning: divide by zero encountered in log
+:   Pfork.append(np.sum(np.log(L)))
+: [-inf]
+[[file:./.ob-jupyter/2cf4df107ddcbec58dad6be8a8590d15ed9fef76.png]]
 :END:
 
 *** Contour plots for GMMs with varying uniform scales
@@ -942,6 +943,216 @@ mfig.end()
 : /Users/colormotor/develop/autograff/strokestyles_workspace/autograff/autograff/plut.py:1280: RuntimeWarning: divide by zero encountered in double_scalars
 :   if len(gmm) == 3:
 [[file:./.ob-jupyter/8bdd47b541af8401256b8074816d9e6182dafec1.png]]
+:END:
+
+*** Path along branches
+So it turns out (as expected) that the bivariate GMM technique can break
+Now can we rapidly find branches
+
+#+BEGIN_SRC jupyter-python :session py
+import autograff.gauss.gmm as gmm
+from collections import defaultdict
+
+fork = 1139 #803 #46 #686 #803 #686 #387 #803 #390 #46 #335 #46 # 12
+disk = fskel.disks[fork]
+rect = geom.make_centered_rect(disk.center-[100,0], np.ones(2)*disk.r*9)
+#rect = geom.make_rect(*rect)
+plut.figure(5, 3)
+fskel.draw_shape_and_skeleton()
+#fs.draw_forks(fskel, [fork])
+
+disks = fskel.disks
+vpos = fskel.vpos
+
+scale = 1
+
+pie = fs.ForkPie(fskel, fork)
+
+
+from scipy.stats import multivariate_normal
+def gmm_likelihood(mog, X):
+    Mu, Sigma, W = mog
+    m = len(W)
+    resp = np.zeros((len(X), m))
+    for k in range(m):
+        prior = W[k]
+        likelihood = multivariate_normal(Mu[k], Sigma[k]).pdf(X)
+        resp[:, k] = prior * likelihood
+    return resp
+
+def find_branch_end(fskel, branch):
+    flexures = fskel.MA.graph['flexures']
+    i = 1
+    for v in branch[1:]:
+        if v in flexures:
+            m = flexures[v]
+            plut.draw_line(disks[v].center, fskel.feature_point(m), 'r', linestyle=':')
+            break
+        i += 1
+    return i
+
+def point_in_disk(fskel, p, v):
+    return geom.distance(p, fskel.vpos[v]) <= fskel.disks[v].r
+
+def is_concavity_flexure(fskel, c):
+    flexures = fskel.MA.graph['flexures']
+    lig = fskel.ligature_vertices[c]
+    lig_forks = []
+    for v in lig:
+        if fskel.MA.degree(v) > 2:
+            lig_forks.append(v)
+    for v in lig:
+        if v in flexures:
+            for f in lig_forks:
+                if point_in_disk(fskel, fskel.vpos[v], f):
+                    return False
+            return True
+    return False
+
+def compute_branch_distances(fskel):
+    bid_to_dists = {}
+    for branch in fskel.branches:
+        bid = fs.BID(branch)
+        P = fs.branch_contour(branch, fskel.vpos)
+        La = geom.cum_chord_lengths(P)
+        Lb = geom.cum_chord_lengths(P[:,::-1])[::-1]
+        dists = dict(l=La[-1],
+                     La=La,
+                     Lb=Lb,
+                     branch=branch)
+        bid_to_dists[bid] = dists
+    return bid_to_dists
+
+def sector_concavities(fskel, pie, sector, debug_draw=True):
+    # branches on the side of this sector
+    disks = fskel.disks
+    vpos = fskel.vpos
+
+    branches = pie.get_sector_adjacent_branches(sector)
+    if debug_draw:
+        for branch in branches:
+            fs.draw_branch(fskel.MA, branch, 'k', linewidth=1)
+
+
+    # Consider any concavity that is contained in the sector
+    # and has a rib terminating along a segment of the delimiting branches of the sector
+    # We consider two cases. If a branch has a point with a rib terminating at the extremum of
+    # a convex CSF we consider the branch segment of to this point. Otherwise we consider the branch
+    # up to its endpoint.
+    # A concavity can be assigned to the sector if it has a ligature point contained in the fork disk, or if its
+    # Compute relative distance along delimiting branches
+    # Assign to each branch vertex the closest branch end-point
+    branches = [branch[:find_branch_end(fskel, branch)] for branch in branches]
+    path = branches[0][::-1] + branches[1][1:]
+
+    P = fs.branch_contour(path, fskel.vpos)
+    ifork = len(branches[0])
+    L = geom.cum_chord_lengths(P)
+    s0 = L[0]
+    sf = L[ifork]
+    s1 = L[-1]
+    r0 = fskel.disks[path[0]].r
+    rf = fskel.disks[path[ifork]].r
+    r1 = fskel.disks[path[-1]].r
+
+    C = set()
+    invalid = set()
+    v_to_C = {}
+    c_to_V = defaultdict(set)
+    Xv = []
+    X = []
+    # Candidate sector concavities without flexure
+    for c in fskel.C:
+        if c in invalid:
+            continue
+        if not pie.is_feature_in_sector(c, sector):
+            invalid.add(c)
+            continue
+        if is_concavity_flexure(fskel, c):
+            invalid.add(c)
+            continue
+        C.add(c)
+
+    # Sloow
+
+
+    if not C:
+        print('noc')
+        return -1
+
+    Mu = np.array([[s0], [sf], [s1]])
+    Sigma = np.array([[[r0**2]], [[rf**2]], [[r1**2]]])
+    weights = np.ones(3)/3
+    X = np.array(X) #[fskel.vpos[v] for v in Xv]).reshape
+    mog = (Mu, Sigma, weights)
+
+    labels = gmm.gmm_predict(mog, X)
+
+    if debug_draw:
+        bar = plut.ColorBar(P)
+        for v, i in zip(Xv, labels):
+            plut.fill_circle(vpos[v], 3, plut.default_color(i), zorder=1000) #bar.color(d)) #
+
+    # Single point selection
+    Pfork = []
+    Cfork = []
+    pts = []
+    lik = []
+    # for p, label, c, x in zip(P, labels, Xc, X):
+    #     if label==0:
+    #         Pfork.append(((p[0]+1)/(np.sum(p)+3))) # Add-one (Laplace) smoothing
+    #         #Pfork.append(((p[0]))) #/(np.sum(p)+1e-15))) # Add-one (Laplace) smoothing
+    #         lik.append(p[0])
+    #         Cfork.append(c)
+    #         pts.append(x)
+
+    # multiple point
+    Cfork = set()
+    for label, v in zip(labels, Xv):
+        if (label==1 or
+            geom.distance(vpos[v], vpos[fork]) <= disks[fork].r):
+            Cfork.add(v_to_C[v])
+
+    Cfork = list(Cfork)
+    for c in Cfork:
+        Xl = np.array([vpos[v] for v in c_to_V[c]])
+        L = gmm_likelihood(mog, Xl)[:,1]
+        Pfork.append(np.sum(np.log(L)))
+
+        #Cfork.append(c)
+    print(Pfork)
+    # Select best
+    best = -1
+    if Pfork:
+        ind = np.argmax(Pfork)
+        best = Cfork[ind]
+        #if debug_draw:
+        #    plut.fill_circle(pts[ind], 30, 'r')
+        #best = Cs[np.argmax(Cprob)]
+    for c in C:
+        if c==best:
+            clr = 'r'
+        else:
+            clr = np.ones(3)*0.5
+        if debug_draw:
+            plut.fill_circle(fskel.feature_point(c), 9, clr, zorder=2000)
+    return best
+
+for j in [0]: #range(1):
+    sector_concavities(fskel, pie, j)
+
+plut.setup(axis_limits=rect)
+plt.savefig('assign-missed.pdf')
+plt.show()
+
+
+
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+: []
+[[file:./.ob-jupyter/7be80cc3175d6ed189e0315b23b67a212bb4f001.png]]
 :END:
 
 * Weighted distance test
@@ -2505,3 +2716,39 @@ plt.show()
 
 #+RESULTS:
 [[file:./.ob-jupyter/a87bed356f8eaade7a6bac701ff1a74261ee5a15.png]]
+
+* Plotting
+** Uniplot
+Nice https://github.com/olavolav/uniplot
+#+BEGIN_SRC jupyter-python :session py
+import numpy as np
+t = np.linspace(0, np.pi*5, 500)
+x, y = np.cos(t)*t**0.4, np.sin(t)*t**0.4
+from uniplot import plot
+plot(x, y, title="Hello")
+#+END_SRC
+
+#+RESULTS:
+#+begin_example
+                            Hello
+┌────────────────────────────────────────────────────────────┐
+│               ▗▗▖▖▖▀▝▝▝▝▘▘▘▘▘▘▘▘▀▝▝▝▝▝▝▖▖▖▖                │
+│          ▖▄▝▘▀             ▄▗▄▗           ▝▝▝▘▄▗           │
+│      ▖▄▀▝       ▗▄▄▗▀▝▀▝▀▝▘│   ▘▀▝▀▝▘▀▖▄▖▖      ▘▀▖▄       │ 2
+│   ▗▄▀       ▄▄▀▀           │             ▝▀▘▚▄      ▀▗▖    │
+│  ▄▘       ▄▀               │                  ▀▚▖     ▝▚   │
+│ ▞       ▟▀                 │                    ▝▜▄     ▀▙ │ 1
+│▞       ▟                   ▗▄▀▀▀▀▀▀▀▚▄▖           ▝▙     ▝▖│
+│▌       ▌                   ▝          ▝▜▖          ▝▌     ▐│
+│▌▔▔▔▔▔▔▔▙▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▘▔▔▔▔▔▔▔▔▔▔▔▔▜▔▔▔▔▔▔▔▔▔▔▔▌▔▔▔▔▔▐│ 0
+│▜▖      ▝▙                  │            ▟          ▗▌     ▟│
+│ ▜▄       ▀▙▖               │          ▗▟▘         ▗▛     ▐▘│
+│  ▝▚▖       ▝▀▚▄▖           │       ▄▄▀▘         ▗▟▘     ▄▘ │ -1
+│    ▝▀▄▖        ▝▀▝▀▚▄▄▄▗▄▄▄▄▄▗▄▞▀▀▀          ▗▗▞▘    ▗▞▀   │
+│       ▝▝▚▗▖                │              ▖▄▀▘     ▗▞▘     │
+│           ▝▝▘▚▗▖▖▄         │       ▄▗▖▞▝▘▀     ▖▄▝▀        │ -2
+│                   ▝▘▘▀▝▝▘▘▀▝▝▝▘▀▝▝▘       ▖▄▝▝▘            │
+│                            ▖▗▗▗▗▗▗▗▗▗▝▝▘▘▘                 │ -3
+└────────────────────────────────────────────────────────────┘
+      -2         -1          0          1          2
+#+end_example

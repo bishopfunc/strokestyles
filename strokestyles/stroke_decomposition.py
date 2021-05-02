@@ -336,10 +336,10 @@ def splits_association(Sd, H, si, sj, debug_draw=False):
     ssl = (ai, bj)
     ssr = (bi, aj)
 
-    if not spl.local_convexity(Sd, *ssl): #spl.concavity_visibility(Sd, *ssl):
-        return not_associated
-    if not spl.local_convexity(Sd, *ssr): #spl.concavity_visibility(Sd, *ssr):
-        return not_associated
+    # if not spl.local_convexity(Sd, *ssl): #spl.concavity_visibility(Sd, *ssl):
+    #     return not_associated
+    # if not spl.local_convexity(Sd, *ssr): #spl.concavity_visibility(Sd, *ssr):
+    #     return not_associated
 
     # This does not work for ligature-5.svg
     # if not spl.is_split_internal(Sd, *ssl, shape=offset_shape):
@@ -1455,12 +1455,12 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     best, P, Pall, Kinds = jc.classify_junction(measures, priors)
     cell_size = (1.3, 1.6)
 
-    def debug_scores():
+    def debug_scores(fname=''):
         rast.draw_errors = True
 
         plt.clf()
         mfig = plut.MultiFigure()
-        mfig.begin(size=cell_size, max_cols=4)
+        mfig.begin(size=cell_size, max_cols=3)
         plt.suptitle('fork=%d'%fork)
         for i, p in enumerate(P):
         #for i, (f, e) in enumerate(zip(funcs, E)):
@@ -1489,7 +1489,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
 
             plut.setup(ydown=True, axis_limits=geom.scale_rect(rast.box, 1.))
         #plt.tight_layout()
-        mfig.end()
+        mfig.end(fname)
 
     def dbg(v=True):
         rast.debug_draw = v

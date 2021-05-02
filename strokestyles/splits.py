@@ -690,7 +690,7 @@ def create_split_and_concavity_graph(Sd, forks, callback=None, step_data={}):
 
     geometrically_valid_splits = set()
     perceptually_valid_splits = set()
-    valid_splits = set()
+    structurally_valid_splits = set()
 
     # Perceptual constraints first
     # More efficient to this first, but needs to be done later if crossings use intersections
@@ -709,12 +709,13 @@ def create_split_and_concavity_graph(Sd, forks, callback=None, step_data={}):
         intersection_data = Sd.split_branch_intersections[key]
         intersecting_branches = intersection_data["branches"]
 
+        # brk()
         split = compute_split(Sd, intersecting_branches, a, b)
         if split is None:
             discarded_edges.add((a, b))
             continue
 
-        valid_splits.add((a, b))
+        structurally_valid_splits.add((a, b))
         # Check if split is well separated from adjacennt forks, assumes fork has been assigned
         # brk()
         # if not separation(Sd, split):
@@ -728,6 +729,7 @@ def create_split_and_concavity_graph(Sd, forks, callback=None, step_data={}):
 
     Sd.geometrically_valid_splits = geometrically_valid_splits
     Sd.perceptually_valid_splits = perceptually_valid_splits
+    Sd.structurally_valid_splits = structurally_valid_splits
 
     # discard 'mutex pairs'
     for a, b in discarded_edges:
@@ -736,7 +738,7 @@ def create_split_and_concavity_graph(Sd, forks, callback=None, step_data={}):
     if callback is not None:
         callback(Sd, geometrically_valid_splits, "geometrically_valid")
         callback(Sd, perceptually_valid_splits, "perceptually_valid")
-        callback(Sd, valid_splits, "valid")
+        callback(Sd, structurally_valid_splits, "structurally_valid")
 
     keep_best_branch_splits(Sd, H, splits)
     discard_intersecting_splits(Sd, H)

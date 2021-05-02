@@ -35,6 +35,8 @@ def draw_all_feature_tangents(fskel, clr='r', signs=[-1]):
 #endf
         
 def draw_branch(MA, branch, clr='r', linewidth=1.):
+    if type(MA) != nx.Graph:
+        MA = MA.MA
     vpos = MA.graph['vpos']
     P = branch_contour(branch, vpos)
     plut.stroke_poly(P, clr, closed=False, linewidth=linewidth)
