@@ -1,4 +1,6 @@
-#!/usr/bin/env python3
+"""
+Junctions types (apart for Crossings)
+"""
 from importlib import reload
 from pprint import pprint
 import copy
@@ -204,7 +206,7 @@ class BluntTip(Junction):
 
         try:
             tip, r = get_tip_and_radius(Sd, disks[fork].center, self.disqualified_ids, output)
-        except IndexError:
+        except (IndexError, AssertionError):
             # We have a loop
             print("Loop or similar for blunt tip")
             pprint(Sd.glyph_data)
@@ -242,10 +244,10 @@ class L_Junction(Junction):
             #self.set_status('not aligned')
             return False
 
-        # Lower saliency bound
-        if saliency_below_lower_bound(branch_saliency):
-            #self.set_status('lower saliency bound')
-            return False
+        # # Lower saliency bound
+        # if saliency_below_lower_bound(branch_saliency):
+        #     #self.set_status('lower saliency bound')
+        #     return False
 
         if Sd.features[c].r > pie.r:
             return False
@@ -284,13 +286,15 @@ class L_Junction(Junction):
 
         self.disqualified_ids = paths.get_segment_id_hierarchy(Sd, segments[-1])
         protruding_root = False
-        if is_protruding_branch(Sd, root_branch): # An elbow can be "nested" with a T-junction
+        Tjun = Sd.find_tip_T_junction(root_branch)
+        if Tjun is not None: #is_protruding_branch(Sd, root_branch): # An elbow can be "nested" with a T-junction
             r = np.min([disks[n].r for n in root_branch])
 
             res, ins = True, disks[root_branch[-1]].center
             tips = [disks[root_branch[-1]].center]
             mid_points = [ins, ins]
             protruding_root = True
+            # self.cut_points = [Sd.feature_po ]
         else:
             # Otherwise the root is either branching, or not
 
@@ -309,7 +313,7 @@ class L_Junction(Junction):
                 # Fit segment to tips
                 try:
                     tips = fit_end_segment(Sd, self.disqualified_ids)
-                except IndexError:
+                except (IndexError, AssertionError):
                     print("Loop or similar for L-junction")
                     pprint(Sd.glyph_data)
                     return None
@@ -443,6 +447,7 @@ class Y_Junction_branching(Junction):
             Sd, segments[1], [c]
         )
 
+        #brk()
         consider_fork = True
         root_seg = segments[2]
         other_segs = segments[:2]
@@ -453,9 +458,9 @@ class Y_Junction_branching(Junction):
         self.protruding_branch = other_branches[other]
         self.host_branches = [root_branch, other_branches[side]]
 
-        protC = C #[c]
+        protC = [c]
         host_seg, host_root, alpha1, _ = adjust_continuous_segments(Sd,
-                                                                  other_segs[side], root_seg, protC, C,
+                                                                  other_segs[side], root_seg, protC, protC, #C
                                                                   consider_forks_l=consider_fork,
                                                                   consider_forks_r=consider_fork,
                                                                   output=output #['host']
@@ -465,15 +470,17 @@ class Y_Junction_branching(Junction):
         if always_multitrace:
             # TODO deprecate me
             protruding_seg, protruding_root, alpha2, _ = adjust_continuous_segments( Sd,
-                                                                    other_segs[other], root_seg, protC, C,
+                                                                                     other_segs[other], root_seg, protC, protC, #C,
                                                                     concavity_tangents=[], #tangents[i], None],
                                                                     consider_forks_r=consider_fork,
                                                                         output=output,
                                                                         shorten_root=True)
         else:
+            #brk()
             protruding_seg, alpha2 = adjust_incident_Y(Sd, other_segs[other],
-                                                        root_seg, [c], C, #, end_radius=min_r,
+                                                        root_seg, protC, protC, #C, #, end_radius=min_r,
                                                         output=output, consider_forks_r=consider_fork) #['prot'])
+
 
         if ((not Sd.is_branch_crossing(root_branch)) and
                 (not Sd.is_branch_protruding_from_crossing(other_branches[side]))):
@@ -691,20 +698,20 @@ def is_root_aligned(Sd, root_branch, forkC, c):
     # return True
 
     # This does not work (e.g. see Impact M )
-    # d1 = fs.branch_protruding_direction(Sd, root_branch, forkC)
-    # if abs(geom.angle_between(d, -Sd.fskel.feature_bisector(c))) > geom.radians(45):
-    #     return False
-
-    # Total turning angle
-    fskel = Sd.fskel
-    d = [-fskel.feature_bisector(c),
-          fskel.vpos[root_branch[0]] - fskel.feature_point(c),
-          fs.branch_protruding_direction(Sd, root_branch, forkC)]
-    th = np.sum([geom.angle_between(d1, d2) for d1, d2 in zip(d, d[1:])])
-    # if root_branch[0] == 1548:
-    #     brk()
-    if abs(th) > geom.radians(60):
+    d = fs.branch_protruding_direction(Sd, root_branch, [c])
+    if abs(geom.angle_between(d, -Sd.fskel.feature_bisector(c))) > geom.radians(60):
         return False
+
+    # # Total turning angle
+    # fskel = Sd.fskel
+    # d = [-fskel.feature_bisector(c),
+    #       fskel.vpos[root_branch[0]] - fskel.feature_point(c),
+    #       fs.branch_protruding_direction(Sd, root_branch, forkC)]
+    # th = np.sum([geom.angle_between(d1, d2) for d1, d2 in zip(d, d[1:])])
+    # # if root_branch[0] == 1548:
+    # #     brk()
+    # if abs(th) > geom.radians(60):
+    #     return False
 
     return True
 
