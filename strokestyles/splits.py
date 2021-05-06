@@ -1118,6 +1118,15 @@ def compute_split(Sd, intersecting_branches, a, b):
 
         if len(intersecting_branches) < 2:
             return None
+
+        # intersecting branches should not share any common forks
+        # Important to check this, see configurations like 33951 hanzi
+        common_branch_ends = set()
+        for br in intersecting_branches:
+            if br[0] in common_branch_ends or br[-1] in common_branch_ends:
+                return None
+            common_branch_ends |= set([br[0], br[-1]])
+
         for f in FI:
             incident = fs.fork_incident_branches(Sd, f)
             phidms = []

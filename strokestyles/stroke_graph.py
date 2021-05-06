@@ -32,11 +32,11 @@ BID = fs.BID
 
 def segment_to_branch_key(seg):
     return fs.branch_key([p.n for p in seg])
-#endf
+
 
 def segment_to_bid(seg):
     return BID([p.n for p in seg])
-#endf
+
 
 def segments_to_path(segs):
     # Converts a series of path-segments to a single path
@@ -50,12 +50,12 @@ def segments_to_path(segs):
         path = path + seg[:-1]
     path = path + segs[-1]
     return path
-#endf
+
 
 def branch_to_path(Sd, branch):
     disks = Sd.MA.graph["disks"]
     return [[disks[n].center, disks[n].r, n] for n in branch]
-# endf
+
 
 def sample_segment(seg, ds, smooth_k=0, get_derivatives=False):
     X = np.array([p.p for p in seg]).T
@@ -82,7 +82,7 @@ def sample_segment(seg, ds, smooth_k=0, get_derivatives=False):
 
 def segments_to_polylines(segs):
     return [np.array([p.p for p in seg]).T for seg in segs]
-#endf
+
 
 
 class PathDisk:
@@ -141,7 +141,7 @@ class StrokeGraph:
         self.disqualified_branches = set()
 
         self.locked = False
-    # endf
+
 
     def copy(self):
         sg = copy.deepcopy(self)
@@ -235,6 +235,9 @@ class StrokeGraph:
 
         self.segment_to_branch[sid] = bid
         return sid
+
+    def connect(self, s1, s2):
+        self.G.add_edge(s1, s2)
 
     def connect_segments(self, seg1, seg2):
         assert(not self.locked)
@@ -602,8 +605,6 @@ class StrokeGraph:
         self.draw_paths(linewidth, alpha, only)
         plut.show()
 
-    # endf
-
     def sort_nodes_top_left(self, Sd, candidate_nodes):
         MA = Sd.MA
         disks = MA.graph["disks"]
@@ -626,7 +627,6 @@ class StrokeGraph:
 
         ends = [n for n in comp.nodes() if comp.degree(n) == 1]
 
-        # brk()
         if not ends:
             # There is a loop
             # Look for protruding branch of a T-junction
@@ -799,8 +799,10 @@ class StrokeGraph:
         Sd.draw_shape_and_skeleton(skel_alpha=0.25)
         self.draw_paths(Sd, linewidth, alpha, smooth)
         plut.show()
-    # endf
+
 # endcls
+
+
 
 def draw_adjusted_branch_path(Sd, branch_i, branch_j, adjust=True, CC=[]):
     ''' Draws the (optionally: adjust) path connecting branch_i to branch_j'''
@@ -816,7 +818,7 @@ def draw_adjusted_branch_path(Sd, branch_i, branch_j, adjust=True, CC=[]):
     intermediate = segs[1:-1]
     seg_i, seg_j = segs[0], segs[-1]
     if adjust:
-        seg_i, intermediate, seg_j, _ = jn.adjust_continuous_segments(Sd, seg_i,
+        seg_i, intermediate, seg_j, _, _ = jn.adjust_continuous_segments(Sd, seg_i,
                                                                       seg_j, *CC, intermediate_segments=intermediate)
         segs = [seg_i] + intermediate + [seg_j]
     for i, seg in enumerate(segs):
@@ -824,7 +826,7 @@ def draw_adjusted_branch_path(Sd, branch_i, branch_j, adjust=True, CC=[]):
         draw_path_segment(Sd, seg, plut.default_color(i), linewidth=0, alpha=1, disk_color=dp.style.color_disk, disk_alpha=0.15, sample=False)
     for i, seg in enumerate(segs):
         draw_path_segment(Sd, seg, plut.default_color(i), linewidth=dp.style.lw_thick, alpha=1, disk_alpha=0.0, sample=False)
-#endf
+
 
 def debug_branch(Sd, branch):
     plt.cla()
@@ -835,7 +837,7 @@ def debug_branch(Sd, branch):
         plut.fill_circle(disks[n].center, disks[n].r, "r", alpha=0.5)
     plut.stroke_poly(np.array([disks[n].center for n in branch]).T, "b", closed=False)
     plut.show()
-#endf
+
 
 def debug_path_segment_raw(Sd, path):
     plt.cla()
@@ -845,7 +847,7 @@ def debug_path_segment_raw(Sd, path):
         plut.fill_circle(p.p, p.r, "r", alpha=0.5)
     plut.stroke_poly(np.array([p.p for p in path]).T, "b", closed=False)
     plut.show()
-#endf
+
 
 def draw_path_segment(Sd, seg, clr, smooth=None, linewidth=1.0, disks=True, alpha=1,
                     disk_alpha=0.1, disk_color=None, sample=True):
@@ -863,7 +865,7 @@ def draw_path_segment(Sd, seg, clr, smooth=None, linewidth=1.0, disks=True, alph
     if alpha > 0:
         #plut.stroke_poly(np.array([p.p for p in seg]).T, 'k', closed=False, alpha=alpha, linewidth=linewidth)
         plut.stroke_poly(np.array([p.p for p in seg]).T, clr, closed=False, alpha=alpha, linewidth=linewidth)
-#endf
+
 
 def debug_path_segment(Sd, path, clr="r", smooth=None, sample=True):
     plt.clf()
@@ -871,12 +873,12 @@ def debug_path_segment(Sd, path, clr="r", smooth=None, sample=True):
     Sd.fskel.draw_shape_and_skeleton()
     draw_path_segment(Sd, path, clr, smooth, sample=sample)
     plut.show()
-#endf
+
 
 def draw_path_segments(Sd, segs, clr, linewidth=1.0, disks=True, alpha=1):
     for seg in segs:
         draw_path_segment(Sd, seg, clr, linewidth, disks, alpha)
-#endf
+
 
 def draw_path_segments_replace(
     Sd, segs, replacements, clr, linewidth=1.0, disks=True, alpha=1
@@ -888,7 +890,7 @@ def draw_path_segments_replace(
     for seg in replacements:
         draw_path_segment(Sd, seg, clr, linewidth, disks, alpha)
         # self.draw_path_segment(imdraw, seg)
-#endf
+
 # def adjust_compound_segment(Sd, protruding_seg, split):
 #     a, b = split.C
 #     pa, pb = Sd.fskel.feature_point(a), Sd.fskel.feature_point(b)

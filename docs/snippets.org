@@ -31,7 +31,6 @@ _r(casa); _r(fs); _r(sd); _r(dp)
 
 #+RESULTS:
 :RESULTS:
-: autograff
 : WHAT?
 : <module 'strokestyles.debug_plot' from '/Users/colormotor/develop/autograff/strokestyles_workspace/strokestyles/strokestyles/debug_plot.py'>
 :END:
@@ -2385,6 +2384,79 @@ plut.show()
 
 #+RESULTS:
 [[file:./.ob-jupyter/a04954aa2ee9edbfa6a0432d22ffe9140e733755.png]]
+
+** Angle quantization
+Moved this to ~autograff/geom/schematize.py~
+#+BEGIN_SRC jupyter-python :session py
+
+def best_x(x, N, dtheta=0):
+    #x = geom.rot_2d(-dtheta, affine=False) @ x
+    costs = [np.dot(x, n)**2 for n in N]
+    return np.argmax(costs)
+
+_N = {}
+
+def get_N(C):
+    if C not in _N:
+        N = []
+        for i in range(C):
+            th = (np.pi / C)*i
+            N.append(np.array([np.cos(th), np.sin(th)]))
+        _N[C] = N
+    return _N[C]
+
+def wedge(a, b):
+    return a[0]*b[1] - a[1]*b[0]
+
+def quantize_rotation_matrix(R, C, dtheta=0):
+    if C==0:
+        return R
+    x = R[:2,0]
+    N = get_N(C)
+    #print(N)
+    i = best_x(x, N, dtheta)
+    x = N[i]
+    s = wedge(R[:2,0], R[:2,1])
+    print(s)
+    #x = geom.rot_2d(dtheta, affine=False) @ x
+    R = np.array(R)
+    #print(R[:2,0])
+    R[:2,0] = x
+    R[:2,1] = -geom.perp(x)*s
+    return R
+
+def quantize(v, step ):
+    return np.round(v/step)*step
+
+def quantize_rotation_matrix(R, C, dtheta=0):
+    if C==0:
+        return R
+    x = R[:2,0]
+    th = np.arctan2(x[1], x[0])
+    th = quantize(th-dtheta, np.pi/(2*C))+dtheta
+    R = np.array(R)
+    R[:2,:2] = geom.rot_2d(th, affine=False)
+    return R
+
+reload(geom)
+plut.figure(3,3)
+
+P = geom.shapes.rectangle(0, 0, 100, 100)
+R = geom.rot_2d(np.random.uniform()*np.pi*2)
+P1 = geom.affine_mul(R, P)
+R = quantize_rotation_matrix(R, 4, geom.radians(0))
+
+P = geom.affine_mul(R, P)
+plut.stroke_poly(P1, 'r')
+plut.stroke_poly(P, 'k')
+plut.show()
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+: 1.0
+[[file:./.ob-jupyter/60423c03460e12777eb110d88f3db5ad393ac273.png]]
+:END:
 
 * Shape factors
 #+BEGIN_SRC jupyter-python :session py

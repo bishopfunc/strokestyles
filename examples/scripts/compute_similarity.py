@@ -12,82 +12,83 @@ import autograff.utils as utils
 import autograff.svg as svg
 import autograff.plut as plut
 import autograff.geom.clipper_wrap as clip
-import stroke_decomposition.common as cmn
+import strokestyles.common as cmn
 reload(cmn)
-from stroke_decomposition.common import *
-import stroke_decomposition.stroke_similarity as ss
+from strokestyles.common import *
+import strokestyles.stroke_similarity as ss
+import strokestyles.glyph_export as ge
+import strokestyles.config as config
+reload(config)
+
+reload(ge)
 reload(ss)
 
-import argparse
+# Common argument parsing
+import global_args
+reload(global_args)
 
-def run():
-    jp_data = FontDataSource(os.path.join(cfg.output, 'data/junction_parsing'), 'jp')
-    similarity_data = FontDataSource(os.path.join(cfg.output, 'data/stroke_similarities'), 'sim')
-    output_dir = utils.create_dir(os.path.join(cfg.output, 'images/stroke_simmilarities')) 
+global_args.parse('./fonts_debug.json')
+cfg = config.cfg
+
+plut.set_theme()
+
+cfg = config.cfg
+sd_data = FontDataSource(os.path.join(cfg.output, 'data/labelling'), 'sd')
+similarity_data = FontDataSource(os.path.join(cfg.output, 'data/stroke_similarities'), 'sim')
+output_dir = utils.create_dir(os.path.join(cfg.output, 'images/stroke_simmilarities'))
+glyph_dir = utils.create_dir(os.path.join(cfg.output, 'data/glyphs'))
+
+skip_fonts = set([])
+num_entries = sd_data.size()
+
+c = 0
+cur_name = ''
+plot = False
+stroke_clusters = {}
 
 
-    skip_fonts = set([])
-    num_entries = jp_data.size()
+if cfg.type == 'svg':
+    src = SvgIterator(cfg.input_path, cfg.flip_y)
+    iterator = src.iterate(paths=cfg.items, union=True, size=cfg.shape_size)
+elif cfg.type == 'struct':
+    src = ShapeStructureIterator(cfg.input_path, cfg.flip_y)
+    iterator = src.iterate(paths=cfg.items, union=True, size=cfg.shape_size)
+else:
+    src = FontIterator(cfg.input_path)
+    iterator = src.iterate(fonts=cfg.items, chars=cfg.chars,
+                            char_map=cfg.char_map, size=cfg.shape_size)
 
-    c = 0
-    cur_name = ''
-    plot = False
-    stroke_clusters = {}
+def parse_entry(gp, S, name, char, glyph_data):
+    if not name in stroke_clusters:
+        stroke_clusters[name] = ss.create_stroke_clusters(name)
 
-    #%%
-    for name, char in jp_data.iterate_entries(font_subset=cfg.items, only_chars=cfg.chars):
-        bail = False
-        #pdb.set_trace()
-        c += 1
-        utils.print_same_line('%d of %d. Adding strokes for %s:%s'%(c, num_entries, name, char))
-        #print(name)
-        if name in skip_fonts:
-            continue
-        if name != cur_name:
-            if plot:
-                if cur_name:
-                    if save_figs:
-                        mfig.end(os.path.join(output_dir, cur_name + '_' + 'segmentation' + '.pdf'))
-                    else:
-                        mfig.end()
-                        #endif
-                    #endif
-                mfig = plut.MultiFigure()
-                mfig.begin(max_cols=5, title=name + ' ' + 'segmentation', size=figsize)
-            if False: #similarity_data.has_entry(name):
-                print('Preloading ' + name)
-                stroke_clusters[name] = similarity_data.load_entry(name)
-            else:
-                stroke_clusters[name] = ss.create_stroke_clusters(name)
+    #try:
+    #Sd = sd_data.load_entry(name, char)
+    #glyph = utils.load_json(os.path.join(glyph_dir, ge.glyph_name(name, char) + '.json'))
+    glyph = ge.load_glyph(glyph_dir, name, char)
+    #except:
+    #    print('Failed to load %s:%s'%(name, char))
+    #    continue
 
-            #stroke_clusters[name] = ss.create_stroke_clusters(name)
-            cur_name = name
-        #endif
-        try:
-            Jp = jp_data.load_entry(name, char)
-        except:
-            print('Failed to load %s:%s'%(name, char))
-            continue
+    ss.add_strokes(stroke_clusters[name], glyph)
 
-        ss.add_strokes(stroke_clusters[name], Jp, name, char)
+    gp.begin_draw('Areas')
+    plt.title(name + ' ' + char)
+    plut.stroke_shape(glyph['shape'], 'k')
+    for i, stroke in enumerate(glyph['strokes']):
+        plut.fill_shape(stroke['shape'], plut.default_color(i), alpha=0.75)
+    gp.end_draw()
 
-        if plot:
-            mfig.add_subplot(char)
-            fskel = Jp.Sd.fskel
-            plut.stroke_shape(fskel.shape, 'k')
-            Ss.Sd.draw_stroke_shapes()
+print("Creating stroke clusters")
+gp = GridPlot(iterator, parse_entry, figsize=(1.5,1.5), max_cols=3)
+save_path = ''
+gp.run(save_path, cfg.start_from)
 
-            plut.setup(axis=False, axis_limits=geom.bounding_box(fskel.shape, 30))
 
-    if plot:
-        if save_figs:
-            mfig.end(os.path.join(output_dir, name + '_' + 'segmentation' + '.pdf'))
-        else:
-            mfig.end()
-
+#run()
 #%%
 reload(ss)
-json_path = utils.create_dir(os.path.join(data_dir, 'data/stroke_distances'))
+json_path = utils.create_dir(os.path.join(cfg.output, 'data/stroke_distances'))
 n_entries = len(stroke_clusters)
 start_from = '' #Quake Std'
 for i, (name, clust) in enumerate(stroke_clusters.items()): 
@@ -103,7 +104,7 @@ for i, (name, clust) in enumerate(stroke_clusters.items()):
     similarity_data.add_entry(clust, name)
    
 
- #%%
+#%%
 from sklearn.cluster import AgglomerativeClustering #, OPTICS
 from sklearn.neighbors import DistanceMetric, NearestNeighbors
 from scipy.cluster.hierarchy import dendrogram, linkage, cophenet, fcluster
@@ -113,7 +114,7 @@ np.set_printoptions(precision=5, suppress=True)  # suppress scientific float not
 # https://joernhees.de/blog/2015/08/26/scipy-hierarchical-clustering-and-dendrogram-tutorial/#Selecting-a-Distance-Cut-Off-aka-Determining-the-Number-of-Clusters
 
 save_figs = False
-similarity_data = FontDataSource(os.path.join(data_dir, 'data/stroke_similarities'), 'sim')
+similarity_data = FontDataSource(os.path.join(cfg.output, 'data/stroke_similarities'), 'sim')
 
 def knn_with_distances(clust):
     shapes = [shape for shape in clust.shapes.values()]
@@ -166,9 +167,10 @@ dist_distance_threshs = {
  }
 
 font_subset = cfg.items #['Regensburg Regular']
-name = font_subset[0] #'Regensburg Regular' #cfg.items[0]
-chars = 'APRIL'
-IT = list(jp_data.iterate_entries(font_subset=font_subset, only_chars=chars))
+name = font_subset[0][0] #'Regensburg Regular' #cfg.items[0]
+chars = 'REPLAC'
+figsize=(1.0,1.0)
+# IT = list(jp_data.iterate_entries(font_subset=font_subset, only_chars=chars))
 save_figs = False
 for dist_kind, distance_threshs in dist_distance_threshs.items():
     
@@ -210,23 +212,24 @@ for dist_kind, distance_threshs in dist_distance_threshs.items():
             #endif
         
             mfig.add_subplot(char)
-            Jp = jp_data.load_entry(name, char)
-            fskel = Jp.Sd.fskel
-            plut.stroke_shape(fskel.shape, 'k')
-            stroke_shapes = Jp.stroke_areas #[lod['shape'] for lod in LOD]
+            glyph = ge.load_glyph(glyph_dir, name, char)
+            #Jp = jp_data.load_entry(name, char)
+            #fskel = Jp.Sd.fskel
+            plut.stroke_shape(glyph['shape'], 'k')
+            #areas = [stroke['shape'] for stroke in glyph['strokes']]
 
-            for i, gmm in enumerate(stroke_shapes):
+            for i, stroke in enumerate(glyph['strokes']):
                 key = ss.make_stroke_id(name, char, i)
                 cluster_id = groups[similarities['stroke_indices'][key]]
                 shapes = [S for S in similarities['shapes'].values()]
                 shape = shapes[similarities['stroke_indices'][key]]
-                plut.fill_shape(shape, plut.default_color(cluster_id*3), alpha=0.8)
+                plut.fill_shape(shape, plut.default_color(cluster_id), alpha=0.8)
 
                 #plut.fill_shape(Sd.component_shapes[i], plut.default_color(cluster_id*2), alpha=0.8)
                 mu = np.mean(np.hstack(shape), axis=1)
                 plt.text(*mu, '%d'%cluster_id, color='k')
 
-            plut.setup(axis=False, axis_limits=geom.bounding_box(fskel.shape, 30))
+            plut.setup(axis=False, axis_limits=geom.bounding_box(glyph['shape'], 30))
         
         if save_figs:
             mfig.end(os.path.join(output_dir, make_name(name) + '_' + '_shape_clustering' + '.pdf'))
@@ -239,39 +242,145 @@ print('hello')
 
 #%%
 #Hacky stiliation test
+import autograff.geom.icp as icp
+reload(icp)
+
+
+svgs = {3: svg.load_svg('./parts-sim/stem.svg'),
+        2: svg.load_svg('./parts-sim/stem.svg'),
+        1: svg.load_svg('./parts-sim/bottom-serif.svg'),
+        5: svg.load_svg('./parts-sim/eye.svg')}
+
+svgs = {0: svg.load_svg('./parts-sim/stem.svg'),
+        1: svg.load_svg('./parts-sim/stem.svg'),
+        3: svg.load_svg('./parts-sim/bottom-serif.svg'),
+        2: svg.load_svg('./parts-sim/eye.svg')}
+
+replacements = [svg.load_svg(f) for f in utils.files_in_dir('./parts-sim')]
+replacements += [geom.affine_mul(geom.scaling_2d([-1,1]), S) for S in replacements]
+replacements += [geom.affine_mul(geom.rot_2d(np.pi/4), S) for S in replacements]
+# replacements = [svg.load_svg('./parts-sim/stem.svg'),
+#         svg.load_svg('./parts-sim/stem.svg'),
+#         svg.load_svg('./parts-sim/bottom-serif.svg'),
+#         svg.load_svg('./parts-sim/eye.svg')]
+
+def simp(S):
+    if type(S) != list:
+        S = [S]
+    #return [dce(P, 0, 0.3) for P in S]
+    return [geom.uniform_sample(P, 70) for P in S]
+    #return [dce(P, 0, 0.20) for P in S]
+
+txt = 'REPLACE'
+candidates = defaultdict(set)
+key_to_stroke_shape = {}
+visited = ''
+for char in txt:
+    if char in visited:
+        continue
+    glyph = ge.load_glyph(glyph_dir, name, char)
+    stroke_shapes = [stroke['shape'] for stroke in glyph['strokes']]
+    for i, shape in enumerate(stroke_shapes):
+        key = ss.make_stroke_id(name, char, i)
+        cluster_id = groups[similarities['stroke_indices'][key]]
+        #brk()
+        candidates[cluster_id].add(key)
+        key_to_stroke_shape[key] = shape
+
+replacement_map = {}
+for cluster_id, keys in candidates.items():
+    errors = []
+    transformed_reps = []
+    keys = list(keys)
+    for S in replacements:
+        src_box = geom.bounding_box(S)
+        err = 0
+        reps = []
+        for key in keys:
+            shape = key_to_stroke_shape[key]
+            box = geom.bounding_box(shape)
+            mat = geom.rect_in_rect_side_transform(src_box, box)
+            Ss = S
+            Ss = [geom.affine_mul(mat, P) for P in S]
+            mat = None
+            try:
+                A, e = icp.shape_icp(simp(Ss), simp(shape), init_pose=mat, max_iterations=20, C=0)
+                reps.append(geom.affine_mul(A, Ss))
+                err += e
+            except ValueError:
+                err += 1000
+                brk()
+                print('Failed ICP')
+        transformed_reps.append(reps)
+        errors.append(err/len(keys))
+
+    print(errors)
+    I = np.argsort(errors)
+    #brk()
+
+    #i = np.argmin(errors)
+    if e < 1000:
+        replacement_map[cluster_id] = replacements[I[0]]
+print('Done')
+#%%
+def simp(S):
+    if type(S) != list:
+        S = [S]
+    #return [dce(P, 0, 0.3) for P in S]
+    return [geom.uniform_sample(P, 70) for P in S]
+    #return [dce(P, 0, 0.20) for P in S]
+
+import autograff.geom.icp as icp
+reload(icp)
+
+txt = 'REPLAC'
+
+svgs = {3: svg.load_svg('./parts-sim/stem.svg'),
+        2: svg.load_svg('./parts-sim/stem.svg'),
+        1: svg.load_svg('./parts-sim/bottom-serif.svg'),
+        5: svg.load_svg('./parts-sim/eye.svg')}
+
+#replacement_map = svgs
+
 mfig = plut.MultiFigure()
 mfig.begin(max_cols=5, size=figsize)
 
-svgs = {2: svg.load_svg('./parts-sim/bar.svg'),
-        3: svg.load_svg('./parts-sim/bottom-serif.svg'),
-        1: svg.load_svg('./parts-sim/eye.svg')}
-
-for char in chars:
+for char in txt:
     mfig.add_subplot()
-    Ss = ss_data.load_entry(name, char)
-
-    fskel = Ss.Sd.fskel
-    plut.stroke_shape(fskel.shape, 'k')
+    glyph = ge.load_glyph(glyph_dir, name, char)
+    #Ss = similarity_data.load_entry(name, char)
+    #Sd = sd_data.load_entry(name, char)
+    #fskel = Sd.fskel #Sd.fskel
+    #plut.stroke_shape(glyph['shape'], 'k')
     #stroke_shapes = Sd.component_shapes
-    LOD = Ss.LODs[0]
-    stroke_shapes = [lod['shape'] for lod in LOD]
-
+    #LOD = Ss.LODs[0]
+    #stroke_shapes = [lod['shape'] for lod in LOD]
+    stroke_shapes = [stroke['shape'] for stroke in glyph['strokes']]
     for i, shape in enumerate(stroke_shapes):
-        key = make_stroke_id(name, char, i)
-        cluster_id = groups[similarities.stroke_indices[key]]
+        key = ss.make_stroke_id(name, char, i)
+        cluster_id = groups[similarities['stroke_indices'][key]]
         #shapes = [S for S in similarities.shapes.values()]
         #shape = shapes[similarities.stroke_indices[key]]
         box = geom.bounding_box(shape)
-        if True: #not cluster_id in svgs:
+        mu = np.mean(np.hstack(shape), axis=1)
+        plt.text(*mu, '%d'%cluster_id, color='r')
+        if not cluster_id in replacement_map:
             plut.fill_shape(shape, 'k')
         else:
-            S = svgs[cluster_id]
+            print('fitting')
+            S = replacement_map[cluster_id]
             src_box = geom.bounding_box(S)
             mat = geom.rect_in_rect_side_transform(src_box, box)
+            #S = [geom.affine_mul(mat, P) for P in S]
+            #mat = None
+            # #brk()
+            mat, err = icp.shape_icp(simp(S), simp(shape), init_pose=mat, max_iterations=100, C=4)
+            print('finished: %.3f'%err)
             S = [geom.affine_mul(mat, P) for P in S]
+
             plut.fill_shape(S, 'k')
 
-    plut.setup(axis=False, axis_limits=geom.bounding_box(fskel.shape, 30))
+    plut.setup(axis=False, axis_limits=geom.bounding_box(glyph['shape'], 30))
 
 if save_figs:
     mfig.end('sim-stylization-test.pdf')

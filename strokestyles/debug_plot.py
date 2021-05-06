@@ -103,8 +103,8 @@ def draw_path_ligatures(Sd, branch_i, branch_j, draw_radii=False):
     and the intermediate connecting (branch) path'''
     branches = [branch_i] + Sd.branch_path(branch_i, branch_j)[1:-1] + [branch_j]
     segs = [Sd.paths.get_branch_segment(Sd, branch) for branch in branches]
-    C = (sd.fork_concavities(Sd, branches[0][0]) |
-         sd.fork_concavities(Sd, branches[-1][0]))
+    C = (Sd.fork_concavities(branches[0][0]) |
+         Sd.fork_concavities(branches[-1][0]))
     #for i, branch in enumerate(branches):
     #    fs.draw_branch(Sd.MA, branch, 'k', linewidth=1)
 

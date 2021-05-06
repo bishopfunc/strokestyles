@@ -592,6 +592,8 @@ class FontDataSource:
         return os.path.join(self.path, self.make_name(name, char) + '.pkl')
     
     def add_entry(self, entry, name, char=' '):
+        if hasattr(entry, 'saving'):
+            entry.saving()
         utils.save_pkl(entry, self.make_path(name, char))
         
     def has_entry(self, name, char=' ', forcelower=False):
@@ -599,9 +601,15 @@ class FontDataSource:
     
     def load_entry(self, name, char=' '):
         if self.has_entry(name, char):
-            return utils.load_pkl(self.paths[self.make_name(name, char)])
+            e = utils.load_pkl(self.paths[self.make_name(name, char)])
+            if hasattr(e, 'loading'):
+                e.loading()
+            return e
         if self.has_entry(name, char.lower(), True):
-            return utils.load_pkl(self.paths[self.make_name(name, char.lower(), True)])
+            e = utils.load_pkl(self.paths[self.make_name(name, char.lower(), True)])
+            if hasattr(e, 'loading'):
+                e.loading()
+            return e
         return {}
 
     def iterate_entries(self, font_subset=[], only_chars=''):

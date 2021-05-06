@@ -32,20 +32,22 @@ for entry in entries:
     mfig.add_subplot()
     plt.title(entry['name'])
     Sd = sd.create_stroke_decomposition(data_path(entry['name']), label_junctions=False)
-    entry['Sd_pre'] = copy.deepcopy(Sd)
+    #entry['Sd_pre'] = copy.deepcopy(Sd)
     output = {}
+    print('Labelling junctions')
     Sd.label_junctions(output=output)
     entry['Sd'] = Sd
     entry['output'] = output
+    print('end')
     Sd.draw_shape_and_skeleton(draw_features=False, draw_spokes=False)
     fs.draw_forks(Sd.fskel, draw_ids=True)
     for f in Sd.features:
         plut.fill_circle(f.pos, 6, 'r')
-    #Sd.paths.draw_paths()
+    #Sd.paths.draw_paths(Sd, )
 
     plut.setup(axis=True)
 mfig.end()
-
+print('end')
 
 #%%
 import cv2

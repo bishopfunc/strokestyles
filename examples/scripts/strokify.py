@@ -47,11 +47,12 @@ def save_datastore(path):
 
 def run():
     cfg = config.cfg
-    # cfg.stop_at_junctions = True
-    cfg.crossing_association = 0.2 #5 #5 #0.2 #14
-    cfg.distance_falloff = 20
+    cfg.stop_at_junctions = False
     casa.cfg.feature_saliency_thresh = 0 #1e-20
-    casa.cfg.max_radius_height_ratio = 0.3
+    casa.cfg.max_radius_height_ratio = 0.1 #3
+    cfg.join_elbows = True
+
+    # cfg.start_from = "Adobe Hebrew Bold"
     # cfg.T_junction_weight = 1.1
     # cfg.Y_junction_weight = 0.95
     # cfg.null_junction_weight = 1
@@ -133,50 +134,50 @@ def run():
         Sd.draw_shape_and_skeleton(draw_forks=False, draw_spokes=False, draw_features=False, skel_alpha=0.25)
         #Sd.grouper.draw_groups(Sd, alpha=0.5)
         #Sd.paths.draw_scaffold(Sd)
-        Sd.paths.draw_paths(Sd, alpha=0.5, linewidth=0.5, path_smooth=100)
+        Sd.paths.draw_paths(Sd, alpha=0.5, linewidth=0.5, path_smooth=2)
         #Sd.draw_junctions()
         gp.end_draw()
 
         # # Compute and draw areas
-        # gp.begin_draw('Areas')
-        # plt.title(name + ' ' + char)
-        # areas = sa.compute_stroke_areas(Sd)
-        # Sd.stroke_areas = areas
-        # plut.stroke_shape(S, 'k')
-        # for i, area in enumerate(areas):
-        #     plut.fill_shape(area, plut.default_color(i), alpha=0.75)
-        # gp.end_draw()
+        gp.begin_draw('Areas')
+        plt.title(name + ' ' + char)
+        areas = sa.compute_stroke_areas(Sd)
+        Sd.stroke_areas = areas
+        plut.stroke_shape(S, 'k')
+        for i, area in enumerate(areas):
+            plut.fill_shape(area, plut.default_color(i), alpha=0.75)
+        gp.end_draw()
 
         # print('Building glyph')
-        # glyph, glyph_name = ge.create_glyph(Sd, areas, name, char)
-        # utils.save_json(glyph, os.path.join(glyph_dir, glyph_name + '.json'))
-        # print('done')
+        glyph, glyph_name = ge.create_glyph(Sd, areas, name, char)
+        utils.save_json(glyph, os.path.join(glyph_dir, glyph_name + '.json'))
+        print('done')
 
         # Save
-        #if cfg.save_data:
-        #    sd_data.add_entry(Sd, name, char)
+        if cfg.save_data:
+            sd_data.add_entry(Sd, name, char)
     #endf
     #
     # Kegger B - null, Kegger M - null, Impact M, HeavyHeap-Regular R is a mess
     #
     print("Running label junctions")
-    gp = GridPlot(iterator, junction_labelling, figsize=(2.0,2.0), max_cols=3)
+    gp = GridPlot(iterator, junction_labelling, figsize=(1.5,1.5), max_cols=3)
     save_path = ''
     if cfg.save_figures:
         save_path = img_output_dir
     gp.run(save_path, cfg.start_from)
 
 if __name__ == '__main__':
-    # global_args.parse('./hanzi_debug.json')
+    # global_args.parse('./hanzi_debug_test.json')
     # global_args.parse('./hanzi_train.json')
     # global_args.parse('./svg_test.json')
     # global_args.parse('./fonts_debug.json')
     # global_args.parse('./fonts_train.json')
 
-    # global_args.parse('./fonts.json')
+    global_args.parse('./fonts.json')
     # global_args.parse('./silhouettes.json')
 
-    global_args.parse('./fonts_test.json')
+    # global_args.parse('./fonts_test.json')
 
 
     run()

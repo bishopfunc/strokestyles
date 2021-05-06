@@ -150,7 +150,7 @@ def create_stroke_decomposition(input, size=150, flip_y=False, union=False, labe
 def debug_error(msg):
     print(msg)
     # pdb.set_trace()
-# endf
+
 
 pair = lambda a, b: frozenset([a, b])
 BID = fs.BID
@@ -230,7 +230,7 @@ def branch_saliency_segmentation(
     return beta, False
 
 
-# endf
+
 
 
 ######################################################################
@@ -239,7 +239,7 @@ def branch_saliency_segmentation(
 
 # def fork_concavities(Sd, fork):
 #     return Sd.fskel.fork_concavities[fork]
-# # endf
+
 
 
 
@@ -285,7 +285,7 @@ def debug_branch_saliency(Sd, branch, vinv=1, segmentation=False):
 
     plt.title("$\\beta=%.3f, s=%.3f$" % (beta, s))
     plut.show()
-# endf
+
 
 
 def splits_association(Sd, H, si, sj, debug_draw=False):
@@ -427,7 +427,7 @@ def splits_association(Sd, H, si, sj, debug_draw=False):
     alpha_r = fs.hermite_association(Sd, *pair_r[0], *pair_r[1], sigma_d) #, flip_first=True)
 
     return alpha_l, alpha_r
-# endf
+
 
 def create_crossing_path(Sd, split_i, split_j, branch_path, multitraced, output={}):
     crossing_path = [Sd.paths.get_branch_segment(Sd, b) for b in branch_path]
@@ -710,7 +710,7 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
             split = splits[s]
             if split.protruding[1] in glue:
                 discarded.add(s)
-        # endfor
+        
         discarded.add(si)
         discarded.add(sj)
 
@@ -722,12 +722,12 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
 
         Sd,crossings.append(jun)
         Sd.junctions.append(jun)
-    #endfor
+    
 
     # Discard
     for a, b in discarded:
         remove_edge_safe(H, a, b)
-    # endfor
+    
 
     return paired
 
@@ -852,7 +852,7 @@ def label_ligature_region(Sd, forks, force_multitrace=False, output={}):
 def sort_forks_by_depth(Sd, forks):
     MA = Sd.MA
     return sort_nodes_deepest_first(MA, forks)
-# endf
+
 
 def get_locally_convex_concavities(Sd, split):
     hpair = split.hermite_pair_side
@@ -869,7 +869,7 @@ def get_locally_convex_concavities(Sd, split):
         if th > geom.radians(90 - 30): #cfg.locally_convex_thresh):
             convex.add(split.C[i])
     return convex
-# endf
+
 
 def concavity_influence(Sd, c, pos):
     return Sd.fskel.concavity_influence(c, pos)
@@ -1213,7 +1213,7 @@ def debug_draw_radii(Sd, P, R):
         plut.stroke_circle(p, r, 'c', linewidth=0.5, alpha=0.5)
     plut.stroke_poly(P, 'r', closed=False)
     plut.show()
-#endf
+
 
 from numpy.linalg import inv
 
@@ -1299,7 +1299,7 @@ def debug_concavity_histogram(Sd, fork, forkC, split_keys, l=0, set_point=False,
         cbar.draw()
 
     plut.show()
-#endf
+
 
 def concavity_significance(Sd, c, fork, center, lmult=1, p=None):
     fskel = Sd.fskel
@@ -1414,12 +1414,13 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     stroke_graphs = []
     outputs = []
     for jun in J:
-        output = {}
-        outputs.append(output)
-        paths = jun.apply(Sd, pie, forkC, saliency, output=output)
+        o = {}
+        o['kind'] = jun.kind
+        outputs.append(o)
+        paths = jun.apply(Sd, pie, forkC, saliency, output=o)
         stroke_graphs.append(paths)
         if paths is not None:
-            pcover, pshape = compute_cover_and_shape_score(rast, jun, forkC, paths, mask_image, output=output)
+            pcover, pshape = compute_cover_and_shape_score(rast, jun, forkC, paths, mask_image, output=o)
             psmoothness = jun.smoothness()
             pwidth = 1 #jun.width_disparity()
             psplit = jun.split_score()
@@ -1441,11 +1442,18 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
                   'radius':0,
                   'split_gc':0})
 
+    # priors = [ 0.95, # null
+    #        1.,  # blunt
+    #        1., # Y
+    #        1.2, # L,
+    #        1.1 # T
+    # ]
+
     priors = [ 0.95, # null
            1.,  # blunt
            1., # Y
-           1.2, # L,
-           1.1 # T
+           1.0, # L,
+           1.4, #35 # T
     ]
 
     # sums = np.sum([m['shape'] for m in measures])
@@ -1538,6 +1546,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
                 db[glyph_key] = glyph
                 utils.save_json(db, 'train_all.json')
 
+    output['other'] = outputs
     jun = J[best]
     Sd.paths = stroke_graphs[best]
     if type(Sd.save_steps) == list:
@@ -1692,8 +1701,8 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
     # TODO build window around hierarchy?
     rast = DiskRasterizer(Sd)
 
-    Sd.complement_image = rast.create_image(255)
-    rast.draw_shape(Sd.complement_image, Sd.shape, 0)
+    # Sd.complement_image = rast.create_image(255)
+    # rast.draw_shape(Sd.complement_image, Sd.shape, 0)
 
     # junction loop
     while True:
@@ -1782,18 +1791,16 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
 
     Sd.paths.discard_glue_paths(Sd)
     return set()
-#endf
+
 
 def branch_midpoint(branch, vpos):
     P = branch_contour(branch, vpos)
     return geom.chord_interpolation(P)(0.5)
-#endf
+
 
 def branch_point(branch, vpos, t):
     P = branch_contour(branch, vpos)
     return geom.chord_interpolation(P)(t)
-#endf
-
 
 
 class Collapsed:
@@ -1845,6 +1852,7 @@ class Collapsed:
             branch for branch in branches if not BID(branch) in disqualified_ids
         ]
 
+        #brk()
         if len(incident) != 3:
             pdb.set_trace()
             print("Houston, we have a problem")
@@ -1930,15 +1938,17 @@ class StrokeDecomposition(fs.HasMA):
         self.junction_map = defaultdict(list)
 
         self.collapsed = Collapsed(self)
-
         self.visited_concavities = set()
-
-
 
         self.save_steps = save_steps
         if type(self.save_steps) == list:
             self.save_steps.append(self.paths)
-    # endf
+
+    def saving(self):
+        self.fskel.planar_map = None
+
+    def loading(self):
+        self.compute_branch_planar_map()
 
     @property
     def branches(self):
@@ -1951,12 +1961,10 @@ class StrokeDecomposition(fs.HasMA):
     @property
     def MA(self):
         return self.fskel.MA
-    # endf
 
     @property
     def features(self):
         return self.fskel.features
-    # endf
 
     @property
     def forks(self):
@@ -1965,16 +1973,13 @@ class StrokeDecomposition(fs.HasMA):
     @property
     def shape(self):
         return self.fskel.shape
-    # endf
 
     def radius_zscore(self, r):
         return (r - self.concavity_radius_median) / self.concavity_radius_std
-    # endf
 
     @property
     def shape(self):
         return self.fskel.shape
-    # endf
 
     def fork_pie(self, fork):
         incident = self.collapsed.get_incident_branches(fork)
@@ -1996,11 +2001,11 @@ class StrokeDecomposition(fs.HasMA):
         return C
 
     def branch_length(self, branch):
-        return fskel.branch_length(branch)
+        return self.fskel.branch_length(branch)
 
     def branch_path(self, ba, bb):
         ''' Finds a path in MA between branch ba and branch bb'''
-        return fskel.branch_path(ba, bb)
+        return self.fskel.branch_path(ba, bb)
 
     def is_branch_protruding_from_crossing(self, branch):
         return fs.branch_key(branch) in self.crossing_branches
@@ -2029,8 +2034,7 @@ class StrokeDecomposition(fs.HasMA):
                 ):
                     return jun
         return None
-    #endf
-
+    
     def compute_splits(self, split_graph_callback=None):
         # Build split graph (vertices are concavities)
         all_forks = [n for n in self.MA.nodes() if self.MA.degree(n) > 2]
@@ -2040,6 +2044,10 @@ class StrokeDecomposition(fs.HasMA):
         self.H = H
         # note actual splits are indexed by concavity pairs
         self.splits = H.graph["splits"]
+
+    def compute_branch_planar_map(self):
+        branches_without_compound = [branch for branch in self.branches if not BID(branch) in self.collapsed.split_extra]
+        self.fskel.compute_branch_planar_map(branches_without_compound)
 
     def label_junctions(self,
                       split_graph_callback=None,
@@ -2099,9 +2107,7 @@ class StrokeDecomposition(fs.HasMA):
 
  
         # Recompute feature skeleton planar map
-        branches_without_compound = [branch for branch in self.branches if not BID(branch) in self.collapsed.split_extra]
-
-        self.fskel.compute_branch_planar_map(branches_without_compound)
+        self.compute_branch_planar_map()
 
         # TODO look at collapsed here...
         self.fork_pies = {}
@@ -2141,10 +2147,17 @@ class StrokeDecomposition(fs.HasMA):
             if jun.kind == "Y":
                 self.multitraced_nodes |= set(jun.branch)
 
+        if cfg.join_elbows:
+            self.join_elbows()
         # Remove groups that are remaining from crossing paths
         # self.grouper.remove_superfluous_groups(self.crossing_glue)
 
-    # endf
+    def join_elbows(self):
+        for jun in self.junctions:
+            if jun.kind == 'elbow':
+               s1, s2 = jun.segment_ids
+               self.paths.connect(s1, s2)
+    
 
     #### Drawing utils
     def draw_shape(self):
@@ -2182,7 +2195,7 @@ class StrokeDecomposition(fs.HasMA):
         # plut.stroke_shape(self.MA, np.ones(3)*0.5, closed=False) #, linestyle=':', alpha=0.4)
         # plut.stroke_shape(SMA, np.ones(3)*0.5, closed=False)
 
-    # endf
+    
 
     def draw_junctions(self, linewidth=1.0, radius=12.0):
         self.draw_junction_splits_and_concavities(linewidth, radius)
@@ -2237,13 +2250,11 @@ class StrokeDecomposition(fs.HasMA):
         for fork, blunt in self.blunt.items():
             draw_blunt_tip(self, blunt)
 
-    # endf
-
     def draw_elbows(self):
         for fork, elbow in self.elbows.items():
             draw_elbow(self, elbow)
 
-    # endf
+    
 # endcls
 
 
@@ -2258,7 +2269,7 @@ def draw_elbow(Sd, elbow, r=10):
     )  # , label='Blunt tip' if i==0 else None)
 
 
-# endf
+
 
 
 def draw_branch(Sd, branch, color, linewidth=1.0, linestyle="-", alpha=1.0):
@@ -2269,7 +2280,7 @@ def draw_branch(Sd, branch, color, linewidth=1.0, linestyle="-", alpha=1.0):
     )
 
 
-# endf
+
 
 
 def draw_blunt_tip(Sd, blunt, r=10):
@@ -2281,7 +2292,7 @@ def draw_blunt_tip(Sd, blunt, r=10):
     plut.fill_centered_rect(
         disks[fork].center, [w, w], colors.blunt, alpha=1.0, zorder=1000
     )
-# endf
+
 
 
 def draw_flexure(Sd, jun, radius=20):
@@ -2299,7 +2310,7 @@ def draw_flexure(Sd, jun, radius=20):
     f = features[fi]
     plut.stroke_circle(f.center, f.r, plut.colors.magenta)
     # draw_branch(Sd, jun.branch, 'c', linewidth=0.5, linestyle=':')
-# endf
+
 
 
 def draw_null_junction(Sd, jun, r=15):
@@ -2312,7 +2323,7 @@ def draw_null_junction(Sd, jun, r=15):
     # draw_branch(Sd, jun.branch, 'y', linewidth=1.)
 
 
-# endf
+
 
 
 def plot_edges(fskel, E, clr="r", linewidth=0.5):
@@ -2325,7 +2336,7 @@ def plot_edges(fskel, E, clr="r", linewidth=0.5):
         )
         # plut.fill_circle(fskel.feature_point(a), 10, clr)
         # plut.fill_circle(fskel.feature_point(b), 10, clr)
-# endf
+
 
 ########### Debug plotting utils
 # These are handy to plot state during an interactive debugging session
@@ -2343,7 +2354,7 @@ def debug_edges(fskel, E, draw_forks=False):
     plut.show(axis_limits=geom.bounding_box(fskel.shape, 100))
 
 
-# endf
+
 
 
 def debug_split_flow(Sd, a, b, forks, len=150):
@@ -2372,7 +2383,7 @@ def debug_split_flow(Sd, a, b, forks, len=150):
     plut.show(axis_limits=geom.bounding_box(fskel.shape, 100))
 
 
-# endf
+
 
 
 def debug_edges_and_fork(fskel, E, fork):
@@ -2389,7 +2400,7 @@ def debug_edges_and_fork(fskel, E, fork):
     plut.show(axis_limits=geom.bounding_box(fskel.shape, 100))
 
 
-# endf
+
 
 
 def debug_outline_edges(fskel, E):
@@ -2402,7 +2413,7 @@ def debug_outline_edges(fskel, E):
     plut.show(axis_limits=geom.bounding_box(fskel.shape, 100))
 
 
-# endf
+
 
 
 def debug_cuts(fskel, cuts):
@@ -2415,7 +2426,7 @@ def debug_cuts(fskel, cuts):
     plut.show(axis_limits=geom.bounding_box(fskel.shape, 100))
 
 
-# endf
+
 
 
 def debug_segment(Sd, pa, pb):
@@ -2426,7 +2437,7 @@ def debug_segment(Sd, pa, pb):
     plut.show(axis_limits=geom.bounding_box(Sd.fskel.shape, 100))
 
 
-# endf
+
 
 
 def debug_segments(Sd, segs):
@@ -2438,7 +2449,7 @@ def debug_segments(Sd, segs):
     plut.show(axis_limits=geom.bounding_box(Sd.fskel.shape, 100))
 
 
-# endf
+
 
 
 def figure_salient_split(Sd, keys, a, b, filename="salient_split.pdf"):
@@ -2453,7 +2464,7 @@ def figure_salient_split(Sd, keys, a, b, filename="salient_split.pdf"):
     plt.show()
 
 
-# endf
+
 
 
 # def debug_plot(y, ind=None):
@@ -2492,7 +2503,7 @@ def debug_pie(
             alpha=alpha,
         )
         plut.stroke_circular_sector(pie.center, pie.r, th1, th2, "k")
-    # endfor
+    
     bar.draw(shrink=shrink, extend=extend)
     plut.show(axis_limits=geom.bounding_box(fskel.shape, 100))
 

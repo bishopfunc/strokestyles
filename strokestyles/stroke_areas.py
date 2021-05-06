@@ -69,7 +69,7 @@ def compute_stroke_areas(Sd, planar_offset=1, debug_points=False):
         feature_cuts = compute_cuts_for_junction(Sd, jun)
         if jun.kind=='T':
             cut_rec[pair(*jun.C)] = feature_cuts[0]
-        if jun.kind=='Y' and jun.data['subtype']=='multi':
+        if jun.kind=='Y' and jun.subtype == 'multi':
             bid = BID(jun.branch)
             multitraced_roots.append(jun.branch)
             # Add query point for multitraced root
@@ -135,7 +135,7 @@ def compute_stroke_areas(Sd, planar_offset=1, debug_points=False):
     stroke_ims = []
     
     #brk()
-    scaffolds = [set(sum(branches, [])) for branches in Sd.paths.get_scaffolds()]
+    scaffolds = [set(sum(branches, [])) for branches in Sd.paths.get_scaffolds(Sd)]
     rast = sd.DiskRasterizer(Sd, raster_size)
     for nodes in scaffolds:
         im = rast.create_image()
@@ -274,7 +274,7 @@ def Y_junction_cuts(Sd, jun):
     #pdb.set_trace()
 
     incident = fs.fork_incident_branches(Sd, fork, Sd.branches)
-    branches = [branch for branch in incident if fs.branch_key(branch)==fs.branch_key(jun.data['root'])]
+    branches = [branch for branch in incident if fs.branch_key(branch)==fs.branch_key(jun.root_branch)]
     pts = collect_branch_symmetric_points(Sd, branches)
 
     hermite_pairs = fskel.feature_hermite_pairs(c)
@@ -338,7 +338,7 @@ def TY_junction_cut(Sd, jun):
     c, = jun.C
 
     # Check if we can handle this as a T-junction (full ligature)
-    protruding_branch = jun.data['protruding_branch']
+    protruding_branch = jun.protruding_branch
     key = fs.branch_key(protruding_branch)
     for a, b in Sd.H.edges():
         split = Sd.splits[pair(a,b)]
@@ -349,7 +349,7 @@ def TY_junction_cut(Sd, jun):
 
     # Otherwise estimate cut
     # Select tangent that is most aligned with the root
-    pt,bt = fs.branch_protruding_hermite_point(Sd, jun.data['root'], jun.C)
+    pt,bt = fs.branch_protruding_hermite_point(Sd, jun.root_branch, jun.C)
 
     p = fskel.feature_point(c)
 
@@ -357,7 +357,7 @@ def TY_junction_cut(Sd, jun):
     # all points symmetric to protruding branch
     fork = jun.forks[0]
     incident = fs.fork_incident_branches(Sd, fork, Sd.branches)
-    keys = set([fs.branch_key(jun.data['protruding_branch']), fs.branch_key(jun.data['root'])])
+    keys = set([fs.branch_key(jun.protruding_branch), fs.branch_key(jun.root_branch)])
     branches = [branch for branch in incident if fs.branch_key(branch) in keys] #==fs.branch_key(jun.data['protruding_branch'])]
     pts = collect_branch_symmetric_points(Sd, branches) # [branch for branch in incident
 #                                               if fs.branch_key(branch) != fs.branch_key(jun.branch)])
@@ -381,7 +381,7 @@ def TY_junction_cut(Sd, jun):
             #brk()
             d -= 1000
         # Penalize intersections with connected component
-        for br in jun.data['host_branches']:
+        for br in jun.host_branches:
             ins, _ = spl.segment_branch_intersections(fskel, br, p, q)
             if ins:
                 #brk()
@@ -437,7 +437,7 @@ def compute_cuts_for_junction(Sd, jun):
         return [T_junction_cut(Sd, jun.C)]
 
     elif jun.kind == 'Y':
-        if jun.data['subtype'] == 'T':
+        if jun.subtype == 'T':
             return [TY_junction_cut(Sd, jun)]
         #pdb.set_trace()
         cuts = Y_junction_cuts(Sd, jun)

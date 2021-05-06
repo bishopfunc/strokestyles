@@ -76,6 +76,14 @@ def BID(branch):
     return frozenset([branch[0], branch[1], branch[-2], branch[-1]])
 
 # Main helper function
+def load_shape(input, size=150, flip_y=False, union=False):
+    if type(input) == tuple:
+        db, name, char = input
+        shape, glyph_data = cmn.load_glyph(db, name, char, size)
+    elif '.svg' in input:
+        shape, glyph_data = cmn.load_svg(input, size=size, flip_y=flip_y, union=union)
+    return shape, glyph_data
+
 def create_feature_skeleton(input, size=150, flip_y=False, union=False):
     if type(input) == tuple:
         db, name, char = input
@@ -801,10 +809,21 @@ class HasMA(object):
     def features(self):
         return self.MA.graph['features']
 
+    def feature_point(self, f):
+        return self.features[f].pos
+
+    def feature_saliency(self, c):
+        return self.features[c].saliency
+
     @property
     def C(self):
         return [i for i, f in enumerate(self.features) if f.sign < 0]
 
+    def saving(self):
+        pass
+
+    def loading(self):
+        pass
 
 class FeatureSkeleton(HasMA):
     ''' Abstracts skeletal graph, CSFs and mapping between CSFs and outline/forks'''
@@ -861,8 +880,7 @@ class FeatureSkeleton(HasMA):
         # brk()
         # Planar map of interior medial axis
         # This will be recomputed once we merge forks due to compound splits
-        self.compute_branch_planar_map(self.branches)
-
+        self.compute_branch_planar_map()
         self.compute_branch_and_fork_graph()
 
         # Compute features and assignments
@@ -882,15 +900,18 @@ class FeatureSkeleton(HasMA):
             #draw_all_feature_tangents(self)
     #endf
 
+    def saving(self):
+        self.planar_map = None
+
+    def loading(self):
+        self.compute_branch_planar_map()
+
     def get_sleeve_tolerance(self):
         return self.ds * cfg.tangent_sleeve_tolerance #geom.rect_h(self.rect) * cfg.tangent_sleeve_tolerance
 
     def is_extended_fork(self, f):
         ''' Returns True if the given fork is in MA_ext and not in MA'''
         return self.MA.degree(f) > 2 and self.MA_non_ext.degree(f) <= 2
-
-    def feature_point(self, f):
-        return self.features[f].pos
 
     def feature_hermite_pairs(self, i):
         ''' get hermite pairs (point, tangent) on each side of feature assigned to outline point i'''
@@ -913,10 +934,6 @@ class FeatureSkeleton(HasMA):
             # let's assume this happen if the concavity radius is large so use center
             return geom.normalize(features[c].center - self.feature_point(c))
         return geom.normalize(t1 + t2)
-    #endf
-
-    def feature_saliency(self, c):
-        return self.features[c].saliency
     #endf
 
     def vertex_incident_concavities(self, v):
@@ -1019,9 +1036,10 @@ class FeatureSkeleton(HasMA):
         # Weight the shortest path by branch length
         # (see Hanzi 38409, and label_crossings(..), for an example where num nodes breaks)
         # path = nx.shortest_path(self.fork_graph, na, nb, weight='length')
+
         paths = [path for path in nx.all_simple_paths(self.fork_graph, na, nb) if len(path) >= min_length]
         if not paths:
-            print("No path in fork graph")
+            # print("No path in fork graph")
             return []
         lengths = [np.sum([self.fork_graph.edges[a,b]['length'] for a, b in zip(path, path[1:])])
                    for path in paths]
@@ -1096,10 +1114,14 @@ class FeatureSkeleton(HasMA):
         branch_shape = [branch_contour(branch, vpos) for branch in branches]
         return branch_shape +  [geom.rect_polyline(geom.scale_rect(self.rect, 1.1), close=True)]
 
-    def compute_branch_planar_map(self, branches):
+    def compute_branch_planar_map(self, branches=[]):
+        if not branches:
+            branches = self.branches
         vpos = self.MA.graph['vpos']
         self.planar_map = cgeom.compute_planar_map(self.branch_planar_map_shape(branches))
 
+    def clear_planar_map(self):
+        self.planar_map = None
 
     def influence_func(self, cos_theta):
         k = cfg.concavity_influence_k
@@ -1312,6 +1334,9 @@ class FeatureSkeleton(HasMA):
             v = s[0]
             if not v in v_to_bid:
                 v = s[1]
+            if not v in v_to_bid:
+                print('could not find longest path')
+                return []
             bpath = self.branch_path(fork, v_to_bid[v])
             if len(bpath) > len(branches):
                 branches = bpath
@@ -1325,15 +1350,15 @@ class FeatureSkeleton(HasMA):
         v_to_bid = self.normal_vertices_to_bids
 
         branches = self.get_longest_branch_path(fork, seg)
+        if not branches:
+            return [], seg, (0, 0)
+
         if len(branches)==1 and branches[0][0] == branches[0][-1]: # Loop case
             # make sure we are oriented properly
             if branch_key(branches[0]) != branch_key(branch):
                 branches[0] = branches[0][::-1]
         else:
             branches = reorient_branch_sequence(branches, fork)
-
-        if not branches:
-            return [], seg, (0, 0)
 
         # construct path
         path = list(branches[0])

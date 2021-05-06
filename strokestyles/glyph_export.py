@@ -2,6 +2,8 @@
 import strokestyles.stroke_decomposition as sd
 import numpy as np
 import pdb
+import autograff.utils as utils
+import os
 
 def brk():
     pdb.set_trace()
@@ -25,6 +27,17 @@ def lower_name(char):
         return 'lower_' + char
     return char
 
+def glyph_name(name, char):
+    return '%s_%s'%(name,lower_name(char))
+
+def load_glyph(path, name, char):
+    glyph = utils.load_json(os.path.join(path, glyph_name(name, char) + '.json'))
+    glyph['shape'] = [np.array(P) for P in glyph['shape']]
+    for stroke in glyph['strokes']:
+        stroke['P'] = np.array(stroke['P'])
+        stroke['shape'] = [np.array(P) for P in stroke['shape']]
+    return glyph
+
 def create_glyph(Sd, stroke_areas, name, char):
     ''' Build glyph structure for export'''
     strokes = []
@@ -40,7 +53,7 @@ def create_glyph(Sd, stroke_areas, name, char):
 
     ok_strokes = set()
 
-    paths = Sd.paths.get_paths()
+    paths = Sd.paths.get_paths(Sd)
 
     #brk()
     for i, path in enumerate(paths):
@@ -58,7 +71,6 @@ def create_glyph(Sd, stroke_areas, name, char):
 
         strokes.append(stroke)
         ok_strokes.add(i)
-
     #endfor
 
     connectivity = compute_connectivity(Sd, paths)
@@ -94,10 +106,11 @@ def create_glyph(Sd, stroke_areas, name, char):
                     shape=Sd.fskel.shape)
     glyph['info']['name'] = name
     glyph['info']['char'] = char
+    glyph['info']['height'] = Sd.fskel.glyph_data['height']
 
-    filename = '%s_%s'%(name,lower_name(char))
+    #filename = '%s_%s'%(name,lower_name(char))
 
-    return glyph, filename
+    return glyph, glyph_name(name, char)
 
 
 def path_endpoints_are_branch_endnodes(path, branch):
@@ -117,12 +130,12 @@ def find_path_indices(Sd, branch_nodes, path_nodes):
 #endf
 
 def compute_link(Sd, jun, paths, path_nodes):
-    protruding_branch = jun.data['protruding_branch']
+    protruding_branch = jun.protruding_branch
 
     if sd.BID(protruding_branch) in Sd.paths.disqualified_branches:
         return []
 
-    host_branches = jun.data['host_branches']
+    host_branches = jun.host_branches
 
     Ip = find_path_indices(Sd, protruding_branch[:2], path_nodes)
     Ih = find_path_indices(Sd, host_branches[0][:2] + host_branches[1][:2], path_nodes)
@@ -152,7 +165,7 @@ def compute_link(Sd, jun, paths, path_nodes):
 #endfor
 
 def compute_join(Sd, jun, paths):
-    root_branch = jun.data['root']
+    root_branch = jun.branch
     strokes = []
     terminals = []
 
@@ -188,7 +201,7 @@ def compute_connectivity(Sd, paths):
         if jun.kind == 'T':
             T_and_TY_junctions[jun.forks[0]] = jun
         elif jun.kind == 'Y':
-            if jun.data['subtype'] == 'T':
+            if jun.subtype == 'T':
                 T_and_TY_junctions[jun.forks[0]] = jun
             else:
                 Y_junctions[jun.forks[0]] = jun
@@ -200,12 +213,12 @@ def compute_connectivity(Sd, paths):
 
     for jun in valid_junctions:
         #brk()
-        if jun.kind == 'T' or (jun.kind == 'Y' and jun.data['subtype'] == 'T'):
+        if jun.kind == 'T' or (jun.kind == 'Y' and jun.subtype == 'T'):
             links += compute_link(Sd, jun, paths, path_nodes)
     #endfor
 
     for jun in valid_junctions:
-        if jun.kind == 'Y' and jun.data['subtype'] != 'T':
+        if jun.kind == 'Y' and jun.subtype != 'T':
             joins += compute_join(Sd, jun, paths)
     #endfor
 

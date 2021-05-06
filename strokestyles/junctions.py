@@ -267,6 +267,7 @@ class L_Junction(Junction):
         branches = other_branches + [root_branch]
 
         self.branch = root_branch
+        self.root_branch = root_branch
 
         paths = Sd.paths.copy()
 
@@ -356,6 +357,11 @@ class L_Junction(Junction):
 
             output['rl'] = nonligl[0].r
             output['rr'] = nonligr[0].r
+            output['pl'] = pl
+            output['pr'] = pr
+            output['tl'] = tl
+            output['tr'] = tr
+            output['ins'] = ins
 
             # Perform adjustments
             if ligl:
@@ -383,6 +389,7 @@ class Y_Junction_branching(Junction):
     def __init__(self, side, c):
         self.side = side
         self.c = c
+        self.subtype = 'T'
         super().__init__('Y')
 
     @staticmethod
@@ -421,6 +428,7 @@ class Y_Junction_branching(Junction):
         branches = other_branches + [root_branch]
 
         self.branch = root_branch
+        self.root_branch = root_branch
 
         paths = Sd.paths.copy()
 
@@ -441,6 +449,9 @@ class Y_Junction_branching(Junction):
 
         side = self.side
         other = int(not side)
+
+        self.protruding_branch = other_branches[other]
+        self.host_branches = [root_branch, other_branches[side]]
 
         protC = C #[c]
         host_seg, host_root, alpha1, _ = adjust_continuous_segments(Sd,
@@ -468,8 +479,8 @@ class Y_Junction_branching(Junction):
                 (not Sd.is_branch_protruding_from_crossing(other_branches[side]))):
             self.segment_ids |= paths.connect_segments(host_root, host_seg)
         else:
-            self.segment_ids.add( paths.set_segment(host_seg) )
-            self.segment_ids.add( paths.set_segment(host_root) )
+            self.segment_ids.add(paths.set_segment(host_seg))
+            self.segment_ids.add(paths.set_segment(host_root))
 
         if always_multitrace:
             paths.multitrace_branch(root_branch)
@@ -477,7 +488,6 @@ class Y_Junction_branching(Junction):
             paths.singletrace_branches([root_branch])
         else:
             self.segment_ids.add(paths.set_segment(protruding_seg))
-
 
         self.alpha = [alpha1]
 

@@ -167,11 +167,12 @@ def run_labelling(entry, path):
         if name in cfg.font_params:
             config.params_from_entry(cfg.font_params[name])
 
-        if sd.cfg.model_path:
-            sd.datastore.load(sd.cfg.model_path, sd.cfg.junction_model)
-        #sd.datastore.load(os.path.join(cfg.output, 'datastore_morpho.json'))
+        # if sd.cfg.training_path:
+        #     print('Using model: ' + sd.cfg.junction_model)
+        #     print('model path: ' + sd.cfg.training_path)
+        #     sd.datastore.load(sd.cfg.training_path, sd.cfg.junction_model)
 
-        Sd = sd_data_pre.load_entry(name, char)
+        Sd = [] #sd_data_pre.load_entry(name, char)
         if Sd:
             print('Preloading features')
         else:
@@ -188,7 +189,8 @@ def run_labelling(entry, path):
 
             gp.add_timing(tt.name, tt.elapsed)
 
-        sd_data_pre.add_entry(Sd, name, char)
+        #Sd.fskel.clear_planar_map()
+        #sd_data_pre.add_entry(Sd, name, char)
 
         with perf_timer('Junction labelling:') as tt:
             Sd.label_junctions()
@@ -199,9 +201,9 @@ def run_labelling(entry, path):
         plt.title(name + ' ' + char)
         Sd.draw_shape_and_skeleton(draw_forks=False, draw_spokes=False, draw_features=False, skel_alpha=0.25)
         #Sd.grouper.draw_groups(Sd, alpha=0.5)
-        #Sd.paths.draw_scaffold()
-        Sd.paths.draw_paths(alpha=0.5, linewidth=1.5, path_smooth=2000)
-        Sd.draw_junctions()
+        #Sd.paths.draw_scaffold(Sd)
+        Sd.paths.draw_paths(Sd, alpha=0.5, linewidth=1.5, path_smooth=2)
+        #Sd.draw_junctions()
         gp.end_draw()
 
         # Compute and draw areas
@@ -215,6 +217,8 @@ def run_labelling(entry, path):
         gp.end_draw()
 
         # Save
+        Sd.fskel.clear_planar_map()
+        # utils.save_pkl(Sd.fskel, 'cc.pkl')
         sd_data.add_entry(Sd, name, char)
     #endfq
 
@@ -374,13 +378,13 @@ def run_comparison(entry, path):
         else:
             wrong_items['name'] = nw
 
-        iou /= len(segmented_bmps)
+        # iou /= len(segmented_bmps) # This does not really make sense
         iou_stroke /= len(segmented_bmps)
         iou_total += iou
         iou_stroke_total += iou_stroke
         if nw:
             plut.stroke_rect(geom.bounding_box(Sd.shape), 'r')
-        plt.title('%s - IoU=%.3f IoUs=%.3f accuracy=%.3f'%(name, iou, iou_stroke, 1 - nw/ns))
+        plt.title('%s - IoU=%.3f IoUs=%.3f accuracy=%.3f'%(name, iou/ns, iou_stroke, 1 - nw/ns))
         #print('%d strokes'%len(segmented_bmps))
         plut.setup(axis=False, ydown=True)
 
@@ -390,7 +394,7 @@ def run_comparison(entry, path):
         mfig.end()
 
     print('### STATS')
-    iou_av = iou_total / count
+    iou_av = iou_total / num_strokes #count
     print('Average IOU: %.3f'%iou_av)
     iou_av_stroke = iou_stroke_total / count
     print('Average stroke IOU: %.3f'%iou_av_stroke)
@@ -406,5 +410,5 @@ def run_comparison(entry, path):
 
 
 if __name__ == '__main__':
-    global_args.parse('hanzi_reduced.json')
+    global_args.parse('hanzi.json')
     run('./hanzi_rank_grid.json')
