@@ -127,7 +127,11 @@ class DiskRasterizer:
         #)  # sample_segment(seg, self.Sd.ds, smooth, get_curvature=True)
         if smooth is None:
             smooth = cfg.path_sample_smooth
-        seg, dX, ddX, dddX  = sg.sample_segment(seg, self.Sd.ds, smooth, get_derivatives=True) #
+        try:
+            seg, dX, ddX, dddX  = sg.sample_segment(seg, self.Sd.ds, smooth, get_derivatives=True) #
+        except ValueError:
+            print('draw_path_segment: Failed to sample segent')
+            dX, ddX, dddX = [], [], [] # TODO remove me
         if mask is None:
             dst = imdraw
         else:
