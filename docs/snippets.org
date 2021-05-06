@@ -2444,7 +2444,7 @@ plut.figure(3,3)
 P = geom.shapes.rectangle(0, 0, 100, 100)
 R = geom.rot_2d(np.random.uniform()*np.pi*2)
 P1 = geom.affine_mul(R, P)
-R = quantize_rotation_matrix(R, 4, geom.radians(0))
+R = quantize_rotation_matrix(R, 4, geom.radians(30))
 
 P = geom.affine_mul(R, P)
 plut.stroke_poly(P1, 'r')
@@ -2453,10 +2453,7 @@ plut.show()
 #+END_SRC
 
 #+RESULTS:
-:RESULTS:
-: 1.0
-[[file:./.ob-jupyter/60423c03460e12777eb110d88f3db5ad393ac273.png]]
-:END:
+[[file:./.ob-jupyter/e2c587b59984275897cc8b522ff659de89480160.png]]
 
 * Shape factors
 #+BEGIN_SRC jupyter-python :session py
