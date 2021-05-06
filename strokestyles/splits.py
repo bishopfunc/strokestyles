@@ -1119,17 +1119,47 @@ def compute_split(Sd, intersecting_branches, a, b):
         if len(intersecting_branches) < 2:
             return None
 
+        # - Concavities are assigned to different but overlapping forks
+        # - split intersects multiple branches that are incident to these forks
+
+        # brk()
         # intersecting branches should not share any common forks
         # Important to check this, see configurations like 33951 hanzi
         common_branch_ends = set()
-        for br in intersecting_branches:
-            if br[0] in common_branch_ends or br[-1] in common_branch_ends:
+        # Find non-saleint branches incident to intersecting branch endpoints
+        # for br in intersecting_branches:
+        #     # No to intersecting branches should be incident
+        #     #if br[0] in common_branch_ends or br[-1] in common_branch_ends:
+        #     #    return None
+        #     #common_branch_ends |= set([br[0], br[-1]])
+        #     sal = 1000
+        #     branch = None
+        #     for end in [br[0], br[-1]]:
+        #         if MA.degree(end) < 3:
+        #             continue
+        #         incident = fs.fork_incident_branches(Sd, end)
+        #         saliency = np.array([fs.branch_saliency(Sd, branch) for branch in incident])
+        #         i = np.argmin(saliency)
+        #         if saliency[i] < sal:
+        #             sal = saliency[i]
+        #             branch = incident[i]
+        #     if branch is None:
+        #         return None
+        #     if sal > cfg.branch_saliency_thresh:
+        #         return None
+        #     dm = fs.branch_protruding_direction(Sd, branch, set([a, b]))
+        #     if np.dot(flow_dir, dm) <= 0:
+        #         return None
+        #     protruding.append(branch)
+
+        for fa, fb in combinations(FI, 2):
+            if not fs.disks_overlap(Sd, fa, fb):
                 return None
-            common_branch_ends |= set([br[0], br[-1]])
 
         for f in FI:
             incident = fs.fork_incident_branches(Sd, f)
             phidms = []
+
             for branch in incident:
                 dm = fs.branch_protruding_direction(
                     Sd, branch, set([a, b]))
