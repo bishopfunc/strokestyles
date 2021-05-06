@@ -1917,16 +1917,13 @@ class StrokeDecomposition(fs.HasMA):
 
         self.paths = sg.StrokeGraph(self, self.branches)
 
-        self.concavity_radius_median = np.median(
-            [f.r for f in fskel.features if f.sign < 0.0]
-        )
-        self.concavity_radius_std = max(
-            10.0, np.std([f.r for f in fskel.features if f.sign < 0.0])
-        )
+        concavity_radii = [f.r for f in fskel.features if f.sign < 0.0]
+        if not concavity_radii:
+            concavity_radii = [0.]
 
-        self.concavity_radius_max = np.max(
-            [f.r for f in fskel.features if f.sign < 0.0]
-        )
+        self.concavity_radius_median = np.median(concavity_radii)
+        self.concavity_radius_std = max(10.0, np.std(concavity_radii))
+        self.concavity_radius_max = np.max(concavity_radii)
 
         self.max_radius = fskel.max_radius
         self.mean_radius = fskel.mean_radius
