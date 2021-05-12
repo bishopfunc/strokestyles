@@ -1,0 +1,32 @@
+{
+    "input_path": "/Users/colormotor/Dropbox/data/databases/makemehanzi_kim/svg", 
+    "input_path": "~/Dropbox/fontdata/makemehanzi_kim/svg",
+    "params":{
+        "output":"../output/default_hanzi",
+        "type":"svg",
+        "flip_y":true,
+        "max_count":200,
+        "shape_size":150,
+        
+        "vma_thresh":0.5,
+        "max_radius_height_ratio":0.3,
+        "join_elbows":true,
+        "save_figures":false,
+        "only_last":false
+    },
+    "items":["26179"],
+    "items":["20939", "23798", "26179"],
+    "items":["38804"],
+    "items":["39298"],
+    "items":["34569"],
+    "items":["26384"],
+    "items":["33951"],
+
+    "chars":"",
+    "comments":[
+        "23940", "32454", "35529", "38804", "31820", "30928", "35663"   ,
+     "38421, example of why we would want to adjut branch saliency while detecting morpho junctions."   ,
+     "34233, example of tricky case with a non-salient branch getting in a way of a T-junction. Would require an additional case",
+     "23940, shows that ds is a good estimate of tangent offset for hanzi at least"
+    ]
+    }

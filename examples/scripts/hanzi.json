@@ -8,18 +8,11 @@
         "max_count":200,
         "shape_size":150,
         
-        "T_junction_weight":1.0,
-        "junction_association_weight":0.25,
-        "concavity_cover_weight":0.5,
-        "piecewise_elbows":true,
-        "vma_thresh":0.25,
-        "smoothing":0.1,
-        "feature_saliency_thresh":3e-4,
-        "max_radius_height_ratio":0.15,
-
-
+        "vma_thresh":0.5,
+        "max_radius_height_ratio":0.3,
+        "join_elbows":true,
         "save_figures":true,
-        "only_last":true
+        "only_last":false
     },
     "items":[],
     "chars":"",

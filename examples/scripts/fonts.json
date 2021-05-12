@@ -1,5 +1,6 @@
 {
-"input_path": "./../../data/fonts-default",
+    "input_path": "~/Dropbox/fontdata/fonts",
+
 "params":{
     "type":"ttf",
     "save_figures":true
@@ -12,9 +13,10 @@
     }
 },
     "notes":"The last entry is the one that will be used, for example swap the following to also parse lower case and numbers",
-    "chars":"ABCDEFGHIJKLMNOPQRSTUVXYZWabcdefghijklmnopqrstuvwxyz123456789",
     "chars":"ABCDEFGHIJKLMNOPQRSTUVXYZW",
     "chars":"A",
+    "chars":"ABCDEFGHIJKLMNOPQRSTUVXYZWabcdefghijklmnopqrstuvwxyz123456789",
+    "chars":"ABCDEFGHIJKLMNOPQRSTUVXYZW",
 "char_map":{},
 "schar_map":{
     "Hebrew Bold":"אבגדהוזחטיכלמנסעפצקרשת",

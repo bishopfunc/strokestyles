@@ -31,6 +31,7 @@ _r(casa); _r(fs); _r(sd); _r(dp)
 
 #+RESULTS:
 :RESULTS:
+: autograff
 : WHAT?
 : <module 'strokestyles.debug_plot' from '/Users/colormotor/develop/autograff/strokestyles_workspace/strokestyles/strokestyles/debug_plot.py'>
 :END:
@@ -675,7 +676,8 @@ inputs = [('HWT Geometric', 'B'),
 # fskel = fs.create_feature_skeleton(data_path('test_svgs/a-assignment-1.svg'))
 #fskel = fs.create_feature_skeleton(data_path('silhouettes/hand-1.svg'))
 #fskel = fs.create_feature_skeleton(data_path('test_svgs/cross-tester.svg'))
-fskel = fs.create_feature_skeleton(data_path('test_svgs/old-london-2.svg'))
+#fskel = fs.create_feature_skeleton(data_path('test_svgs/old-london-2.svg'))
+fskel = fs.create_feature_skeleton(data_path('test_svgs/old-london-f1.svg'))
 plut.figure(3, 3)
 fskel.draw_shape_and_skeleton()
 dd.draw_forks(fskel, [], draw_ids=True, fontsize=5, offset=[10, 0])
@@ -684,13 +686,12 @@ plut.show(axis=True)
 
 #+RESULTS:
 :RESULTS:
-: Computing voronoi skeleton: elapsed time 1269.052
-: Computing concavities and convexities: elapsed time 2197.300
-: /Users/colormotor/develop/autograff/strokestyles_workspace/strokestyles/strokestyles/feature_skeleton.py:1404: RuntimeWarning: divide by zero encountered in log
-:   Pfork.append(np.sum(np.log(L)))
-[[file:./.ob-jupyter/6aa84e546c52252778471e80b0e21f75b2197c97.png]]
+: Computing voronoi skeleton: elapsed time 483.268
+: Computing concavities and convexities: elapsed time 978.599
+[[file:./.ob-jupyter/a0ee95727e07bf69612f9907f4b1175a0311f3bb.png]]
 :END:
 
+*** GMM approach
 Find all concavities that are part of a ligature region that overlaps with any
 of the two branches delimiting a sector, and are contained in the sector.
 Cluster the ligature points according to disks. Among all points assigned to the
@@ -701,7 +702,7 @@ See ~hand-1.svg~: seems like overlapping Gaussians give problems.
 #+BEGIN_SRC jupyter-python :session py
 import autograff.gauss.gmm as gmm
 
-fork = 1139 #803 #46 #686 #803 #686 #387 #803 #390 #46 #335 #46 # 12
+fork = 193 #803 #46 #686 #803 #686 #387 #803 #390 #46 #335 #46 # 12
 disk = fskel.disks[fork]
 rect = geom.make_centered_rect(disk.center-[100,0], np.ones(2)*disk.r*10)
 #rect = geom.make_rect(*rect)
@@ -875,12 +876,10 @@ plt.show()
 
 #+RESULTS:
 :RESULTS:
-: /Users/colormotor/develop/autograff/strokestyles_workspace/autograff/autograff/plut.py:1280: RuntimeWarning: divide by zero encountered in double_scalars
+: /Users/colormotor/develop/autograff/python/modules/autograff/autograff/plut.py:1280: RuntimeWarning: divide by zero encountered in double_scalars
 :   angle = np.arctan(u[1] / u[0])
-: <ipython-input-11-0e2460cc2689>:140: RuntimeWarning: divide by zero encountered in log
-:   Pfork.append(np.sum(np.log(L)))
-: [-inf]
-[[file:./.ob-jupyter/2cf4df107ddcbec58dad6be8a8590d15ed9fef76.png]]
+: [-726.451144852555]
+[[file:./.ob-jupyter/490d2168f5435e5c39c790e59f1a4080732d9f67.png]]
 :END:
 
 *** Contour plots for GMMs with varying uniform scales
@@ -952,7 +951,7 @@ Now can we rapidly find branches
 import autograff.gauss.gmm as gmm
 from collections import defaultdict
 
-fork = 1139 #803 #46 #686 #803 #686 #387 #803 #390 #46 #335 #46 # 12
+fork = 193 #803 #46 #686 #803 #686 #387 #803 #390 #46 #335 #46 # 12
 disk = fskel.disks[fork]
 rect = geom.make_centered_rect(disk.center-[100,0], np.ones(2)*disk.r*9)
 #rect = geom.make_rect(*rect)
@@ -1150,8 +1149,63 @@ plt.show()
 
 #+RESULTS:
 :RESULTS:
-: []
-[[file:./.ob-jupyter/7be80cc3175d6ed189e0315b23b67a212bb4f001.png]]
+# [goto error]
+#+begin_example
+
+ValueErrorTraceback (most recent call last)
+<ipython-input-6-216f6421c952> in <module>
+    188
+    189 for j in [0]: #range(1):
+--> 190     sector_concavities(fskel, pie, j)
+    191
+    192 plut.setup(axis_limits=rect)
+
+<ipython-input-6-216f6421c952> in sector_concavities(fskel, pie, sector, debug_draw)
+    135     mog = (Mu, Sigma, weights)
+    136
+--> 137     labels = gmm.gmm_predict(mog, X)
+    138
+    139     if debug_draw:
+
+~/develop/autograff/python/modules/autograff/autograff/gauss/gmm.py in gmm_predict(gmm, X)
+    131 def gmm_predict(gmm, X):
+    132     skgmm = build_sk_gmm(gmm)
+--> 133     return skgmm.predict(X)
+    134
+    135 def gmm_probabilities(gmm, X):
+
+~/opt/miniconda3/lib/python3.8/site-packages/sklearn/mixture/_base.py in predict(self, X)
+    371         """
+    372         check_is_fitted(self)
+--> 373         X = _check_X(X, None, self.means_.shape[1])
+    374         return self._estimate_weighted_log_prob(X).argmax(axis=1)
+    375
+
+~/opt/miniconda3/lib/python3.8/site-packages/sklearn/mixture/_base.py in _check_X(X, n_components, n_features, ensure_min_samples)
+     50     X : array, shape (n_samples, n_features)
+     51     """
+---> 52     X = check_array(X, dtype=[np.float64, np.float32],
+     53                     ensure_min_samples=ensure_min_samples)
+     54     if n_components is not None and X.shape[0] < n_components:
+
+~/opt/miniconda3/lib/python3.8/site-packages/sklearn/utils/validation.py in inner_f(*args, **kwargs)
+     61             extra_args = len(args) - len(all_args)
+     62             if extra_args <= 0:
+---> 63                 return f(*args, **kwargs)
+     64
+     65             # extra_args > 0
+
+~/opt/miniconda3/lib/python3.8/site-packages/sklearn/utils/validation.py in check_array(array, accept_sparse, accept_large_sparse, dtype, order, copy, force_all_finite, ensure_2d, allow_nd, ensure_min_samples, ensure_min_features, estimator)
+    635             # If input is 1D raise error
+    636             if array.ndim == 1:
+--> 637                 raise ValueError(
+    638                     "Expected 2D array, got 1D array instead:\narray={}.\n"
+    639                     "Reshape your data either using array.reshape(-1, 1) if "
+
+ValueError: Expected 2D array, got 1D array instead:
+array=[].
+Reshape your data either using array.reshape(-1, 1) if your data has a single feature or array.reshape(1, -1) if it contains a single sample.
+#+end_example
 :END:
 
 * Weighted distance test

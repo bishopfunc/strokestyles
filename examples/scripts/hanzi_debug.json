@@ -8,26 +8,32 @@
         "max_count":200,
         "shape_size":150,
 
-        "T_junction_weight":1.1,
-        "T_junction_saliency_thresh":0.0,
-        "junction_association_weight":0.25,
-        "predict_weight":1.5,
-        "concavity_cover_weight":0.5,
-        "piecewise_elbows":true,
-        "vma_thresh":0.25,
+        "zT_junction_weight":1.0,
+        "zY_junction_weight":0.95,
+        "znull_junction_weight":0.95,
+        "vma_thresh":0.5,
         "smoothing":0.1,
-        "feature_saliency_thresh":3e-4,
+        "xxxfeature_saliency_thresh":3e-4,
         "max_radius_height_ratio":0.15,
 
-        "save_figures":true,
+        "save_figures":false,
         "only_last":true,
 
-        "break_forks":[]
+        "break_forks":[964]
     },
 
     "items":["35663"],
     "items":["24544", "35844", "34541", "24222"
             ],
+    "items":["26421"],
+    "items":["23798"],
+    "items":["21574"],
+    "items":["35887"],
+    "items":["29128"],
+    "items":["28183"],
+    "items":["39307"],
+    "items":["38804"],
+    "items":["36418"],
 
     "chars":"",
     "comments":["24544", "35844", "34541", "23997", "38179", "sal 3e-3",

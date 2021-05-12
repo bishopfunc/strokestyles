@@ -32,7 +32,7 @@ reload(fs)
 data_path = lambda f: os.path.join(os.path.expanduser("~/Dropbox/fontdata/svg"), f)
 db = ttf.FontDatabase(os.path.expanduser("~/Dropbox/fontdata/fonts"))
 
-fskel = fs.create_feature_skeleton(data_path('test_svgs/ligature-l.svg'))
+fskel = fs.create_feature_skeleton(data_path('test_svgs/lig-test.svg')) #ligature-l.svg'))
 print('done')
 #%%
 def draw_ligature(fskel, c, clr):
@@ -43,11 +43,13 @@ def draw_ligature(fskel, c, clr):
         geom.distance(contact[:,-1], P[:,0])):
         contact = contact[:,::-1]
 
+    for n in segment:
+        plut.stroke_circle(fskel.disks[n].center, fskel.disks[n].r, plut.colors.cyan, linewidth=0.25, alpha=0.25)
     plut.fill_poly(np.hstack([P, contact]), 'k', alpha=0.2)
     fs.draw_branch(fskel.MA, segment, clr, linewidth=1.5)
     plut.stroke_poly(contact, 'k', closed=False, linewidth=1.5, zorder=1000)
-    plut.draw_line(fskel.disks[segment[0]].center, fskel.points[ribs[0]], 'c', linewidth=0.5)
-    plut.draw_line(fskel.disks[segment[-1]].center, fskel.points[ribs[1]], 'c', linewidth=0.5)
+    plut.draw_line(fskel.disks[segment[0]].center, fskel.points[ribs[0]], 'c', linewidth=1) #0.75)
+    plut.draw_line(fskel.disks[segment[-1]].center, fskel.points[ribs[1]], 'c', linewidth=1) #0.75)
 
 plut.figure(3, 3)
 fskel.draw_shape_and_skeleton()
