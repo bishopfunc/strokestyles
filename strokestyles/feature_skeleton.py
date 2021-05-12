@@ -1206,21 +1206,35 @@ class FeatureSkeleton(HasMA):
 
         self.ligature_vertices = defaultdict(set)
 
-        for fork in forks:
-            branches = fork_incident_branches(self, fork, self.branches)
-            for branch in branches:
-                if casa.is_casa_only_branch(self.MA, branch):
-                    continue
-                for a, b in zip(branch, branch[1:]):
-                    Ca = self.vertex_incident_concavities(a)
-                    Cb = self.vertex_incident_concavities(b)
-                    if Ca and Cb:
-                        Gl.add_edge(a, b)
+        for branch in self.branches:
+            if casa.is_casa_only_branch(self.MA, branch):
+                continue
+            for a, b in zip(branch, branch[1:]):
+                Ca = self.vertex_incident_concavities(a)
+                Cb = self.vertex_incident_concavities(b)
+                if Ca and Cb:
+                    Gl.add_edge(a, b)
 
-                    for c in Ca:
-                        self.ligature_vertices[c].add(a)
-                    for c in Cb:
-                        self.ligature_vertices[c].add(b)
+                for c in Ca:
+                    self.ligature_vertices[c].add(a)
+                for c in Cb:
+                    self.ligature_vertices[c].add(b)
+
+        # for fork in forks:
+        #     branches = fork_incident_branches(self, fork, self.branches)
+        #     for branch in branches:
+        #         if casa.is_casa_only_branch(self.MA, branch):
+        #             continue
+        #         for a, b in zip(branch, branch[1:]):
+        #             Ca = self.vertex_incident_concavities(a)
+        #             Cb = self.vertex_incident_concavities(b)
+        #             if Ca and Cb:
+        #                 Gl.add_edge(a, b)
+
+        #             for c in Ca:
+        #                 self.ligature_vertices[c].add(a)
+        #             for c in Cb:
+        #                 self.ligature_vertices[c].add(b)
 
 
         if debug_draw:
@@ -1409,8 +1423,12 @@ class FeatureSkeleton(HasMA):
             if not pie.is_feature_in_sector(c, sector):
                 invalid.add(c)
                 continue
+            if not self.ligature_vertices[c]:
+                invalid.add(c)
+                continue
             if debug_draw:
                 self.draw_ligature(c, np.ones(3)*0.5)
+
             C.add(c)
         C = list(C)
 
@@ -1423,7 +1441,11 @@ class FeatureSkeleton(HasMA):
 
         # Find ligature segments, and if one overlaps with fork, simply assign it
         for c in C:
-            seg, r = self.compute_ligature_segment(c)
+            try:
+                seg, r = self.compute_ligature_segment(c)
+            except IndexError:
+                # See REVERENT Y. BUG: MA too thin and interior comp breaks
+                continue
             ribs[c] = r
             ligatures[c] = seg
             lig = self.ligature_vertices[c]

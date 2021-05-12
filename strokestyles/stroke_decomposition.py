@@ -1413,12 +1413,12 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     measures = []
     stroke_graphs = []
     outputs = []
+    valid_junctions = []
     for jun in J:
         o = {}
         o['kind'] = jun.kind
-        outputs.append(o)
         paths = jun.apply(Sd, pie, forkC, saliency, output=o)
-        stroke_graphs.append(paths)
+
         if paths is not None:
             pcover, pshape = compute_cover_and_shape_score(rast, jun, forkC, paths, mask_image, output=o)
             psmoothness = jun.smoothness()
@@ -1432,15 +1432,18 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
                   'alpha':psmoothness,
                   'radius':pwidth,
                   'split_gc':psplit})
-        else:
-            measures.append({'kind':jun.kind,
-                  'cover':0,
-                  'shape':0,
-                  'CT':0,
-                  'CY':0,
-                  'alpha':0,
-                  'radius':0,
-                  'split_gc':0})
+            stroke_graphs.append(paths)
+            outputs.append(o)
+            valid_junctions.append(jun)
+        # else:
+        #     measures.append({'kind':jun.kind,
+        #           'cover':-1,
+        #           'shape':-1,
+        #           'CT':-1,
+        #           'CY':-1,
+        #           'alpha':-1,
+        #           'radius':-1,
+        #           'split_gc':-1})
 
     # priors = [ 0.95, # null
     #        1.,  # blunt
@@ -1459,8 +1462,10 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     # sums = np.sum([m['shape'] for m in measures])
     # for m in measures:
     #     m['shape']/=sums
-
-    best, P, Pall, Kinds = jc.classify_junction(measures, priors)
+    if len(measures)==1:
+        best, P = 0, 1.
+    else:
+        best, P, Pall, Kinds = jc.classify_junction(measures, priors)
     cell_size = (1.3, 1.6)
 
     def debug_scores(fname=''):
@@ -1473,7 +1478,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
         for i, p in enumerate(P):
         #for i, (f, e) in enumerate(zip(funcs, E)):
             o = outputs[i]
-            jun = J[i]
+            jun = valid_junctions[i]
             if stroke_graphs[i] is None:
                 continue
             mfig.add_subplot()
@@ -1547,8 +1552,12 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
                 utils.save_json(db, 'train_all.json')
 
     output['other'] = outputs
-    jun = J[best]
-    Sd.paths = stroke_graphs[best]
+    jun = valid_junctions[best]
+    if stroke_graphs[best] is None:
+        brk()
+        #pass
+    else:
+        Sd.paths = stroke_graphs[best]
     if type(Sd.save_steps) == list:
         Sd.save_steps.append(stroke_graphs[best])
 

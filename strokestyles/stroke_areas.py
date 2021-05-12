@@ -2,6 +2,7 @@
 
 from importlib import reload
 _r = reload
+from collections import defaultdict
 import os, sys, json
 import autograff.svg as svg
 import autograff.plut as plut
@@ -63,6 +64,7 @@ def compute_stroke_areas(Sd, planar_offset=1, debug_points=False):
     multitraced_root_cuts = {}
     multitraced_root_pts = {}
     multitraced_roots = []
+    elbow_forks = set()
 
     for jun in valid_junctions:
         #brk()
@@ -78,7 +80,8 @@ def compute_stroke_areas(Sd, planar_offset=1, debug_points=False):
                 p += (pa + pb)/2
             p /= 2
             multitraced_root_pts[bid] = p
-
+        if jun.kind=='elbow' and len(jun.cut_segments) > 1:
+            elbow_forks |= set(jun.forks)
         cuts.append(feature_cuts)
     #endfor
 
@@ -136,14 +139,23 @@ def compute_stroke_areas(Sd, planar_offset=1, debug_points=False):
     
     #brk()
     scaffolds = [set(sum(branches, [])) for branches in Sd.paths.get_scaffolds(Sd)]
+    paths = Sd.paths.get_paths(Sd)
     rast = sd.DiskRasterizer(Sd, raster_size)
-    for nodes in scaffolds:
+    #for nodes in scaffolds:
+    for path in paths:
         im = rast.create_image()
-        rast.draw_disks(im, nodes)
+        #rast.draw_disks(im, nodes)
+        rast.draw_path_segment(im, path)
         stroke_ims.append(np.array(im[0]))
 
     if not scaffolds:
         return []
+
+    stroke_to_elbows = defaultdict(set)
+    for i, nodes in enumerate(scaffolds):
+        for n in nodes:
+            if n in elbow_forks:
+                stroke_to_elbows[i].add(n)
 
     # And assign to stroke with highest overlap
     stroke_faces = [[] for _ in scaffolds]
@@ -157,6 +169,12 @@ def compute_stroke_areas(Sd, planar_offset=1, debug_points=False):
 
         i = np.argmax(overlaps)
         stroke_faces[i].append(face)
+
+        for i, nodes in stroke_to_elbows.items():
+            for n in nodes:
+                # brk()
+                if geom.point_in_shape(disks[n].center, face):
+                    stroke_faces[i].append(face)
 
     # Assign connection and multitraced polygons
     for i, nodes in enumerate(scaffolds):
@@ -402,6 +420,9 @@ def TY_junction_cut(Sd, jun):
 
     return p, q
 
+def L_junction_cuts(Sd, jun):
+    return jun.cut_segments
+
 def T_junction_cut(Sd, C):
     fskel = Sd.fskel
     MA = Sd.MA
@@ -441,6 +462,9 @@ def compute_cuts_for_junction(Sd, jun):
             return [TY_junction_cut(Sd, jun)]
         #pdb.set_trace()
         cuts = Y_junction_cuts(Sd, jun)
+        return cuts
+    elif jun.kind == 'elbow' and not cfg.join_elbows:
+        cuts = L_junction_cuts(Sd, jun)
         return cuts
     elif False: #jun.kind == 'crossing':
         C1, C2 = jun.data['splits']

@@ -294,6 +294,29 @@ def rasterize_shape(shape, raster_size, src_rect=None, get_im_and_mat=True, im_m
     return im
 #end
 
+class ShapeRasterizer:
+    def __init__(self, rect, raster_size=512):
+        self.src_rect = rect
+        self.dst_rect = geom.make_rect(0, 0, raster_size, raster_size)
+        self.raster_size = raster_size
+        self.clear()
+        self.mat = geom.rect_in_rect_transform(self.src_rect, self.dst_rect)
+
+    def clear(self):
+        self.im = Image.new('L', (self.raster_size, self.raster_size), (0))
+        self.draw = ImageDraw.Draw(self.im)
+
+    def fill(self, shape, clr=255):
+        if type(shape) != list:
+            shape = [shape]
+        shape = geom.affine_mul(self.mat, shape)
+        self.draw.shape(shape_to_outline(shape), clr)
+
+    def rasterize(self, shape, clr=255):
+        self.clear()
+        self.fill(shape, clr)
+        return np.array(self.im)
+
 def to_bmp(im):
     return (im > 0).astype(float)
 

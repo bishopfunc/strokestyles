@@ -294,7 +294,7 @@ class L_Junction(Junction):
             tips = [disks[root_branch[-1]].center]
             mid_points = [ins, ins]
             protruding_root = True
-            # self.cut_points = [Sd.feature_po ]
+            self.cut_segments = [(cpos, Sd.feature_point(c)) for c in Tjun.C]
         else:
             # Otherwise the root is either branching, or not
 
@@ -320,10 +320,14 @@ class L_Junction(Junction):
                 mid_points = [(cpos + p) / 2 for p in tips]
                 if geom.distance(mid_points[1], pl) < geom.distance(mid_points[0], pl):
                     mid_points = mid_points[::-1]
+                endr = disks[root_branch[-1]].r
+                self.cut_segments = [(cpos, endp + geom.normalize(endp - cpos)*endr) for endp in tips]
             else:
                 # terminal root case, assume two points for next stage
                 mid_points = [(cpos + disks[root_branch[-1]].center) / 2] * 2
                 tips = [disks[root_branch[-1]].center]
+                endr = disks[root_branch[-1]].r
+                self.cut_segments = [(cpos, endp + geom.normalize(endp - cpos)*endr) for endp in tips]
 
             if len(mid_points) != 2:
                 brk()

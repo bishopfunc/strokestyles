@@ -47,12 +47,13 @@ def save_datastore(path):
 
 def run():
     cfg = config.cfg
-    cfg.stop_at_junctions = False
+    # cfg.stop_at_junctions = False
     casa.cfg.feature_saliency_thresh = 0 #1e-20
-    casa.cfg.max_radius_height_ratio = 0.1 #3
+    casa.cfg.max_radius_height_ratio = 0.15 #3
     cfg.join_elbows = True
 
-    # cfg.start_from = "Adobe Hebrew Bold"
+    cfg.start_from = "REVERENT REG" #InputSerif Light"
+    cfg.debug_area_faces = False
     # cfg.T_junction_weight = 1.1
     # cfg.Y_junction_weight = 0.95
     # cfg.null_junction_weight = 1
@@ -145,15 +146,19 @@ def run():
         Sd.stroke_areas = areas
         plut.stroke_shape(S, 'k')
         for i, area in enumerate(areas):
-            plut.fill_shape(area, plut.default_color(i), alpha=0.75)
+            plut.fill_shape(area, plut.default_color(i), alpha=0.7)
         gp.end_draw()
 
+        if cfg.debug_area_faces:
+            return
         # print('Building glyph')
+
         glyph, glyph_name = ge.create_glyph(Sd, areas, name, char)
         utils.save_json(glyph, os.path.join(glyph_dir, glyph_name + '.json'))
         print('done')
 
         # Save
+
         if cfg.save_data:
             sd_data.add_entry(Sd, name, char)
     #endf
@@ -173,10 +178,8 @@ if __name__ == '__main__':
     # global_args.parse('./svg_test.json')
     # global_args.parse('./fonts_debug.json')
     # global_args.parse('./fonts_train.json')
-
     global_args.parse('./fonts.json')
     # global_args.parse('./silhouettes.json')
-
     # global_args.parse('./fonts_test.json')
 
 
