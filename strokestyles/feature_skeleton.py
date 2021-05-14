@@ -1414,6 +1414,8 @@ class FeatureSkeleton(HasMA):
                 pass # plut.stroke_circle(disks[branch[-1]].center, disks[branch[-1]].r, plut.colors.cyan, alpha=0.3)
             #plut.stroke_circle(disks[fork].center, disks[fork].r, plut.colors.cyan, alpha=0.3)
 
+        # if pie.fork == 184:
+        #     brk()
         C = set()
         invalid = set()
         # Candidate sector concavities
@@ -1471,12 +1473,13 @@ class FeatureSkeleton(HasMA):
                     if branch_key(cpath) != bk:
                         continue
 
+                    # Select path if it is the shortest
                     # Test for second ligature point so we make sure that we cover all branches
                     if first is None or b < first:
                         path = cpath
                         seg = cseg
                         inds = [a, b]
-                        first = a
+                        first = len(cpath)
                         bestc = c
                 if first is None:
                     continue
