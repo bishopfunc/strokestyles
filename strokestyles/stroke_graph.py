@@ -358,6 +358,9 @@ class StrokeGraph:
 
         oriented = [seg]
         for s1, s2 in zip(segs, segs[1:]):
+            # TODO change loop above, need to take into account potentially reoriented segment
+            s1 = oriented[-1]
+
             # Try to match endpoints
             if s2[0].n != seg[-1].n:
                 s2 = s2[::-1]
@@ -369,6 +372,7 @@ class StrokeGraph:
                         s2 = s2[::-1]
             elif s2[0].n == s2[-1].n: # Loop case (e.g. gyddiup A)
                 # Use angle heuristic to choose direction
+                #brk()
                 d1 = s1[-1].p - s1[-2].p
                 if (abs(geom.angle_between(s2[-2].p - s2[-1].p, d1)) <
                     abs(geom.angle_between(s2[1].p - s2[0].p, d1))):
