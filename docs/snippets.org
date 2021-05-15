@@ -2731,6 +2731,83 @@ where $p_\Delta(j)$ uses the Dirichlet density above and $p_\alpha(j)$ is a good
 
 
 
+* Shape similarity
+** Shape context
+#+BEGIN_SRC jupyter-python :session py
+import cv2
+from numpy.linalg import norm, inv
+
+def to_plt(S):
+    return [P[:,0,:].T for P in S]
+
+def cv_flatten(S):
+    return np.vstack(S)
+
+def pre_align_transform(P1, P2):
+    # Align to same mean and std dev
+    if type(P1)==list:
+        P1 = np.hstack(P1)
+    if type(P2)==list:
+        P2 = np.hstack(P2)
+    mu1 = np.mean(P1, axis=1)
+    mu2 = np.mean(P2, axis=1)
+    std1 = np.std(P1, axis=1)
+    std2 = np.std(P2, axis=1)
+    return geom.trans_2d(mu2) @ geom.scaling_2d(norm(std2) / norm(std1)) @ geom.trans_2d(-mu1)
+
+
+def shape_context_distance(S1, S2,
+                           angular_bins=12,
+                           radial_bins=5,
+                           outer_radius=2.,
+                           inner_radius=0.2,
+                           rot_invariant=False,
+                           get_transformed=False):
+    P1 = np.hstack(S1)
+    P2 = np.hstack(S2)
+    A = pre_align_transform(P1, P2)
+    P1 = geom.affine_mul(A, P1)
+    sc = cv2.createShapeContextDistanceExtractor()
+    sc.setRotationInvariant(rot_invariant)
+    sc.setAngularBins(angular_bins)
+    sc.setRadialBins(radial_bins)
+    sc.setInnerRadius(inner_radius)
+    sc.setOuterRadius(outer_radius)
+    cost = cv2.createChiHistogramCostExtractor()
+    sc.setCostExtractor(cost)
+    sc.setImageAppearanceWeight(0.)
+    print(sc.getBendingEnergyWeight())
+    #sc.setStdDev(std_dev) # For the above
+    dist = sc.computeDistance(P1.reshape(1,-1,2), P2.reshape(1,-1,2))
+    return dist
+
+im1 = cv2.imread('./images/sc1.png')[:,:,0]
+im2 = cv2.imread('./images/sc2.png')[:,:,0]
+C1, _ = cv2.findContours(im1, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_TC89_KCOS)
+C2, _ = cv2.findContours(im2, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_TC89_KCOS)
+S1 = to_plt(C1)
+S2 = to_plt(C2)
+plut.figure(4,2)
+plt.subplot(121)
+plt.imshow(im1)
+plut.stroke_shape(S1, 'r')
+plt.subplot(122)
+plt.imshow(im2)
+plut.stroke_shape(S2, 'r')
+dist = shape_context_distance(S1, S2)
+mat = pre_align_transform(S1, S2)
+plut.stroke_shape(geom.affine_mul(mat, S1), 'b')
+#sc = cv2.createShapeContextDistanceExtractor()
+#dist = sc.computeDistance(np.vstack(C1), np.vstack(C2))
+plt.suptitle('sc:%.3f'%dist)
+plt.show()
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+: 0.30000001192092896
+[[file:./.ob-jupyter/52ac4eb0ccf290f423d161e200c700fc64ad6550.png]]
+:END:
 
 * Morphological operations
 #+BEGIN_SRC jupyter-python :session py

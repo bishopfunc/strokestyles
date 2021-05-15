@@ -295,15 +295,17 @@ def rasterize_shape(shape, raster_size, src_rect=None, get_im_and_mat=True, im_m
 #end
 
 class ShapeRasterizer:
-    def __init__(self, rect, raster_size=512):
+    def __init__(self, rect, raster_size=512, format='L', clearcolor=(0)):
         self.src_rect = rect
         self.dst_rect = geom.make_rect(0, 0, raster_size, raster_size)
         self.raster_size = raster_size
-        self.clear()
         self.mat = geom.rect_in_rect_transform(self.src_rect, self.dst_rect)
+        self.format = format
+        self.clearcolor = clearcolor
+        self.clear()
 
     def clear(self):
-        self.im = Image.new('L', (self.raster_size, self.raster_size), (0))
+        self.im = Image.new(self.format, (self.raster_size, self.raster_size), self.clearcolor)
         self.draw = ImageDraw.Draw(self.im)
 
     def fill(self, shape, clr=255):

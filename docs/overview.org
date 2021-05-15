@@ -58,11 +58,11 @@ edge. The angle should not be greater than $\pi + \epsilon$ with $\epsilon$ set 
 
 Second issue was with nested splits. A more robust procedure is the following:
 1. Construct crossing graph
-2. Find all paths connecting split pairs of degree $1$ or not nested, where a
-   nested split is a split with a protruding branch completely covered by
-   another split pair.
-3. Compute the association product for each path, and sort the paths in order of decreasing value of the product.
-4. For each path (sorted), if end split ends are not along a previously processed path, create crossing.
+   a. Find all paths connecting split pairs of degree $1$ or not nested, where a
+      nested split is a split with a protruding branch completely covered by
+      another split pair.
+2. Compute the association product for each path, and sort the paths in order of decreasing value of the product.
+3. For each path (sorted), if end split ends are not along a previously processed path, create crossing.
 
 
 ** Junctions
@@ -366,15 +366,20 @@ plt.show()
 #+END_SRC
 
 #+RESULTS:
-[[file:./.ob-jupyter/5978b70f2628609470654a1223a4d3b3ff07d07f.png]]
+:RESULTS:
+[[file:./.ob-jupyter/09c95378abd9db6de0beffb2efc4d777f7d94995.png]]
+[[file:./.ob-jupyter/09c95378abd9db6de0beffb2efc4d777f7d94995.png]]
+[[file:./.ob-jupyter/09c95378abd9db6de0beffb2efc4d777f7d94995.png]]
+[[file:./.ob-jupyter/aeb6069c88cc15436292bf0b51bc4b13d1d3eddf.png]]
+:END:
 
 
 #+BEGIN_SRC jupyter-python :session py
 reload(sd)
 casa.cfg.anchor_expansion_tol = 0.0
 sd.cfg.concavity_cover_radius_multiplier = 2
-Sd2 = create_stroke_decomposition((font_db, 'Apollo ASM', 'R'))
-Sd2.label_junctions()
+Sd2 = sd.create_stroke_decomposition((font_db, 'Apollo ASM', 'R'))
+#Sd2.label_junctions()
 plut.figure(3,3)
 Sd2.draw_shape_and_skeleton(draw_features=True)
 Sd2.paths.draw_paths(alpha=0.75)
@@ -383,9 +388,9 @@ plut.show()
 
 #+RESULTS:
 :RESULTS:
-: Computing voronoi skeleton: elapsed time 334.867
-: Computing concavities and convexities: elapsed time 1080.439
-[[file:./.ob-jupyter/69c18f82f5788d370686e1881fbb8dbaacfc68ce.png]]
+: Computing voronoi skeleton: elapsed time 314.585
+: Computing concavities and convexities: elapsed time 1159.635
+[[file:./.ob-jupyter/c8b5ebf5064163f82acff4c75e354bc300a1c963.png]]
 :END:
 
 #+BEGIN_SRC jupyter-python :session py
@@ -393,20 +398,79 @@ reload(sd)
 reload(plut)
 sd.cfg.path_sample_smooth = 2000
 sd.cfg.T_junction_weight = 1.0
-Sd = create_stroke_decomposition(data_path('svg/junctions/k-test-02.svg'))
-Sd.label_junctions()
+Sd = sd.create_stroke_decomposition(data_path('svg/junctions/k-test-02.svg'))
+#Sd.label_junctions()
 plut.figure(3,3)
 Sd.draw_shape_and_skeleton(draw_features=True)
-Sd.paths.draw_paths(alpha=0.75)
+Sd.paths.draw_paths(Sd, alpha=0.75)
 Sd.draw_junctions()
 plut.show()
 #+END_SRC
 
 #+RESULTS:
 :RESULTS:
-: Computing voronoi skeleton: elapsed time 246.838
-: Computing concavities and convexities: elapsed time 903.233
-[[file:./.ob-jupyter/c30e6d2c18b87e7430b24bf5774bbe5e7030d172.png]]
+# [goto error]
+#+begin_example
+
+FileNotFoundErrorTraceback (most recent call last)
+<ipython-input-11-0e504a3b1546> in <module>
+      3 sd.cfg.path_sample_smooth = 2000
+      4 sd.cfg.T_junction_weight = 1.0
+----> 5 Sd = sd.create_stroke_decomposition(data_path('svg/junctions/k-test-02.svg'))
+      6 #Sd.label_junctions()
+      7 plut.figure(3,3)
+
+~/develop/autograff/strokestyles_workspace/strokestyles/strokestyles/stroke_decomposition.py in create_stroke_decomposition(input, size, flip_y, union, label_junctions)
+    119         shape, glyph_data = cmn.load_glyph(db, name, char, size)
+    120     elif '.svg' in input:
+--> 121         shape, glyph_data = cmn.load_svg(input, size=size, flip_y=flip_y, union=union)
+    122     MA, exterior_MA, features = casa.compute_skeleton_and_features(shape)
+    123     fskel = fs.FeatureSkeleton(shape, MA, exterior_MA, glyph_data)
+
+~/develop/autograff/strokestyles_workspace/strokestyles/strokestyles/common.py in load_svg(path, size, flip_y, union)
+    330     import autograff.svg as svg
+    331     #reload(svg)
+--> 332     S = svg.load_svg(path)
+    333     Sorig = S
+    334
+
+~/develop/autograff/strokestyles_workspace/autograff/autograff/svg.py in load_svg(file_path, subd)
+    167
+    168 def load_svg(file_path, subd=40):
+--> 169     paths = svg_to_beziers(file_path)
+    170     S = [bezier.bezier_piecewise(path, subd) for path in paths]
+    171     return S
+
+~/develop/autograff/strokestyles_workspace/autograff/autograff/svg.py in svg_to_beziers(path)
+    160 def svg_to_beziers(path):
+    161     ''' Load Bezier curves from a SVG file'''
+--> 162     paths, attributes = svg.svg2paths(path)
+    163     paths = split_compound_paths(paths)
+    164     beziers = [path_to_bezier(path) for path in paths]
+
+~/opt/miniconda3/lib/python3.8/site-packages/svgpathtools/svg_to_paths.py in svg2paths(svg_file_location, return_svg_attributes, convert_circles_to_paths, convert_ellipses_to_paths, convert_lines_to_paths, convert_polylines_to_paths, convert_polygons_to_paths, convert_rectangles_to_paths)
+    145         svg_file_location = os_path.join(getcwd(), svg_file_location)
+    146
+--> 147     doc = parse(svg_file_location)
+    148
+    149     def dom2dict(element):
+
+~/opt/miniconda3/lib/python3.8/xml/dom/minidom.py in parse(file, parser, bufsize)
+   1957     if parser is None and not bufsize:
+   1958         from xml.dom import expatbuilder
+-> 1959         return expatbuilder.parse(file)
+   1960     else:
+   1961         from xml.dom import pulldom
+
+~/opt/miniconda3/lib/python3.8/xml/dom/expatbuilder.py in parse(file, namespaces)
+    908
+    909     if isinstance(file, str):
+--> 910         with open(file, 'rb') as fp:
+    911             result = builder.parseFile(fp)
+    912     else:
+
+FileNotFoundError: [Errno 2] No such file or directory: '/Users/colormotor/Dropbox/fontdata/svg/junctions/k-test-02.svg'
+#+end_example
 :END:
 
 

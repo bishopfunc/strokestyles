@@ -420,30 +420,86 @@ def compute_and_save_distances(Sc, path, kind='jaccard'):
     utils.save_json(dict(distances=Sc['distances'], char_indices=char_indices(Sc)), path)
 #endf
 
-def cluster(Sc, distance_thresh):
-    from scipy.cluster.hierarchy import dendrogram, linkage, cophenet, fcluster
-    from scipy.spatial.distance import squareform
+### Clustering utils
+from sklearn.cluster import AgglomerativeClustering #, OPTICS
+from sklearn.neighbors import DistanceMetric, NearestNeighbors
+from scipy.cluster.hierarchy import dendrogram, linkage, cophenet, fcluster
+from scipy.spatial.distance import squareform
 
-    n = len(Sc['shapes'])
-    distances = Sc['distances'] #[distance_kind]
-
-    ids_to_groups = defaultdict(set)
-    groups = [0 for i in range(n)]
+def cluster(clust, distances, distance_thresh=5):
+    n = len(clust['shapes'])
 
     if distances.shape[0] == 1:
         clusters = [0]
         groups = [0 for i in range(n)]
         for i, group_id in enumerate(clusters):
             groups[i] = group_id
-            ids_to_groups[group_id].add(i)
-        return groups, ids_to_groups
+        return groups
 
-    # Single linkage hierarchichal clustering
-    Z = linkage(squareform(distances), 'single')    
+    Z = linkage(squareform(distances), 'single')
+
+    #clusters = fcluster(Z, k, criterion='maxclust')
     clusters = fcluster(Z, distance_thresh, criterion='distance')
-    ids_to_groups = defaultdict(set)
-    
+    #clusters = fcluster(Z, 1, criterion='inconsistent')
+    c, coph_dists = cophenet(Z, squareform(distances))
+    print(c)
+
+    groups = [0 for i in range(n)]
     for i, group_id in enumerate(clusters):
         groups[i] = group_id
-        ids_to_groups[group_id].add(i)
-    return groups, ids_to_groups
+    return groups
+
+
+def group_similar_strokes(path, chars, fontname, thresh=0.52, dist_kind='Jaccard', debug_draw=True):
+    similarity_data = FontDataSource(os.path.join(path, 'data/stroke_similarities'), 'sim')
+
+    def make_name(txt):
+        return txt + '%s_dist_%f_'%(dist_kind, distance_thresh)
+
+    similarities = similarity_data.load_entry(fontname)
+    with utils.perf_timer('clustering: ') as t:
+        groups = cluster(similarities, similarities['distances'], thresh)
+
+    if debug_draw:
+        import strokestyles.glyph_export as ge
+        glyph_dir = os.path.join(path, 'data/glyphs')
+
+        mfig = plut.MultiFigure()
+        mfig.begin(size=(1,1), max_cols=5)
+        for char in chars:
+            mfig.add_subplot()
+            glyph = ge.load_glyph(glyph_dir, fontname, char)
+            plut.stroke_shape(glyph['shape'], 'k')
+            for i, stroke in enumerate(glyph['strokes']):
+                key = make_stroke_id(fontname, char, i)
+                cluster_id = groups[similarities['stroke_indices'][key]]
+                shapes = [S for S in similarities['shapes'].values()]
+                shape = shapes[similarities['stroke_indices'][key]]
+                plut.fill_shape(shape, plut.default_color(cluster_id), alpha=0.8)
+                mu = np.mean(np.hstack(shape), axis=1)
+                plt.text(*mu, '%d'%cluster_id, color='k')
+            plut.setup()
+        mfig.end()
+
+    return groups
+
+def create_grouped_glyphs(path, chars, fontname, groups):
+    import strokestyles.glyph_export as ge
+    glyph_dir = os.path.join(path, 'data/glyphs')
+    similarity_data = FontDataSource(os.path.join(path, 'data/stroke_similarities'), 'sim')
+    similarities = similarity_data.load_entry(fontname)
+
+    gglyphs = []
+    for char in chars:
+        glyph = ge.load_glyph(glyph_dir, fontname, char)
+        g = {}
+        g['shape'] = glyph['shape']
+        g['clusters'] = defaultdict(list)
+        for i, stroke in enumerate(glyph['strokes']):
+            key = make_stroke_id(fontname, char, i)
+            cluster_id = groups[similarities['stroke_indices'][key]]
+            shapes = [S for S in similarities['shapes'].values()]
+            shape = shapes[similarities['stroke_indices'][key]]
+            g['clusters'][cluster_id].append(shape)
+        gglyphs.append(g)
+    return gglyphs
