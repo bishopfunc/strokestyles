@@ -205,7 +205,7 @@ class StrokeGraph:
 
     def branch_to_segment_id(self, bid):
         ids = list(self.branch_to_segments[bid])
-        return min(ids) # Important detail:
+        return min(ids) #min(ids) # Important detail:
                     # Always return the first branch (before it was multitraced)
 
     def segment_id(self, seg):
@@ -753,7 +753,7 @@ class StrokeGraph:
                             linestyle=":",
                         )
 
-    def draw_paths(self, Sd, linewidth=1.0, alpha=0.8, smooth=0, path_smooth=None, ioffset=0, color=None):
+    def draw_paths(self, Sd, linewidth=1.0, alpha=0.8, smooth=0, path_smooth=None, ioffset=0, color=None, strokecolor=None):
         from strokestyles.disk_rasterizer import DiskRasterizer
 
         rast = DiskRasterizer(Sd, raster_size=1024)
@@ -761,14 +761,17 @@ class StrokeGraph:
         comps = list(connected_component_subgraphs(self.G))
         k = 0
 
+        if strokecolor is None:
+            strokecolor = 'k'
+
         for i, comp in enumerate(comps):
             if color is None:
                 clr = np.array(plut.default_color(i + ioffset))
             else:
                 clr = color
-                white = np.ones(3)
-                clr = np.clip(clr + (white - clr) * (-0.4), 0, 1)
-                alpha = 1
+                #white = np.ones(3)
+                #clr = np.clip(clr + (white - clr) * (-0.4), 0, 1)
+                #alpha = 1
             path = self.find_path(Sd, comp)
             pieces = self.get_piecewise_segments(Sd, path)
             Ps = []
@@ -793,8 +796,9 @@ class StrokeGraph:
                     # ctrs = [geom.uniform_sample_spline(P, self.Sd.ds, smooth_k=smooth) for P in ctrs]
                 plut.fill_shape(ctrs, clr, alpha=alpha)
 
+
             plut.stroke_shape(
-                Ps, 'k', closed=False, linewidth=linewidth
+                Ps, strokecolor, closed=False, linewidth=linewidth
             ) #np.array(clr) * 0.5
 
     def debug_paths(self, Sd, linewidth=2.0, alpha=1, smooth=0, only=set()):

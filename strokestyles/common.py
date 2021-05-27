@@ -420,11 +420,12 @@ def iterate_chars(font_inds, chars):
 
 class FontIterator:
     ''' Iterate TTF fonts in dir'''
-    def __init__(self, path):
+    def __init__(self, path, list_fonts=False):
         path = os.path.expanduser(path)
         self.db = ttf.FontDatabase(path)
-        print('Initializing font databse:')
-        self.db.list_font_names()
+        # print('Initializing font databse:')
+        if list_fonts:
+            self.db.list_font_names()
         self.type = 'ttf'
 
     def load_glyph(self, name, char, size=100):

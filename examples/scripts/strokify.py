@@ -47,12 +47,12 @@ def save_datastore(path):
 
 def run():
     cfg = config.cfg
-    # cfg.stop_at_junctions = False
+    # cfg.stop_at_junctions = True
     casa.cfg.feature_saliency_thresh = 0 #1e-20
     casa.cfg.max_radius_height_ratio = 0.15 #3
     cfg.join_elbows = True
 
-    # cfg.start_from = "REVERENT REG" #InputSerif Light"
+    # cfg.start_from = "BSTHebrew" #InputSerif Light"
     cfg.debug_area_faces = False
     # cfg.T_junction_weight = 1.1
     # cfg.Y_junction_weight = 0.95
@@ -71,7 +71,7 @@ def run():
         src = ShapeStructureIterator(cfg.input_path, cfg.flip_y)
         iterator = src.iterate(paths=cfg.items, union=True, size=cfg.shape_size)
     else:
-        src = FontIterator(cfg.input_path)
+        src = FontIterator(cfg.input_path, list_fonts=True)
         iterator = src.iterate(fonts=cfg.items, chars=cfg.chars,
                                char_map=cfg.char_map, size=cfg.shape_size)
 
@@ -132,10 +132,11 @@ def run():
         # # Draw Strokes
         gp.begin_draw('Sd')
         plt.title(name + ' ' + char)
-        Sd.draw_shape_and_skeleton(draw_forks=False, draw_spokes=False, draw_features=False, skel_alpha=0.25)
-        #Sd.grouper.draw_groups(Sd, alpha=0.5)
-        #Sd.paths.draw_scaffold(Sd)
-        Sd.paths.draw_paths(Sd, alpha=0.5, linewidth=0.5, path_smooth=2)
+        plut.fill_shape(Sd.shape, plut.colors.cyan)
+        Sd.paths.draw_paths(Sd, alpha=0.4, linewidth=0.5, path_smooth=4, color=np.zeros(3), strokecolor='w')
+
+        #Sd.draw_shape_and_skeleton(draw_forks=False, draw_spokes=False, draw_features=False, skel_alpha=0.25)
+        #Sd.paths.draw_paths(Sd, alpha=0.5, linewidth=0.5, path_smooth=4)
         #Sd.draw_junctions()
         gp.end_draw()
 
@@ -166,7 +167,7 @@ def run():
     # Kegger B - null, Kegger M - null, Impact M, HeavyHeap-Regular R is a mess
     #
     print("Running label junctions")
-    gp = GridPlot(iterator, junction_labelling, figsize=(2.5,2.5), max_cols=3)
+    gp = GridPlot(iterator, junction_labelling, figsize=(1.5,1.5), max_cols=3)
     save_path = ''
     if cfg.save_figures:
         save_path = img_output_dir

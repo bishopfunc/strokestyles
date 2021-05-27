@@ -5,8 +5,7 @@ import pdb
 import autograff.utils as utils
 import os
 
-def brk():
-    pdb.set_trace()
+brk = pdb.set_trace
 
 def path_corner_flags(Sd, path):
     return [1 if p.n in Sd.elbows else 0 for p in path]
@@ -124,7 +123,7 @@ def find_path_indices(Sd, branch_nodes, path_nodes):
     I = []
     branch_nodes = set(branch_nodes)
     for i, nodes in enumerate(path_nodes):
-        if nodes&branch_nodes:
+        if not (branch_nodes - nodes):
             I.append(i)
     return I
 #endf
@@ -137,8 +136,10 @@ def compute_link(Sd, jun, paths, path_nodes):
 
     host_branches = jun.host_branches
 
+
     Ip = find_path_indices(Sd, protruding_branch[:2], path_nodes)
     Ih = find_path_indices(Sd, host_branches[0][:2] + host_branches[1][:2], path_nodes)
+
     links = []
     if not Ip or not Ih:
         # This breaks for T-junctions that end in a blunt-tip branch
@@ -197,6 +198,7 @@ def compute_connectivity(Sd, paths):
     T_and_Y_junctions = {}
     T_and_TY_junctions = {}
     Y_junctions = {}
+
     for jun in valid_junctions:
         if jun.kind == 'T':
             T_and_TY_junctions[jun.forks[0]] = jun

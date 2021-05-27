@@ -4,7 +4,7 @@
     "params":{
         "type":"ttf",
         "save_figures":false,
-
+        "vma_thresh":0.1,
         "break_forks":[],
         "stop_at_junctions":false
 
@@ -21,7 +21,6 @@
     "items":[["Adobe Gothic Std B", "来を変" ]],
     "items":[["Adobe Kaiti Std R", "法书法"]], "C":"演 tricky elbow",
 
-
     "items":[["Kazuraki SP2N L", "来を変" ]],
 
     "items":[["Kazuraki SP2N L", "を" ]],
@@ -32,7 +31,6 @@
     "items":[["Manicotti Regular", "A"]],
     "items":[["Sanvito Pro Light", "P"]],
 
-    "items":[["Bickham Script Pro 3 Bold", "P"]],
     "items":[["HanWangMingBlack", "R"]],
     "items":[["Adobe Kaiti Std R", "法"]],
 "items":[["Old London", "A"]],
@@ -49,7 +47,6 @@
 
     "items":[["Banco", "BN"]],
     "items":[["Blackbird", "AB"]],
-    "items":[["Doctor Fibes DEL", "AB"]],
     "items":[["Eccentric", "WE"]],
     "items":[["Giddyup Std", "AE"]],
     "items":[["Gin", "AB"]], "c":"small features need to be pruned",
@@ -65,22 +62,36 @@
     "items":[["Amador", "A"]],
     "items":[["HeavyHeap-Regular", "R"]],
     "items":[["Keep on Truckin'FW", "AR"]],
-    "items":[["Kegger","MBRM"]],
-    "items":[["HWT Geometric", "B"]],
     "items":[["Apollo ASM", "REA"]],
     "items":[["Old London", "RAXSZ"]],
     "items":[["Moderne Fraktur", "A"]], "c":"EF are nice examples of MA rectification",
     "items":[["Discourse Wide Light Fill", "REPLAC"]],
-    "items":[["Kadwa Bold", "A"]],
     "items":[["Times New Roman Bold", "8"]],
     "items":[["Sanvito Pro Light", "E"]],
     "items":[["Regensburg Regular", "FB"]],
     "items":[["HeavyHeap-Regular", "A"]],
-    "items":[["Impact", "M"]],
-    "items":[["Old London", "R"]],
     "items":[["REVERENT REG", "Z"]],
+    "items":[["Kegger","B"]],
+    "items":[["Kadwa Bold", "B"]],
+    "items":[["Doctor Fibes DEL", "AB"]],
 
-    "c":["Impact Q is an example of how considering fork for ligature can break things",
+    "items":[["Blackbird", "R"]],
+    "items":[["BSTHebrew", "S"]],
+
+    "items":[["HWT Geometric", "B"]],
+                                                                                                                "items":[["Impact", "Q"]],
+    "items":[["Hobeaux Rococeaux Background", "ARC"]],
+    "items":[["Ultra Regular", "R"]],
+    "items":[["Comic Sans MS", "M"]],
+    "items":[["Valken Regular", "M"]],
+    "items":[["Orbe Pro", "GRAF"]],
+    "items":[["Old London", "SRA"]],
+    "items":[["Adobe Kaiti Std R", "鸦"]],
+
+
+"items":[["Adobe Kaiti Std R", "涂乱"]],
+"items":[["Adobe Kaiti Std R", "乱画涂鸦"]],
+    "c":["乱画涂 Impact Q is an example of how considering fork for ligature can break things",
          "Wander where is a counter-example sure there is one"],
     "font_params":{
     "Galahad Std":{

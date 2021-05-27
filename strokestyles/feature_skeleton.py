@@ -1049,6 +1049,17 @@ class FeatureSkeleton(HasMA):
         return [self.bid_to_branch[n] for n in path if type(n) == frozenset]
 
 
+    def branch_convexities(self, branch, side=-1):
+        if side < 0:
+            # negative (default) gives two sided features
+            return self.branch_convexities(branch, 0) | self.branch_convexities(branch, 1)
+        F = self.branch_features[branch_key(branch)][side]
+        C = set()
+        for f in F:
+            if self.features[f].sign > 0:
+                C.add(f)
+        return C
+
     def branch_concavities(self, branch, side=-1):
         if side < 0:
             # negative (default) gives two sided concavities

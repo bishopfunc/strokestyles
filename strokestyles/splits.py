@@ -1177,6 +1177,12 @@ def compute_split(Sd, intersecting_branches, a, b):
         saliency = np.array([fs.branch_saliency(Sd, branch) for branch in protruding])
         if np.any(saliency > cfg.branch_saliency_thresh):
             return None
+
+        # Don't accept split if any selected branch has a rib terminating in a concavity that is not the split's concavity
+        for br in protruding:
+            Cb = fskel.branch_concavities(br)
+            if Cb - set([a,b]):
+                return None
         # select arbitrary branch
         protruding_branch = protruding[0]
 

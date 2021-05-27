@@ -394,16 +394,19 @@ def TY_junction_cut(Sd, jun):
         d = np.dot(geom.normalize(q - p), -tangent) #tangents[side])
         if np.isnan(d):
             d = -1000
-        ins, _ = spl.segment_branch_intersections(fskel, protruding_branch[1:], p, q)
-        if not ins:
+
+        # TODO HanWangMingBlack Q problem, intersections hang
+        #ins, _ = spl.segment_branch_intersections(fskel, protruding_branch[1:], p, q)
+
+        #if not ins:
             #brk()
-            d -= 1000
+        #    d -= 1000
         # Penalize intersections with connected component
-        for br in jun.host_branches:
-            ins, _ = spl.segment_branch_intersections(fskel, br, p, q)
-            if ins:
-                #brk()
-                d -= 1000
+        # for br in jun.host_branches:
+        #     ins, _ = spl.segment_branch_intersections(fskel, br, p, q)
+        #     if ins:
+        #         #brk()
+        #         d -= 1000
 
         #if d > 0:
         #    plut.draw_line(p, q, 'r', alpha=0.5)

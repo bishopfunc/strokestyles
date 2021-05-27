@@ -52,7 +52,7 @@ cfg.concavity_simplex_alpha = 1.3 # Highest value for Dirichlet parameters
 #cfg.T_junction_saliency_thresh = 0.0 # Optional saliency threshold for T-junctions (DISABLED)
 cfg.branch_saliency_weight = 1 #0.75 # Test deprecated
 cfg.combined_alpha_func = np.min #np.mean #min does not work, see Kazuraki test chars
-cfg.lower_branch_saliency_bound = 0.22 #5 #2 #1 #0.2 #2 #1 #2
+cfg.lower_branch_saliency_bound = 0.2 #5 #2 #1 #0.2 #2 #1 #2
 
 # Data term
 cfg.junction_model = 'random_forest'
@@ -63,6 +63,8 @@ cfg.predict_weight = 1.75
 cfg.T_junction_weight = 1.0
 cfg.Y_junction_weight = 1.0
 cfg.null_junction_weight = 0.95 #0.95 # Check Regensburg F,R, for examples where the weight is useful.
+
+cfg.remove_terms = {} # Remove terms from other junction score, for ablation
 
 # Join elbows into single stroke
 cfg.join_elbows = False

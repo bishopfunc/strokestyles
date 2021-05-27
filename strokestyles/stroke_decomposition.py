@@ -437,6 +437,7 @@ def create_crossing_path(Sd, split_i, split_j, branch_path, multitraced, output=
         Sd, seg_i, crossing_path, seg_j, split_i, split_j, output
     )
 
+
     if multitraced:
         for seg in crossing_path:
             Sd.paths.multitrace_segment(seg)
@@ -444,7 +445,11 @@ def create_crossing_path(Sd, split_i, split_j, branch_path, multitraced, output=
     path = [seg_i] + crossing_path + [seg_j]
     # pdb.set_trace()
     Sd.paths.connect_path(path)
+
+
     # Sd.paths.add_crossing(path)
+
+    return crossing_path
 
     # if len(A) > 1:
     #     Sd.paths.disqualify(Sd, seg_i, A[1:])
@@ -610,7 +615,6 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
         # Old London X for a case where this breaks, the test below should be sufficient
         if si in paired or sj in paired:
             continue
-
         split_i = splits[si]
         split_j = splits[sj]
         hermite_i = split_i.hermite_pair_flow
@@ -671,6 +675,7 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
     for jun, connection, branch_path in crossings_connections_paths:
         crossing_to_path_bids.append(set([BID(b) for b in branch_path]))
 
+    multitraced_segments = []
     for i, (jun, connection, branch_path) in enumerate(crossings_connections_paths):
         multitraced = False
         for j, bids in enumerate(crossing_to_path_bids):
@@ -694,10 +699,10 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
         split_i, split_j = splits[si], splits[sj]
 
         crossing_output = {}
-        create_crossing_path(Sd, split_i, split_j,
-                             branch_path,
-                             multitraced or force_multitrace,
-                             crossing_output)
+        multitraced_segments += create_crossing_path(Sd, split_i, split_j,
+                                                     branch_path,
+                                                     multitraced or force_multitrace,
+                                                     crossing_output)
     
 
         Sd.crossing_glue |= connection.glue
@@ -728,7 +733,7 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
     for a, b in discarded:
         remove_edge_safe(H, a, b)
     
-
+    # Sd.paths.singletrace_segments(multitraced_segments)
     return paired
 
 def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
@@ -1307,7 +1312,7 @@ def concavity_significance(Sd, c, fork, center, lmult=1, p=None):
     #L0 = fskel.disks[fork].r*2 #features[c].r
     A = max(fskel.features[c].contact_length, 0) #**2 #fskel.ds) #
     #A = max(fskel.features[c].r, fskel.ds) #
-    r = 1 #np.exp(-fskel.features[c].r / Sd.concavity_radius_max)
+    r = fskel.features[c].r #1 #np.exp(-fskel.features[c].r / Sd.concavity_radius_max)
     p = fskel.feature_point(c)
     h  = 0
     for i in fskel.features[c].contact_inds:
@@ -1316,8 +1321,8 @@ def concavity_significance(Sd, c, fork, center, lmult=1, p=None):
         d = geom.distance(center, p)
         theta = abs(geom.angle_between(geom.normalize(center - p), -b))
         #f = max(0, np.cos(theta))/(A*d)
-        f = np.cos(theta)/(r*d)
-        h += f/A
+        f = np.cos(theta)/d # (r*d)
+        h += f/r #np.sqrt(r) #/A
 
     return h/A #/(len(fskel.features[c].contact_inds))
 
@@ -1420,10 +1425,13 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
         paths = jun.apply(Sd, pie, forkC, saliency, output=o)
 
         if paths is not None:
-            pcover, pshape = compute_cover_and_shape_score(rast, jun, forkC, paths, mask_image, output=o)
+            C = Sd.fork_concavities(fork) #forkC
+            # mask_image = None
+            pcover, pshape = compute_cover_and_shape_score(rast, jun, C, paths, mask_image=mask_image, output=o)
             psmoothness = jun.smoothness()
             pwidth = 1 #jun.width_disparity()
             psplit = jun.split_score()
+
             measures.append({'kind':jun.kind,
                   'cover':pcover,
                   'shape':pshape,
@@ -1432,6 +1440,12 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
                   'alpha':psmoothness,
                   'radius':pwidth,
                   'split_gc':psplit})
+
+            # In case of ablation
+            for k in measures[-1].keys():
+                if k in cfg.remove_terms:
+                    measures[-1][k] = 1.
+
             stroke_graphs.append(paths)
             outputs.append(o)
             valid_junctions.append(jun)
@@ -1445,19 +1459,19 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
         #           'radius':-1,
         #           'split_gc':-1})
 
-    # priors = [ 0.95, # null
-    #        1.,  # blunt
-    #        1., # Y
-    #        1.2, # L,
-    #        1.1 # T
-    # ]
-
     priors = [ 0.95, # null
            1.,  # blunt
            1., # Y
-           1.0, # L,
-           1.4, #35 # T
+           1.2, # L,
+           1.1 # T
     ]
+
+    # priors = [ 0.95, # null
+    #        1.,  # blunt
+    #        1., # Y
+    #        1.0, # L,
+    #        1.4, #35 # T
+    # ]
 
     # sums = np.sum([m['shape'] for m in measures])
     # for m in measures:
@@ -2161,8 +2175,9 @@ class StrokeDecomposition(fs.HasMA):
     def join_elbows(self):
         for jun in self.junctions:
             if jun.kind == 'elbow':
-               s1, s2 = jun.segment_ids
-               self.paths.connect(s1, s2)
+                if len(jun.segment_ids) == 2: # If len is not 2 this is a loop
+                    s1, s2 = jun.segment_ids
+                    self.paths.connect(s1, s2)
     
 
     #### Drawing utils

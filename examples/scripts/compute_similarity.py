@@ -27,7 +27,7 @@ reload(ss)
 import global_args
 reload(global_args)
 
-global_args.parse('./fonts_debug.json')
+global_args.parse('./fonts_similarity.json')
 cfg = config.cfg
 
 plut.set_theme()
@@ -85,9 +85,9 @@ save_path = ''
 gp.run(save_path, cfg.start_from)
 
 
-#run()
 #%%
 reload(ss)
+print('Computing similarities')
 json_path = utils.create_dir(os.path.join(cfg.output, 'data/stroke_distances'))
 n_entries = len(stroke_clusters)
 start_from = '' #Quake Std'
@@ -105,6 +105,7 @@ for i, (name, clust) in enumerate(stroke_clusters.items()):
    
 
 #%%
+
 from sklearn.cluster import AgglomerativeClustering #, OPTICS
 from sklearn.neighbors import DistanceMetric, NearestNeighbors
 from scipy.cluster.hierarchy import dendrogram, linkage, cophenet, fcluster
@@ -388,6 +389,350 @@ else:
     mfig.end()
 
 #%%
+from skimage.measure import find_contours
+from skimage import io
+import autograff.imaging as imaging
+from autograff.geom.simplify import dce, dp_simplify
+import csfs.voronoi_skeleton as vma
+import autograff.geom.affine_registration as ar
+reload(ar)
+reload(cmn)
+import pdb
+
+def simp(S):
+    if type(S) != list:
+        pdb.set_trace()
+        S = [S]
+    return [dp_simplify(P, 1.9) for P in S]
+    #return [geom.uniform_sample(P, 30) for P in S]
+    #return [dce(P, 0, 0.20) for P in S]
+
+def get_largest_contour(shape):
+    sizes = [abs(geom.polygon_area(P)) for P in shape]
+    return shape[np.argmax(sizes)]
+
+class Replacement:
+    def __init__(self, shape):
+        self.shape = shape
+        #self.compute_skeleton()
+
+    def bounding_box(self):
+        return geom.bounding_box(self.shape)
+
+    def compute_skeleton(self):
+        P = get_largest_contour(self.shape)
+        E, MA = vma.voronoi_skeleton([P], 5, internal_flag=1, closed=True)
+        self.skeleton = [vma.branch_contour(branch, MA.graph['vpos']) for branch in vma.graph_branches(MA)]
+
+    def skeleton_bounding_box(self):
+        return geom.bounding_box(self.skeleton)
+
+
+class SvgReplacement(Replacement):
+    def __init__(self, path):
+        super().__init__(svg.load_svg(path))
+
+    def draw(self, mat=np.eye(3)):
+        S = geom.affine_mul(mat, self.shape)
+        plut.fill_shape(S, 'k')
+
+class PngReplacement(Replacement):
+    def __init__(self, path):
+        self.im = io.imread(path)
+        fore = (self.im[:,:,-1] > 0).astype(np.uint8)*255
+        super().__init__(imaging.find_contours(fore))
+
+    def draw(self, mat=np.eye(3)):
+        #S = geom.affine_mul(mat, self.shape)
+        #plut.stroke_shape(S, 'r')
+
+        #plut.fill_shape(self.shape, 'k')
+        plut.transformed_image(self.im, mat)
+
+def compare_chamfer(stroke_shape, rep_shape):
+    rast = cmn.ShapeRasterizer(geom.bounding_box(stroke_shape+rep_shape, 50))
+    im_stroke = rast.rasterize(stroke_shape)
+    im_rep = rast.rasterize(rep_shape)
+    estroke = imaging.edges(im_stroke)
+    dstroke, _ = imaging.distance_transform(estroke)
+    erep = imaging.edges(im_rep)
+    drep, _ = imaging.distance_transform(erep)
+    p1 = imaging.exp_chamfer_score_2(dstroke, erep, 130)
+    p2 = imaging.exp_chamfer_score_2(drep, estroke, 130)
+    return p1 + p2
+
+def flatten_shape(S):
+    I = [0]
+    i = 0
+    for P in S:
+        i += P.shape[1]
+        I.append(i)
+    return np.hstack(S), I
+
+def unflatten_shape(P, I):
+    S = []
+    for a, b in zip(I, I[1:]):
+        S.append(P[:,a:b])
+    return S
+
+def pre_align_transform(P1, P2):
+    # Align to same mean and std dev
+    from numpy.linalg import norm
+    if type(P1)==list:
+        P1 = np.hstack(P1)
+    if type(P2)==list:
+        P2 = np.hstack(P2)
+    mu1 = np.mean(P1, axis=1)
+    mu2 = np.mean(P2, axis=1)
+    std1 = np.std(P1, axis=1)
+    std2 = np.std(P2, axis=1)
+    return geom.trans_2d(mu2) @ geom.scaling_2d(norm(std2) / norm(std1)) @ geom.trans_2d(-mu1)
+
+def to_cv(pts):
+    return pts.T.reshape((1,-1,2)).astype('float32') # Need float32 to get Cv to work
+
+def from_cv(pts):
+    return np.squeeze(pts).T
+
+def shape_context_distance(S1, S2,
+                           angular_bins=12,
+                           radial_bins=5,
+                           outer_radius=2.,
+                           inner_radius=0.2,
+                           rot_invariant=False,
+                           get_transformed=True):
+
+    S2 = geom.affine_mul(geom.rect_in_rect_transform(geom.bounding_box(S2),
+                                                     geom.make_rect(0, 0, 512, 512)), S2)
+    A = pre_align_transform(S1, S2) # The choice of initial transformation seems to be particularly important
+    S1 = geom.affine_mul(A, S1)
+    S1 = [geom.uniform_sample(P, 3) for P in S1]
+    S2 = [geom.uniform_sample(P, 3) for P in S2]
+    P1, I1 = flatten_shape(S1)
+    P2, I2 = flatten_shape(S2)
+
+    sc = cv2.createShapeContextDistanceExtractor()
+    sc.setRotationInvariant(rot_invariant)
+    sc.setAngularBins(angular_bins)
+    sc.setRadialBins(radial_bins)
+    sc.setInnerRadius(inner_radius)
+    sc.setOuterRadius(outer_radius)
+    cost = cv2.createChiHistogramCostExtractor()
+    sc.setCostExtractor(cost)
+    sc.setImageAppearanceWeight(0.)
+    sc.setBendingEnergyWeight(0.)
+    sc.setIterations(1)
+    print(sc.getBendingEnergyWeight())
+    #sc.setStdDev(std_dev) # For the above
+    #transformer = cv2.createThinPlateSplineShapeTransformer() #
+    #transformer = cv2.createAffineTransformer(False) # # createAffineTransformer(False) #cfg.shape_context_full_affine) # Full affine or not
+    #sc.setTransformAlgorithm(transformer)
+    dist = sc.computeDistance(to_cv(P1), to_cv(P2))
+    #pdb.set_trace()
+    if get_transformed:
+        res, P1t = sc.getTransformAlgorithm().applyTransformation(to_cv(P1))
+        S1t = unflatten_shape(from_cv(P1t), I1)
+        return dist, S1t, S2
+    return dist
+
+class Replacements:
+    def __init__(self, directory):
+        files = utils.files_in_dir(directory)
+        self.replacements = []
+        for f in files:
+            if '.svg' in f:
+                self.replacements.append(SvgReplacement(f))
+            elif '.png' in f:
+                self.replacements.append(PngReplacement(f))
+
+    def find_matches(self, txt, name, glyph_dir, debug_draw=False):
+        self.txt = txt
+        self.name = name
+        self.glyph_dir = glyph_dir
+
+        candidates = defaultdict(set)
+        key_to_stroke_shape = {}
+        key_to_stroke = {}
+        key_to_glyph_shape = {}
+        visited = ''
+        # Collect stroke group areas
+        for char in self.txt:
+            if char in visited:
+                continue
+            glyph = ge.load_glyph(self.glyph_dir, self.name, char)
+            stroke_shapes = [stroke['shape'] for stroke in glyph['strokes']]
+            for i, shape in enumerate(stroke_shapes):
+                key = ss.make_stroke_id(name, char, i)
+                cluster_id = groups[similarities['stroke_indices'][key]]
+                candidates[cluster_id].add(key)
+                key_to_stroke_shape[key] = shape
+                key_to_stroke[key] = glyph['strokes'][i]['P'].T
+                key_to_glyph_shape[key] = glyph['shape']
+
+        self.replacement_map = {}
+        # Assign best match to grouped
+        for cluster_id, keys in candidates.items():
+            scores = []
+            transformed_reps = []
+            keys = list(keys)
+            if debug_draw:
+                mfig = plut.MultiFigure()
+                mfig.begin(max_cols=5, size=(0.5,0.5))
+            for i, r in enumerate(self.replacements):
+                #src_box = r.skeleton_bounding_box()
+                s = 0
+                reps = []
+                for j, key in enumerate(keys):
+                    #A, e = icp.shape_icp(simp(S), simp(shape), init_pose=None, max_iterations=20, C=0)
+                    #A = A @ mat
+                    glyph_shape = key_to_glyph_shape[key]
+                    stroke_shape = key_to_stroke_shape[key] #[key_to_stroke[key]] #
+                    utils.print_same_line('registering %d,%d of %d,%d'%(i+1,len(self.replacements),j+1,len(keys)))
+                    utils.print_same_line('comparing %d,%d of %d,%d'%(i+1,len(self.replacements),j+1,len(keys)))
+                    rshape = [get_largest_contour(r.shape)] #skeleton)] #
+                    dist, rshape, stroke_shape = shape_context_distance(rshape, stroke_shape)
+                    score = np.exp(-dist)
+                    if debug_draw:
+                        mfig.add_subplot()
+                        #plt.imshow(im_stroke, alpha=0.5)
+                        #plt.imshow(im_rep, alpha=0.5)
+                        #plut.stroke_shape(glyph_shape, 'k', alpha=0.25)
+                        plut.fill_shape(stroke_shape, 'k', alpha=0.5)
+                        plut.fill_shape(rshape, 'r', alpha=0.5)
+                        plt.title('%.3f'%score)
+                        plut.setup(ydown=False)
+
+                    s += score
+                scores.append(s/len(keys))
+
+            print(scores)
+            I = np.argsort(scores)[::-1]
+            if True: #errors[I[0]] < 1000:
+                self.replacement_map[cluster_id] = self.replacements[I[0]]
+                mfig.add_subplot()
+                self.replacements[I[0]].draw()
+                plut.setup()
+
+                mfig.add_subplot()
+                plut.fill_shape(key_to_stroke_shape[list(keys)[0]], 'k')
+                #self.replacements[I[0]].draw()
+                plut.setup()
+                #plt.imshow(im_stroke, alpha=0.5)
+            if debug_draw:
+                if mfig is not None:
+                    mfig.end()
+
+
+txt = 'REP'
+#rep = Replacements('./stroke_replacements_daichi')
+rep = Replacements('./parts-sim') #stroke_replacements_daichi')
+
+mfig.begin(max_cols=6, size=(1,1))
+for r in rep.replacements:
+    mfig.add_subplot()
+    r.draw()
+    plut.stroke_shape(r.shape, 'k', closed=True)
+    plut.setup()
+mfig.end()
+
+
+
+rep.find_matches(txt, name, glyph_dir, debug_draw=True)
+
+print('done')
+
+#%%
+
+#%%
+def draw_glyph(rep, char):
+    if char not in rep.txt:
+        print('No char %s'%char)
+        return
+
+    glyph = ge.load_glyph(rep.glyph_dir, rep.name, char)
+    stroke_shapes = [stroke['shape'] for stroke in glyph['strokes']]
+    for i, stroke_shape in enumerate(stroke_shapes):
+        key = ss.make_stroke_id(name, char, i)
+        cluster_id = groups[similarities['stroke_indices'][key]]
+        #plut.stroke_shape(stroke_shape, 'b', alpha=0.2, linewidth=0.2)
+        if cluster_id not in rep.replacement_map:
+            plut.fill_shape(stroke_shape, 'r')
+        else:
+            print('fitting')
+            r = rep.replacement_map[cluster_id]
+            S1 = r.shape
+            S2 = stroke_shape
+            A1 = pre_align_transform(S1, S2)
+            print(A1)
+            A = np.eye(3)
+            #A = ar.affine_registration_2d(np.hstack(simp(geom.affine_mul(A1, S1))), np.hstack(simp(S2)))
+            #r.draw(A@A1)
+            plut.fill_shape(geom.affine_mul(A1, S1), 'k')
+
+
+mfig = plut.MultiFigure()
+mfig.begin(max_cols=len(txt), size=figsize)
+for char in txt:
+    mfig.add_subplot()
+    draw_glyph(rep, char)
+    plut.setup(ydown=True)
+mfig.end()
+#%%
+    glyph = ge.load_glyph(glyph_dir, name, char)
+    #Ss = similarity_data.load_entry(name, char)
+    #Sd = sd_data.load_entry(name, char)
+    #fskel = Sd.fskel #Sd.fskel
+    #plut.stroke_shape(glyph['shape'], 'k')
+    #stroke_shapes = Sd.component_shapes
+    #LOD = Ss.LODs[0]
+    #stroke_shapes = [lod['shape'] for lod in LOD]
+    stroke_shapes = [stroke['shape'] for stroke in glyph['strokes']]
+    for i, shape in enumerate(stroke_shapes):
+        key = ss.make_stroke_id(name, char, i)
+        cluster_id = groups[similarities['stroke_indices'][key]]
+        #shapes = [S for S in similarities.shapes.values()]
+        #shape = shapes[similarities.stroke_indices[key]]
+        box = geom.bounding_box(shape)
+        mu = np.mean(np.hstack(shape), axis=1)
+        plt.text(*mu, '%d'%cluster_id, color='r')
+        if not cluster_id in replacement_map:
+            plut.fill_shape(shape, 'k')
+        else:
+            print('fitting')
+            S = replacement_map[cluster_id]
+            src_box = geom.bounding_box(S)
+            mat = geom.rect_in_rect_side_transform(src_box, box)
+            #S = [geom.affine_mul(mat, P) for P in S]
+            #mat = None
+            # #brk()
+            mat, err = icp.shape_icp(simp(S), simp(shape), init_pose=mat, max_iterations=100, C=4)
+            print('finished: %.3f'%err)
+            S = [geom.affine_mul(mat, P) for P in S]
+
+            plut.fill_shape(S, 'k')
+
+    plut.setup(axis=False, axis_limits=geom.bounding_box(glyph['shape'], 30))
+
+if save_figs:
+    mfig.end('sim-stylization-test.pdf')
+else:
+    mfig.end()
+
+#%%
+
+reload(plut)
+
+img = io.imread('./stroke_replacements_daichi/P-stem.png')
+fore = (img[:,:,-1] > 0).astype(np.uint8)*255
+#fore = imaging.morpho_open((img[:,:,-1] > 0).astype(float), iterations=2)
+contours = imaging.find_contours(fore)
+mat = geom.trans_2d([0, 0]) @ geom.rot_2d(0.3)
+contours = geom.affine_mul(mat, contours)
+plut.figure(3,3)
+plut.transformed_image(fore, mat)
+#im.set_transform(Affine2D(mat)+plt.gca().transData) # Obvs OPPOSITE of what documentation says..
+plut.stroke_shape([P for P in contours], 'r', closed=True)
+plut.show() #ydown=False)
 #
 #
 #    if 'similarities' in passes:
@@ -412,3 +757,4 @@ else:
                 
 
 
+#%%

@@ -2952,3 +2952,49 @@ plot(x, y, title="Hello")
 └────────────────────────────────────────────────────────────┘
       -2         -1          0          1          2
 #+end_example
+
+** Lineus
+#+BEGIN_SRC jupyter-python :session py
+import numpy as np
+import autograff.geom as geom
+import autograff.plut as plut
+
+rect = [geom.vec(700, -1000), geom.vec(1750,1000)]
+P = np.array([[0, 0], [100,0], [50,100]]).T
+P = np.array([[np.cos(t)*t, np.sin(t)*t] for t in np.linspace(0, 40, 100)]).T
+mat = geom.rect_in_rect_transform(geom.bounding_box(P), rect, 300)
+P = geom.affine_mul(mat, P)
+plut.figure(2, 2)
+plut.stroke_poly(P, 'k', closed=False)
+plut.stroke_rect(rect, 'r')
+plut.show(axis=True)
+
+#+END_SRC
+
+#+RESULTS:
+[[file:./.ob-jupyter/d14cc08a102cf5b9ae506e763b86474049c1faf3.png]]
+
+#+BEGIN_SRC jupyter-python :session py
+from lineus import LineUs
+lu = LineUs()
+
+def luplot(lu, P, closed=False):
+    P = list(P.T)
+    if closed:
+        P = P + [P[0]]
+    #lu.g01(z=1000)
+    lu.g01(P[0][0], P[0][1], z=1000)
+    lu.g01(z=0)
+    for p in P[1:]:
+        lu.g01(*p, 0)
+    #lu.g01(z=1000)
+
+if lu.connect():
+    lu.send_raw_gcode("M220 S100")
+    luplot(lu, P, closed=False)
+    lu.disconnect()
+else:
+    print('could not connect')
+#+END_SRC
+
+#+RESULTS:

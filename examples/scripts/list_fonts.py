@@ -39,12 +39,12 @@ def run():
         src = ShapeStructureIterator(cfg.input_path, cfg.flip_y)
         iterator = src.iterate(paths=cfg.items, union=True, size=cfg.shape_size)
     else:
-        src = FontIterator(cfg.input_path)
+        src = FontIterator(cfg.input_path, list_fonts=True)
         iterator = src.iterate(fonts=cfg.items, chars=cfg.chars, char_map=cfg.char_map, size=cfg.shape_size)
     #endf
 
 if __name__ == '__main__':
-    global_args.parse()
+    global_args.parse('./fonts_debug.json')
     run()
 
 

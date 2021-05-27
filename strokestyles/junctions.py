@@ -371,9 +371,13 @@ class L_Junction(Junction):
             output['tr'] = tr
             output['ins'] = ins
 
+
             # Perform adjustments
             if ligl:
                 segments[0][: len(ligl)] = straighten_segment(segments[0][: len(ligl)])
+            # If we have a loop, make sure we modify the same segment on both sides (E.g. BSTHebrew S)
+            if segments[0][0].n == segments[0][-1].n:
+                segments[1] = segments[0][::-1]
             if ligr:
                 segments[1][: len(ligr)] = straighten_segment(segments[1][: len(ligr)])
 
@@ -385,7 +389,7 @@ class L_Junction(Junction):
             # "fake" tangents for good continuation
             output['ttl'] = geom.normalize(ins - pl)
             output['ttr'] = geom.normalize(ins - pr)
-
+            #brk()
             alpha_l = fs.hermite_association(Sd, pl, tl, ins, output['ttl'], geom.distance(pl, ins))
             alpha_r = fs.hermite_association(Sd, pr, tr, ins, output['ttr'], geom.distance(pr, ins))
             self.alpha = [alpha_l, alpha_r]
@@ -451,7 +455,6 @@ class Y_Junction_branching(Junction):
             Sd, segments[1], [c]
         )
 
-        #brk()
         consider_fork = True
         root_seg = segments[2]
         other_segs = segments[:2]
@@ -500,7 +503,7 @@ class Y_Junction_branching(Junction):
         else:
             self.segment_ids.add(paths.set_segment(protruding_seg))
 
-        self.alpha = [alpha1]
+        self.alpha = [alpha1, alpha2]
 
         return paths
 
@@ -563,12 +566,18 @@ class T_Junction(Junction):
 
         C = set([a, b])
 
-        consider_fork = True
+        consider_fork = False # Old London S breaks with True, what is a good reason for F?
         host_l, host_r, alpha, r_factor = adjust_continuous_segments(Sd, *host_segs, C, C,
                                                        output=output,
                                                        consider_forks_l=consider_fork,
                                                        consider_forks_r=consider_fork)
-        self.host_segments = paths.connect_segments(host_l, host_r)
+
+        if (not Sd.is_branch_protruding_from_crossing(host_branches[0]) and
+            not Sd.is_branch_protruding_from_crossing(host_branches[1])):
+            self.host_segments = paths.connect_segments(host_l, host_r)
+        else:
+            paths.set_segment(host_l)
+            paths.set_segment(host_r)
 
         host_merged = merge_segment_pair(host_l, host_r)
         protruding_tangent = []
@@ -588,9 +597,8 @@ class T_Junction(Junction):
 
         # RULE: Re-joining the protruding branch of a crossing with another branch, will create an ambiguos branch
         # See 'old-london-A-1' in test_svgs
-        if (not Sd.is_branch_protruding_from_crossing(host_branches[0]) and
-            not Sd.is_branch_protruding_from_crossing(host_branches[1])):
-            paths.connect_segments(host_l, host_r)
+
+
 
         self.alpha = [alpha]
         self._width_disparity = r_factor
@@ -954,7 +962,7 @@ def adjust_incident_Y( Sd, seg_left, seg_right, C_left, C_right, end_radius=None
     else:
         #r = nonligl[0].r
         if ligl:
-            r = np.min([p.r for p in ligl] + [p.r for p in ligr])
+            r = np.min([p.r for p in ligl]) # + [p.r for p in ligr])
         else:
             r = nonligl[0].r
 
