@@ -45,7 +45,7 @@ for entry in entries:
     fs.draw_forks(Sd.fskel, draw_ids=True)
     for f in Sd.features:
         plut.fill_circle(f.pos, 6, 'r')
-    #Sd.paths.draw_paths()
+    #Sd.paths.draw_paths(Sd, )
 
     plut.setup(axis=True)
 mfig.end()
@@ -63,10 +63,12 @@ entry = entries[ind]
 fork, kind = keys_and_kinds[ind]
 
 Sd = entry['Sd']
-outputs = list(entry['output']['junctions'][fork].items())[:-2]
-junction_names = list(entry['output']['junctions'][fork].keys())[:-2]
+kinds = ['t0', 'y0', 'null']
+outputs = [(kind, entry['output']['junctions'][fork][kind]) for kind in kinds]
+#outputs = list(entry['output']['junctions'][fork].items())[:-2]
+#junction_names = list(entry['output']['junctions'][fork].keys())[:-2]
 n = len(outputs)
-w = 1.5
+wq = 1.5
 
 
 def key_to_title(key):
@@ -101,19 +103,20 @@ ind = 0
 for k, (key, output) in enumerate(outputs):
     i, j = ij(ind)
     i = i*3
+
     if 'bmp_comp' in output:
         b = output['bmp_comp']
         rast = b['rast']
         score = b['score']
         ax = plt.subplot(gs[i, j])
         plt.title(key_to_title(key), fontsize=7, fontweight="bold")
-        plt.text(0.5, 0.9, '$p_C=%.3f$'%score.cover, ha='center', fontsize=6, transform=ax.transAxes)
+        plt.text(0.5, 0.9, '$\Lambda_\operatorname{cover}=%.3f$'%score.cover, ha='center', fontsize=5.5, transform=ax.transAxes)
         Sd.draw_shape_and_skeleton(draw_features=True)
         dp.draw_cover(output)
         plut.setup(ydown=True, axis_limits=rast.box)
 
         ax = plt.subplot(gs[i+1, j])
-        plt.text(0.5, 1.06, '$p_S=%.3f$'%score.shape, ha='center', fontsize=6, transform=ax.transAxes)
+        plt.text(0.5, 1.06, '$\Lambda_\operatorname{shape}=%.3f$'%score.shape, ha='center', fontsize=5.5, transform=ax.transAxes)
         dist = output['chamfer_im']
         plt.imshow(dist, cmap='turbo') # + edgemap)
         segs = output['support']
@@ -128,13 +131,13 @@ for k, (key, output) in enumerate(outputs):
         clr1 = np.array(dp.style.bmp_clr_src) #np.array(plut.colors.cyan)
         clr2 = np.array([1., 0.5, 0])
         clr3 = clr1 * clr2
-        plt.bar([j*4], [score.cover], bar_width, label='$p_C$', color=clr1, align=align) #plut.default_color(0))
-        plt.bar([j*4+1], [score.shape], bar_width, label='$p_S$', color=clr2, align=align) #plut.default_color(1))
-        plt.bar([j*4+2], [score.cover*score.shape], bar_width, label='$p_C p_S$', color=clr3, alpha=0.5, align=align) #plut.default_color(2))
+        plt.bar([j*4], [score.cover], bar_width, label='$\Lambda_\operatorname{cover}$', color=clr1, align=align) #plut.default_color(0))
+        plt.bar([j*4+1], [score.shape], bar_width, label='$\Lambda_\operatorname{shape}$', color=clr2, align=align) #plut.default_color(1))
+        plt.bar([j*4+2], [score.cover*score.shape], bar_width, label='$\Lambda_\operatorname{cover} \Lambda_\operatorname{shape}$', color=clr3, alpha=0.5, align=align) #plut.default_color(2))
         ax.set_ylim([0, 1])
         plut.remove_xticks()
         if j==0:
-            plt.legend(loc=[0.58,0.7], ncol=3) #len(df.columns))
+            plt.legend(loc=[0.25,-0.5], ncol=3) #len(df.columns))
         ind += 1
 
     if ind >= n:
