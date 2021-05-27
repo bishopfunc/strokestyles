@@ -14,18 +14,20 @@ import json
 #+RESULTS:
 
 #+BEGIN_SRC python :session py
-os.path.expanduser("~/data/strokestyles/hanzi_ranking_pie")
+os.path.expanduser("~/data/strokestyles/hanzi_ranking_50")
 #+END_SRC
 
 #+RESULTS:
-: /home/colormotor/data/strokestyles/hanzi_output
+: /Users/colormotor/data/strokestyles/hanzi_ranking_50
 
 #+BEGIN_SRC python :session :results output table raw :exports results
-path = os.path.expanduser("~/data/strokestyles/hanzi_ranking_pie")
+path = os.path.expanduser("~/data/strokestyles/hanzi_ranking_50_fix_learn")
 stats_file = os.path.join(path, 'stats.json')
 stats = utils.load_json(stats_file)
 
 param_map = {'T_junction_weight':'$w_T$',
+             'Y_junction_weight':'$w_Y',
+             'junction_association_weight':'$w_\psi$',
 'T_junction_saliency_thresh':'$\\epsilon_{\\beta T}$',
 'path_sample_smooth':'smooth',
 'junction_model':'model',
@@ -90,11 +92,13 @@ if stats:
 #+END_SRC
 
 #+RESULTS:
-| name                            | $\epsilon_{\beta T}$ | $w_T$   | $w_null$ | stroke accuracy | glyph accuracy | IoU average | # correct |
-| params_Tt_0.0_Tw_1.0_nullw_0.95 | $0.000$              | $1.000$ | $0.950$  |           0.962 |          0.865 |       0.977 |       173 |
-| params_Tt_0.0_Tw_1.0_nullw_1.0  | $0.000$              | $1.000$ | $1.000$  |           0.962 |          0.865 |       0.977 |       173 |
-| params_Tt_0.0_Tw_1.1_nullw_0.95 | $0.000$              | $1.100$ | $0.950$  |         *0.966* |        *0.880* |     *0.979* |       176 |
-| params_Tt_0.0_Tw_1.1_nullw_1.0  | $0.000$              | $1.100$ | $1.000$  |           0.966 |          0.880 |       0.979 |       176 |
+| name                       | model         | stroke accuracy | glyph accuracy | IoU average | # correct |
+| params_model_none          | none          | 0.946           | 0.685          | 0.966       |       137 |
+| params_model_random_forest | random_forest | *0.966*         | *0.775*        | *0.975*     |       155 |
+[Errno 2]
+
+[Errno 2]
+>>>
 [Errno 2]
 [Errno 2]
 [Errno 2]

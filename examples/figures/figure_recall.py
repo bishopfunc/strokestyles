@@ -58,7 +58,7 @@ for entry in entries:
     fs.draw_forks(Sd.fskel, draw_ids=True)
     for f in Sd.features:
         plut.fill_circle(f.pos, 6, 'r')
-    #Sd.paths.draw_paths()
+    #Sd.paths.draw_paths(Sd, )
 
     plut.setup(axis=True)
 mfig.end()

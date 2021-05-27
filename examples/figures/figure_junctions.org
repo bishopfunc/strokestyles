@@ -216,7 +216,7 @@ def draw_paths_elbow(entry):
     fork = entry['fork']
     output = entry['output']['other_junctions'][fork]['flex']
     Sd.draw_shape_and_skeleton(draw_features=False)
-    Sd.paths.draw_paths(alpha=0.5)
+    Sd.paths.draw_paths(Sd, alpha=0.5)
     plut.setup(axis_limits=box, axis=False)
 
 def draw_pre_blunt(entry):
@@ -263,7 +263,7 @@ def draw_paths_blunt(entry):
     fork = entry['fork']
     output = entry['output']['other_junctions'][fork]['blunt']
     Sd.draw_shape_and_skeleton(draw_features=False)
-    Sd.paths.draw_paths(alpha=0.5)
+    Sd.paths.draw_paths(Sd, alpha=0.5)
     plut.setup(axis_limits=box, axis=False)
 
 def draw_pre_t(entry):
@@ -360,7 +360,7 @@ def draw_paths_t(entry):
     fork = entry['fork']
     output = entry['output']['other_junctions'][fork]['t']
     Sd.draw_shape_and_skeleton(draw_features=False)
-    Sd.paths.draw_paths(alpha=0.5)
+    Sd.paths.draw_paths(Sd, alpha=0.5)
     plut.setup(axis_limits=box, axis=False)
 
 entry_boxes = {'elbow.svg':geom.make_rect(800, 100, 320, 300),

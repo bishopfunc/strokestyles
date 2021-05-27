@@ -33,7 +33,7 @@ reload(sd)
 import global_args
 reload(global_args)
 
-only_concave = True
+only_concave = False
 
 def draw_CSFs(features, closed=True, only=[], draw_axis=False):
     signs = [-1, 1]
@@ -51,7 +51,7 @@ def draw_CSFs(features, closed=True, only=[], draw_axis=False):
             clr_ind = [0,2,1][i]
         clr = plut.default_color(clr_ind)
 
-        casa.draw_CSF(f, clr, offset=offset, linewidth=1)
+        casa.draw_CSF(f, clr, offset=offset, linewidth=1, draw_axis=True, draw_area=False)
 
 def draw_saliencies(features, closed=True, only=[], draw_axis=False):
     signs = [-1, 1]
@@ -69,6 +69,12 @@ def draw_saliencies(features, closed=True, only=[], draw_axis=False):
 
 def run():
     cfg = config.cfg
+    casa.cfg.compute_CSF_axes = False
+    casa.cfg.anchor_expansion_tol = 0
+    casa.cfg.vma_thresh = 0.5
+    casa.cfg.merge_thresh = 0.98
+    casa.cfg.feature_saliency_thresh = 0 #1e-20
+
 
     # junction labelling data
     sd_data = FontDataSource(os.path.join(cfg.output, 'data/labelling'), 'sd')
@@ -115,23 +121,24 @@ def run():
         gp.begin_draw('CSF saliency')
         casa.draw_shape(S)
         casa.draw_skeleton(fskel.MA, 'b', linewidth=0.5)
-        if not only_concave:
-            casa.draw_skeleton(fskel.exterior_MA, 'r', linewidth=0.5)
-        draw_saliencies(fskel.features)
-        #draw_CSFs(fskel.features)
+        #if not only_concave:
+        #    casa.draw_skeleton(fskel.exterior_MA, 'r', linewidth=0.5)
+        #draw_saliencies(fskel.features)
+        draw_CSFs(fskel.features)
         gp.end_draw()
     #endf
 
     print("Running draw csfs")
-    gp = GridPlot(iterator, plot_csfs, figsize=(3,3))
+    gp = GridPlot(iterator, plot_csfs, figsize=(2,2))
     save_path = ''
     if cfg.save_figures:
         save_path = img_output_dir
     gp.run(save_path, cfg.start_from)
 
 if __name__ == '__main__':
-    global_args.parse('./svg_test.json')
-    # global_args.parse('./fonts_debug.json')
+    # global_args.parse('./svg_test.json')
+    global_args.parse('./fonts_debug.json')
+    # global_args.parse('./silhouettes.json')
     run()
     
 

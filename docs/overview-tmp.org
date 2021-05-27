@@ -366,7 +366,28 @@ plt.show()
 #+END_SRC
 
 #+RESULTS:
-[[file:./.ob-jupyter/5978b70f2628609470654a1223a4d3b3ff07d07f.png]]
+:RESULTS:
+# [goto error]
+#+begin_example
+
+ValueErrorTraceback (most recent call last)
+<ipython-input-4-95c34f472c7b> in <module>
+     25 plt.subplot(1,3,3)
+     26 Sd.draw_shape_and_skeleton(draw_features=False)
+---> 27 dp.draw_adjusted_branch_path(Sd, branch_i, branch_j)
+     28 plut.setup(axis_limits=box)
+     29 #plt.tight_layout()
+
+~/develop/autograff/strokestyles_workspace/strokestyles/strokestyles/debug_plot.py in draw_adjusted_branch_path(Sd, branch_i, branch_j, adjust, CC)
+    131     seg_i, seg_j = segs[0], segs[-1]
+    132     if adjust:
+--> 133         seg_i, intermediate, seg_j, _ = sd.adjust_continuous_segments(Sd, seg_i,
+    134                                                                       seg_j, *CC, intermediate_segments=intermediate)
+    135         segs = [seg_i] + intermediate + [seg_j]
+
+ValueError: not enough values to unpack (expected 4, got 3)
+#+end_example
+:END:
 
 
 #+BEGIN_SRC jupyter-python :session py
@@ -397,7 +418,7 @@ Sd = create_stroke_decomposition(data_path('svg/junctions/k-test-02.svg'))
 Sd.label_junctions()
 plut.figure(3,3)
 Sd.draw_shape_and_skeleton(draw_features=True)
-Sd.paths.draw_paths(alpha=0.75)
+Sd.paths.draw_paths(Sd, alpha=0.75)
 Sd.draw_junctions()
 plut.show()
 #+END_SRC

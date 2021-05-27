@@ -15,7 +15,6 @@
     ["Georgia","N"],
     ["Old London", "AZ"],
     ["Regensburg Regular", "FRA"],
-    ["Ultra Regular", "AR"],
     ["Kegger","MBR"],
     ["Keep on Truckin'FW", "ARB"],
     ["Balloon D Extra Bold", "RAB"],
@@ -31,6 +30,7 @@
     ["Moderne Fraktur", "EF"],
     ["HeavyHeap-Regular", "MR"],
              ["Orbe Pro", "R"]
+    ["Ultra Regular", "AR"],
             ],
     "font_params":{
     "Galahad Std":{
