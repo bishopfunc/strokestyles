@@ -1,0 +1,66 @@
+{
+    "input_path": "~/Dropbox/fontdata/fonts",
+    "params":{
+        "type":"ttf",
+        "save_figures":false,
+        "gstart_from":"Impact"
+    },
+
+    "items":[
+        ["Amador", "A"],
+        ["Old London", "Z"],
+        ["Times New Roman Bold", "R8X"],
+        ["Friday Vibes", "B"],
+    ["Georgia","N"],
+    ["Old London", "AZ"],
+    ["Regensburg Regular", "FRA"],
+    ["Kegger","MBR"],
+    ["Keep on Truckin'FW", "ARB"],
+    ["Balloon D Extra Bold", "RAB"],
+    ["Japanese 3017","A"],
+    ["Un Yetgul", "RB"],
+    ["Adobe Hebrew Bold","מ"],
+    ["Kazuraki SP2N L", "を" ],
+    ["Adobe Gothic Std B", "を" ],
+    ["Adobe Kaiti Std R", "书"],
+    ["HWT Geometric", "B"],
+    ["Impact", "RMQN"],
+    ["Amador", "AR"],
+    ["Moderne Fraktur", "EF"],
+    ["HeavyHeap-Regular", "MR"],
+    ["Orbe Pro", "R"],
+    ["Ultra Regular", "AR"]
+    ],
+    "itemzz":[
+        ["Ultra Regular", "R"]
+    ],
+    "itemzs":[["Kadwa Bold", "B"]],
+    "itemsz":[["Impact", "R"]],
+    "items":[["Orbe Pro", "B"]],
+    "items":[["Eccentric", "R"]],
+
+    "font_params":{
+    "Galahad Std":{
+        "vma_thresh":4.0
+    },
+    "Apollo ASM":{
+        "morpho_ball_threshold":0.2
+    }
+},
+"charsz":"ABCDEFGHIJKLMNOPQRSTUVXYZWabcdefghijklmnopqrstuvwxyz123456789",
+"chars":"R",
+"char_map":{
+    "Hebrew Bold":"אבגדהוזחטיכלמנסעפצקרשת",
+    "Kaiti":"書法书法这句话后来演变成“饮水思源”这个成语",
+    "Kazuraki":"未来を変えろ好きな言葉のカタチを造る",
+    "Std B":"未来を変えろ好きな言葉のカタチを造る"
+},
+    "comments":[
+        "Balloon D Extra Bold, B has weird extra strokes, Now also R, A",
+"HWT Geometric B",
+"Adobe Heiti Std R, 漢", "Kegger B", "Japanese 3017","Apollo ASM","HeavyHeap-Regular",
+    "Bickham Script Pro 3 Bold", "HWT Geometric B","Bickham Script Pro 3 Bold",
+"Keep on Truckin'FW, Adobe Hebrew Bold מ, Sidaan G (for blunts)","SignPainter-HouseScript Semibold",
+"Orbe Pro R (non-salient split), Balloon D Extra Bold, Times New Roman Bold",
+"ABCDEFGHIJKLMNOPQRSTUVWXY"]
+}

@@ -1114,11 +1114,10 @@ def template_coords_and_gradients(rast, segments, normals):
     return pmap, dxt, dyt
 
 
-def compute_shape_score(rast, im, segs, normals):
+def compute_shape_score(rast, im, segments_list, normals_list, C):
     ''' This is based on the conventional chamfer distance, but oriented chamfer distance should be better,
     and possibly avoid the need for considering a good continuation score.
     '''
-    template, dxt, dyt = template_coords_and_gradients(rast, segs, normals)
     edgemap = imaging.edges(im)
     dist, Id = imaging.distance_transform(edgemap)
 
@@ -1136,9 +1135,15 @@ def compute_shape_score(rast, im, segs, normals):
     else:
         # This one seems to work well with falloff = 100 (using quadratic chamfer)
         # Good tests are: Ultra Regular R, letter-B, k-example
-        p = imaging.exp_chamfer_score_2(dist, template, cfg.distance_falloff)
-        if np.isnan(p):
-            p = 1.
+        p = 1.
+        for segments, normals, c in zip(segments_list, normals_list, C):
+            template, dxt, dyt = template_coords_and_gradients(rast, segments, normals)
+
+            pi = imaging.exp_chamfer_score_2(dist, template, (max(7, rast.Sd.features[c].r*rast.scale))) #cfg.distance_falloff)
+            #pi = imaging.exp_chamfer_score(dist, template, cfg.distance_falloff)
+            if np.isnan(pi):
+                pi = 1.
+            p *= pi
     return p, dist
 
 
@@ -1149,9 +1154,15 @@ def compute_cover_and_shape_score(rast, jun, C, paths, mask_image, output):
     score_cover = rast.score(im1, im2, imaging.recall) #fbeta_score(1.)) # )
     #
 
-    outline, normals =  jun.concavity_outline_segments(rast, C, mask_image)
+    #outline, normals =  jun.concavity_outline_segments(rast, C, mask_image)
+    outline = []
+    normals = []
+    for c in C:
+        o, n =  jun.concavity_outline_segments(rast, [c], mask_image)
+        outline.append(o)
+        normals.append(n)
     if np.max(im2) > 0:
-        score_shape, chamfer_im = compute_shape_score(rast, im2, outline, normals)
+        score_shape, chamfer_im = compute_shape_score(rast, im2, outline, normals, C)
     else:
         score_shape = 0.
         chamfer_im = np.zeros_like(im2)
@@ -1169,7 +1180,7 @@ def compute_cover_and_shape_score(rast, jun, C, paths, mask_image, output):
     #
     output['im1'] = im1
     output['im2'] = im2
-    output['concave_outline'] = outline
+    output['concave_outline'] = sum(outline, [])
     output['paths'] = paths
     return score_cover, score_shape
     #return ImScore(score_cover, score_shape, alpha)
@@ -1306,7 +1317,7 @@ def debug_concavity_histogram(Sd, fork, forkC, split_keys, l=0, set_point=False,
     plut.show()
 
 
-def concavity_significance(Sd, c, fork, center, lmult=1, p=None):
+def concavity_significance_old(Sd, c, fork, center, lmult=1, p=None):
     fskel = Sd.fskel
     features = fskel.features
     #L0 = fskel.disks[fork].r*2 #features[c].r
@@ -1325,6 +1336,27 @@ def concavity_significance(Sd, c, fork, center, lmult=1, p=None):
         h += f/r #np.sqrt(r) #/A
 
     return h/A #/(len(fskel.features[c].contact_inds))
+
+def concavity_significance(Sd, c, fork, center, lmult=1, p=None):
+    fskel = Sd.fskel
+    features = fskel.features
+    #L0 = fskel.disks[fork].r*2 #features[c].r
+    A = max(fskel.features[c].contact_length, 0) #**2 #fskel.ds) #
+    #A = max(fskel.features[c].r, fskel.ds) #
+    r = fskel.features[c].r #1 #np.exp(-fskel.features[c].r / Sd.concavity_radius_max)
+    p = fskel.feature_point(c)
+    h  = 0
+
+    for i in [fskel.features[c].i]: #fskel.features[c].contact_inds:
+        p = fskel.points[i]
+        b = fskel.feature_bisector(c)
+        d = geom.distance(center, p)
+        theta = abs(geom.angle_between(geom.normalize(center - p), -b))
+        #f = max(0, np.cos(theta))/(A*d)
+        f = np.cos(theta)/d # (r*d)
+        h += f/A #r #np.sqrt(r) #/A
+
+    return h #/A #/(len(fskel.features[c].contact_inds))
 
 def concavity_histogram(Sd, pie, forkC): #, split_keys):
     forkC = list(forkC)

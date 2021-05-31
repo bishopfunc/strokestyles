@@ -37,11 +37,11 @@ cfg.crossing_association = 0.2 #5 # 0.12 # 0.15 #0.11 #0.15 # 0.11 #15     #
 cfg.max_crossing_angle = 70.        # <- Maximum allowed angle between two splits to construct a crossing
 
 # Stroke path smothing
-cfg.path_sample_smooth = 1 #50 # 0.1 #2 #100 #50 #50 # spline smoothing coefficient for constructing paths
+cfg.path_sample_smooth = 0 #50 # 0.1 #2 #100 #50 #50 # spline smoothing coefficient for constructing paths
 cfg.adjusted_weight = 0.1 # weight for adjusted spine positions
 
 cfg.junction_association_weight = 1 #1 #0.75 # 1 #0.2 #4 #0.3 #3 #0.5 # 0.25 # Weight of the the smoothing term when detecting topological junctions
-cfg.distance_falloff = 100 # Distance falloff term for exponential chamfer distance
+cfg.distance_falloff = 20 # Distance falloff term for exponential chamfer distance
 
 # branching curvature radius weights (Host, protruding)
 cfg.branching_junction_weights = [0.7, 0.3]

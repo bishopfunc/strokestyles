@@ -617,6 +617,15 @@ class StrokeGraph:
         n = candidate_nodes[0]
         return n
 
+    def get_stroke_paths_for_branches(self, Sd, branches):
+        ''' Get paths for connected components that contain the branches'''
+        segment_ids = set()
+        for branch in branches:
+            if BID(branch) in self.disqualified:
+                continue
+            segment_ids |= self.branch_to_segments[BID(branch)]
+        return self.get_stroke_paths_for_segments(Sd, segment_ids)
+
     def get_stroke_paths_for_segments(self, Sd, segment_ids):
         ''' Get paths for connected components that contain the segment ids'''
         segment_ids = set(segment_ids)

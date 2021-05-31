@@ -48,7 +48,7 @@ class Junction:
         self.status = 'ok'
         self.segment_ids = set()
         self.disqualified_ids = set()
-
+        self.branches = []
         self.alpha = [] # Good continuation values for topological junctions
         self._split_score = 1.
         self._width_disparity = 1.#!/usr/bin/env python
@@ -64,7 +64,7 @@ class Junction:
         # Get paths for segments
         imdraw = rast.create_image()
         paths = rast.Sd.paths
-        stroke_paths = paths.get_stroke_paths_for_segments(Sd, self.segment_ids)
+        stroke_paths = paths.get_stroke_paths_for_branches(Sd, self.branches) #self.segment_ids)
         for path in stroke_paths:
             rast.draw_path_segment(imdraw, path, output)
         # Draw disqualified segments
@@ -172,6 +172,7 @@ class NullJunction(Junction):
         I = np.argsort(branch_saliency)
         branches = [pie.incident_branches[i] for i in I]
         other_branches = branches[1:]  # [branches[i] for i in I[1:]]
+        self.branches = other_branches
 
         paths = Sd.paths.copy()
         segments = [paths.get_branch_segment(Sd, branch) for branch in branches]
@@ -197,6 +198,8 @@ class BluntTip(Junction):
         branches = [pie.incident_branches[i] for i in I]
         branch = branches[0]
         disqualified_branches = branches[1:]  # [branches[i] for i in I[1:]]
+
+        self.branches = [branch]
 
         paths = Sd.paths.copy()
 
@@ -268,6 +271,7 @@ class L_Junction(Junction):
         other_branches = [branch for branch in branches if fs.branch_key(branch) != fs.branch_key(root_branch)]
         branches = other_branches + [root_branch]
 
+        self.branches = other_branches
         self.branch = root_branch
         self.root_branch = root_branch
 
@@ -441,6 +445,7 @@ class Y_Junction_branching(Junction):
 
         self.branch = root_branch
         self.root_branch = root_branch
+        self.branches = branches
 
         paths = Sd.paths.copy()
 
@@ -466,6 +471,7 @@ class Y_Junction_branching(Junction):
         self.host_branches = [root_branch, other_branches[side]]
 
         protC = [c]
+
         host_seg, host_root, alpha1, _ = adjust_continuous_segments(Sd,
                                                                   other_segs[side], root_seg, protC, protC, #C
                                                                   consider_forks_l=consider_fork,
@@ -503,7 +509,7 @@ class Y_Junction_branching(Junction):
         else:
             self.segment_ids.add(paths.set_segment(protruding_seg))
 
-        self.alpha = [alpha1, alpha2]
+        self.alpha = [alpha1] #, alpha2] Old London A where adding second does not work
 
         return paths
 
@@ -530,13 +536,13 @@ class T_Junction(Junction):
         Sd = rast.Sd
         # Get paths for segments
         imdraw = rast.create_image()
-        protruding_paths  = paths.get_stroke_paths_for_segments(Sd, self.protruding_segments)
+        protruding_paths  = paths.get_stroke_paths_for_branches(Sd, [self.protruding_branch])
         for path in protruding_paths:
             rast.draw_path_segment(imdraw, path, output)
         # mask the protruding path (mask is created in parse)
         rast.draw_polygon(imdraw, self.mask, color=0)
         # host paths
-        host_paths  = paths.get_stroke_paths_for_segments(Sd, self.host_segments)
+        host_paths  = paths.get_stroke_paths_for_branches(Sd, self.host_branches)
         for path in host_paths:
             rast.draw_path_segment(imdraw, path, output)
         return np.array(imdraw[0]), host_paths + protruding_paths
@@ -553,6 +559,7 @@ class T_Junction(Junction):
         host_branches = [
             branch for branch in branches if fs.branch_key(branch) != fs.branch_key(protruding_branch)]
         branches = host_branches + [protruding_branch]
+        self.branches = branches
 
         self.host_branches = host_branches
         self.protruding_branch = protruding_branch
@@ -574,6 +581,7 @@ class T_Junction(Junction):
 
         if (not Sd.is_branch_protruding_from_crossing(host_branches[0]) and
             not Sd.is_branch_protruding_from_crossing(host_branches[1])):
+        # if True:
             self.host_segments = paths.connect_segments(host_l, host_r)
         else:
             paths.set_segment(host_l)
@@ -810,10 +818,14 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
     ligr, nonligr, pr, tr = Sd.paths.get_ligature_and_hermite_point(Sd, seg_right, C_right, consider_forks=consider_forks_r)
     output_tangents.append((tl, tr))
 
+
     full_ligatures[0] = len(nonligl) < 2
     full_ligatures[1] = len(nonligr) < 2
 
     branch_association = fs.hermite_association(Sd, pl, tl, pr, tr, geom.distance(pl, pr))
+
+    def debug_hermite_pair():
+        fs.debug_hermite_pair(Sd, ((pl, tl), (pr, tr)))
 
     if False: #concavity_tangents:
         if np.dot(tl, concavity_tangents[1]) > np.dot(tl, concavity_tangents[0]):
@@ -962,7 +974,7 @@ def adjust_incident_Y( Sd, seg_left, seg_right, C_left, C_right, end_radius=None
     else:
         #r = nonligl[0].r
         if ligl:
-            r = np.min([p.r for p in ligl]) # + [p.r for p in ligr])
+            r = np.min([p.r for p in ligl] + [p.r for p in ligr])
         else:
             r = nonligl[0].r
 
