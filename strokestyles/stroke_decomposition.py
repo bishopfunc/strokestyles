@@ -1457,7 +1457,8 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
         paths = jun.apply(Sd, pie, forkC, saliency, output=o)
 
         if paths is not None:
-            C = Sd.fork_concavities(fork) #forkC
+            C = forkC # Why would this be-> See College Semi condensed R why we need to consider disarded forks
+            # Sd.fork_concavities(fork) #forkC
             # mask_image = None
             pcover, pshape = compute_cover_and_shape_score(rast, jun, C, paths, mask_image=mask_image, output=o)
             psmoothness = jun.smoothness()
@@ -1820,6 +1821,7 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
                 #Sd.visited_concavities.add(b)
                 # Kegger M for examples where this useful, with respct to just ignoring split concavities
                 # (Nested elbow)
+                # brk()
                 discard_C |= get_locally_convex_concavities(Sd, splits[pair(a, b)])
                 #brk()
                 for key in keys:
