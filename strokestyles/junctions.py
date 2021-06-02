@@ -163,6 +163,9 @@ class Junction:
     def L_null_term(self, Sd, pie, c):
         return 1.
 
+def concavity_disk_radii(Sd, fork, c):
+    return Sd.features[c].r*3, Sd.disks[fork].r
+
 class NullJunction(Junction):
     def __init__(self):
         super().__init__('null')
@@ -189,8 +192,7 @@ class NullJunction(Junction):
         if c is None:
             return 1.
         fork = pie.fork
-        rf = Sd.disks[fork].r
-        rc = Sd.features[c].r
+        rc, rf = concavity_disk_radii(Sd, pie.fork, c)
         return rc / (rc + rf)
 
 class BluntTip(Junction):
@@ -413,8 +415,7 @@ class L_Junction(Junction):
         if c is None:
             return 1.
         fork = pie.fork
-        rf = Sd.disks[fork].r
-        rc = Sd.features[c].r
+        rc, rf = concavity_disk_radii(Sd, pie.fork, c)
         return 1. - rc / (rc + rf)
 
 
@@ -1066,7 +1067,7 @@ def adjust_incident_segment(Sd, seg, C, opposite_seg, split=None, end_radius=Non
     disks = Sd.MA.graph["disks"]
 
     # brk()
-    lig, nonlig, p, t = Sd.paths.get_ligature_and_hermite_point(Sd, seg, C)
+    lig, nonlig, pt, t = Sd.paths.get_ligature_and_hermite_point(Sd, seg, C)
     output_tangent.append(t)
 
     if not lig:
@@ -1078,7 +1079,7 @@ def adjust_incident_segment(Sd, seg, C, opposite_seg, split=None, end_radius=Non
 
     intersections = []
     for a, b in zip(opposite_seg, opposite_seg[1:]):
-        res, ins = geom.ray_segment_intersection(p, p - t * 10, a.p, b.p)
+        res, ins = geom.ray_segment_intersection(pt, pt - t * 10, a.p, b.p)
         if res:
             intersections.append(ins)
     # workaround, find closest line intersection
@@ -1090,7 +1091,7 @@ def adjust_incident_segment(Sd, seg, C, opposite_seg, split=None, end_radius=Non
         debug_print("No segment intersections, searching for closest line intersection")
         dists = []
         for a, b in zip(opposite_seg, opposite_seg[1:]):
-            res, ins = geom.ray_line_intersection(p, p - t * 10, a.p, b.p)
+            res, ins = geom.ray_line_intersection(pt, pt - t * 10, a.p, b.p)
             if res:
                 intersections.append(ins)
                 dists.append(geom.point_segment_distance(ins, a.p, b.p))
@@ -1101,10 +1102,22 @@ def adjust_incident_segment(Sd, seg, C, opposite_seg, split=None, end_radius=Non
     seg = copy.deepcopy(seg)
 
     if intersections:
-        d = [geom.distance(ins, p) for ins in intersections]
+        d = [geom.distance(ins, pt) for ins in intersections]
         ins = intersections[np.argmin(d)]
         r = nonlig[0].r
-        r = np.min([p.r for p in lig] + [r])
+
+        if seg[0].n==619:
+           brk()
+        pts = [p for p in lig] # + [nonlig[0]]
+        radii = [p.r for p in pts]
+        i = np.argmin(radii)
+        d1 = geom.distance(pt, pts[i].p)
+        d2 = geom.distance(pt, ins)
+        r = radii[-1] + (radii[i] - radii[-1])*(d2 / d1)
+
+        #r = np.min([p.r for p in lig] + [r])
+
+
         # if split is not None:
         #     ha, hb = split.hermite_pair_side
         #     a, b = split.C
@@ -1125,7 +1138,7 @@ def adjust_incident_segment(Sd, seg, C, opposite_seg, split=None, end_radius=Non
         Pgap = []
         Rgap = []
 
-    add_adjustment(output, lig, [], nonlig, [], [], (p,t), (seg[0].p, t), path, Pgap, Rgap)
+    add_adjustment(output, lig, [], nonlig, [], [], (pt, t), (seg[0].p, t), path, Pgap, Rgap)
 
     output['r'] = seg[0].r
 

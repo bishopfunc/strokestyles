@@ -112,8 +112,9 @@ def classify(J, i, j, priors):
     # Always valid terms
     pi *= J[i]['cover']
     pj *= J[j]['cover']
-    pi *= J[i]['shape']
-    pj *= J[j]['shape']
+    if is_topological(J[i]) and is_topological(J[j]):
+        pi *= J[i]['shape']
+        pj *= J[j]['shape']
     # Topological only terms
     if is_topological(J[i]) and is_topological(J[j]):
         pi *= concavity(J[i])
@@ -124,8 +125,9 @@ def classify(J, i, j, priors):
     if J[i]['kind'] == 'T' and J[j]['kind'] == 'T':
         pi *= J[i]['split_gc']
         pj *= J[j]['split_gc']
-    if ((J[i]['kind'] == 'L' and J[j]['kind'] == 'null') or
-        (J[j]['kind'] == 'L' and J[i]['kind'] == 'null')):
+
+    if ((J[i]['kind'] == 'elbow' and J[j]['kind'] == 'null') or
+        (J[j]['kind'] == 'elbow' and J[i]['kind'] == 'null')):
         pi *= J[i]['pLnull']
         pj *= J[j]['pLnull']
     return to_proba(pi, pj), to_proba(pj, pi)

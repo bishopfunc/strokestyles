@@ -1139,7 +1139,9 @@ def compute_shape_score(rast, im, segments_list, normals_list, C):
         for segments, normals, c in zip(segments_list, normals_list, C):
             template, dxt, dyt = template_coords_and_gradients(rast, segments, normals)
 
-            pi = imaging.exp_chamfer_score_2(dist, template, (max(7, rast.Sd.features[c].r*rast.scale))) #cfg.distance_falloff)
+            pi = imaging.exp_chamfer_score_2(dist, template, (max(1, rast.Sd.features[c].r*rast.scale))) #cfg.distance_falloff)
+            #pi = imaging.exp_chamfer_score_2(dist, template, (max(7, rast.Sd.features[c].r*rast.scale))) #cfg.distance_falloff)
+            #pi = imaging.exp_chamfer_score_2(dist, template, cfg.distance_falloff)
             #pi = imaging.exp_chamfer_score(dist, template, cfg.distance_falloff)
             if np.isnan(pi):
                 pi = 1.
@@ -1460,6 +1462,13 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
             C = forkC # Why would this be-> See College Semi condensed R why we need to consider disarded forks
             # Sd.fork_concavities(fork) #forkC
             # mask_image = None
+            # if o['kind'] == 'T':
+            #     i = pie.get_opposite_sector(jun.split.protruding)
+            #     C = [cc for cc in forkC if pie.is_feature_in_sector(cc, i)]
+            # elif o['kind'] == 'Y' or o['kind'] == 'elbow':
+            #     C = [c]
+            #     #C = [cc for cc in forkC if pie.is_feature_in_sector(cc, i)]
+
             pcover, pshape = compute_cover_and_shape_score(rast, jun, C, paths, mask_image=mask_image, output=o)
             psmoothness = jun.smoothness()
             pwidth = 1 #jun.width_disparity(Sd, pie)
@@ -1822,7 +1831,7 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
                 #Sd.visited_concavities.add(b)
                 # Kegger M for examples where this useful, with respct to just ignoring split concavities
                 # (Nested elbow)
-                # brk()
+                #brk()
                 discard_C |= get_locally_convex_concavities(Sd, splits[pair(a, b)])
                 #brk()
                 for key in keys:

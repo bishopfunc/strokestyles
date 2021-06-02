@@ -5,7 +5,12 @@
         "save_figures":false,
         "stop_at_junctions":false
     },
-
+    "items":[["Naftalene-Regular", "M"]],
+    "items":[["Impact", "M"]],
+    "items":[["Blackbird", "MN"]],
+    "items":[["College Semi condensed", "RB"]],
+    "items":[["Impact","Q"]],
+    "items":[["Un Yetgul", "MBRQ"]],
     "items":[
         ["Amador", "A"],
         ["Old London", "Z"],
@@ -34,12 +39,11 @@
         ["Ultra Regular", "R"]
     ],
     "itemzs":[["Kadwa Bold", "B"]],
-    "items":[["Naftalene-Regular", "M"]],
-    "items":[["Impact", "M"]],
-    "items":[["Blackbird", "MN"]],
-    "items":[["College Semi condensed", "RB"]],
-    "items":[["Impact","Q"]],
-    "items":[["Un Yetgul", "Q"]],
+    "itemsz":[["HWT Geometric", "B"]],
+    "itemsz":[["Kegger", "B"]],
+    "itemsz":[["College Semi condensed", "BR"]],
+    "items":[["Balloon D Extra Bold", "B"]],
+
     "font_params":{
     "Galahad Std":{
         "vma_thresh":4.0
