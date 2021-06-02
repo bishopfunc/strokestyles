@@ -50,8 +50,6 @@ class Junction:
         self.disqualified_ids = set()
         self.branches = []
         self.alpha = [] # Good continuation values for topological junctions
-        self._split_score = 1.
-        self._width_disparity = 1.#!/usr/bin/env python
 
     @staticmethod
     def is_feasible(**args):
@@ -154,13 +152,16 @@ class Junction:
             return np.mean(self.alpha)
         return 0
 
-    # T-junction specific
-    def width_disparity(self):
-        return self._width_disparity
+    # T-junction specific (overridden in T_Junction)
+    def width_disparity(self, Sd, pie):
+        return 1.
 
-    def split_score(self):
-        return self._split_score
+    def split_score(self, Sd, pie, significance):
+        return 1.
 
+    # This for L and null
+    def L_null_term(self, Sd, pie, c):
+        return 1.
 
 class NullJunction(Junction):
     def __init__(self):
@@ -183,6 +184,14 @@ class NullJunction(Junction):
         paths.disqualify_hierarchy(segments[0], self.disqualified_ids)
 
         return paths
+
+    def L_null_term(self, Sd, pie, c):
+        if c is None:
+            return 1.
+        fork = pie.fork
+        rf = Sd.disks[fork].r
+        rc = Sd.features[c].r
+        return rc / (rc + rf)
 
 class BluntTip(Junction):
     def __init__(self):
@@ -400,6 +409,14 @@ class L_Junction(Junction):
 
         return paths
 
+    def L_null_term(self, Sd, pie, c):
+        if c is None:
+            return 1.
+        fork = pie.fork
+        rf = Sd.disks[fork].r
+        rc = Sd.features[c].r
+        return 1. - rc / (rc + rf)
+
 
 class Y_Junction_branching(Junction):
     def __init__(self, side, c):
@@ -609,9 +626,21 @@ class T_Junction(Junction):
 
 
         self.alpha = [alpha]
-        self._width_disparity = r_factor
+        self.r_factor = r_factor
+
+        split_branch = split.protruding
         self._split_score = spl.split_score(Sd, split)
         return paths
+
+    def width_disparity(self, Sd, pie):
+        return self.r_factor
+
+    def split_score(self, Sd, pie, significance):
+        score = spl.split_score(Sd, self.split)
+        return score
+        # trying to get rid of shape here, but this won't be sufficient
+        # i = pie.get_opposite_sector(self.split.protruding)
+        # return score + np.exp(-significance[i])
 
 class Crossing(Junction):
     def __init__(self, forks, glue_nodes, C, branches, crossing_path, data):

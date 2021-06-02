@@ -288,6 +288,10 @@ class ForkPie:
         return B[0]
     #endf
 
+    def get_opposite_sector(self, branch):
+        return self.opposite_sectors[branch_key(branch)]
+    #endf
+
     def get_opposite_sector_angle(self, branch):
         return self.sector_angle[self.opposite_sectors[branch_key(branch)]]
     #endf

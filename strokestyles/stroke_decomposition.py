@@ -1367,24 +1367,24 @@ def concavity_histogram(Sd, pie, forkC): #, split_keys):
 
     fork = pie.fork
     forkp = disks[fork].center
-    significance = [concavity_significance(Sd, c, fork, forkp) for c in forkC]
+    csignificance = [concavity_significance(Sd, c, fork, forkp) for c in forkC]
     best_c = None
 
-    histogram = [0,0,0]
-
+    histogram = np.zeros(3)
+    significance = np.zeros(3)
     if forkC:
-        best_c = forkC[np.argmax(significance)]
+        best_c = forkC[np.argmax(csignificance)]
         C = set(forkC)
         for i in range(3):
             for c in C:
                 res = pie.is_feature_in_sector(c, i)
                 if res:
                     h = concavity_significance(Sd, c, fork, forkp)
-                    histogram[i] = max(h, histogram[i])
+                    significance[i] = max(h, significance[i])
 
-        histogram = np.array(histogram)/np.sum(histogram)
+        histogram = significance/np.sum(significance)
 
-    return histogram, best_c #, best_key
+    return histogram, significance, best_c #, best_key
 
 def guess_junction_config():
     '''
@@ -1419,7 +1419,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     # Make sure we don't modify the original stroke graph
     Sd.paths.lock()
 
-    histogram, c = concavity_histogram(Sd, pie, forkC) #, split_keys)
+    histogram, significance, c = concavity_histogram(Sd, pie, forkC) #, split_keys)
     splits = [Sd.splits[k] for k in split_keys]
 
     # Candidate junctions
@@ -1440,7 +1440,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     mask_image = rast.create_image()
     rast.draw_disks(mask_image, sum(pie.incident_branches, []))
     mask_image = np.array(mask_image[0])
-    mask_image = cv2.dilate(mask_image, imaging.kernel(), iterations=2)
+    mask_image = cv2.dilate(mask_image, imaging.kernel(), iterations=1)
 
     H = np.array(sorted(histogram)[::-1])
     # Histogram terms
@@ -1462,9 +1462,9 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
             # mask_image = None
             pcover, pshape = compute_cover_and_shape_score(rast, jun, C, paths, mask_image=mask_image, output=o)
             psmoothness = jun.smoothness()
-            pwidth = 1 #jun.width_disparity()
-            psplit = jun.split_score()
-
+            pwidth = 1 #jun.width_disparity(Sd, pie)
+            psplit = jun.split_score(Sd, pie, histogram)
+            pLnull = jun.L_null_term(Sd, pie, c)
             measures.append({'kind':jun.kind,
                   'cover':pcover,
                   'shape':pshape,
@@ -1472,7 +1472,8 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
                   'CY':CY,
                   'alpha':psmoothness,
                   'radius':pwidth,
-                  'split_gc':psplit})
+                  'split_gc':psplit,
+                  'pLnull':pLnull})
 
             # In case of ablation
             for k in measures[-1].keys():
@@ -1492,19 +1493,19 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
         #           'radius':-1,
         #           'split_gc':-1})
 
-    priors = [ 0.95, # null
-           1.,  # blunt
-           1., # Y
-           1.2, # L,
-           1.1 # T
-    ]
-
     # priors = [ 0.95, # null
     #        1.,  # blunt
     #        1., # Y
-    #        1.0, # L,
-    #        1.4, #35 # T
+    #        1.2, # L,
+    #        1.1 # T
     # ]
+
+    priors = [ 0.9, # null
+           1.,  # blunt
+           1., # Y
+           1.0, # L,
+           1.4, #35 # T
+    ]
 
     # sums = np.sum([m['shape'] for m in measures])
     # for m in measures:

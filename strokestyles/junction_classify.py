@@ -36,6 +36,12 @@ def morpho_classify(J, i, j, priors):
     pi = cover_i * shape_i * prior(J[i], priors)
     pj = cover_j * shape_j * prior(J[j], priors)
     return to_proba(pi, pj), to_proba(pj, pi)
+    return (to_proba(cover_i, cover_j) *
+            to_proba(shape_i, shape_j) *
+            prior(J[i], priors),
+            to_proba(cover_j, cover_i) *
+            to_proba(shape_j, shape_i) *
+            prior(J[j], priors))
 
     if pi > pj:
         return i, to_proba(pi, pj)
@@ -50,6 +56,16 @@ def topo_classify(J, i, j, priors):
     pi = trans_i * alpha_i * cover_i * shape_i * prior(J[i], priors)
     pj = trans_j * alpha_j * cover_j * shape_j * prior(J[j], priors)
     return to_proba(pi, pj), to_proba(pj, pi)
+    return (to_proba(cover_i, cover_j) *
+            to_proba(shape_i, shape_j) *
+            to_proba(trans_i, trans_j) *
+            to_proba(alpha_i, alpha_j) *
+            prior(J[i], priors),
+            to_proba(cover_j, cover_i) *
+            to_proba(shape_j, shape_i) *
+            to_proba(trans_j, trans_i) *
+            to_proba(alpha_j, alpha_i) *
+            prior(J[j], priors))
 
     if pi > pj:
         return i, to_proba(pi, pj)
@@ -67,6 +83,18 @@ def T_classify(J, i, j, priors):
     pi = trans_i * alpha_i * cover_i * shape_i * r_i * gt_i * prior(J[i], priors)
     pj = trans_j * alpha_j * cover_j * shape_j * r_j * gt_j * prior(J[j], priors)
     return to_proba(pi, pj), to_proba(pj, pi)
+    return (to_proba(cover_i, cover_j) *
+            to_proba(shape_i, shape_j) *
+            to_proba(trans_i, trans_j) *
+            to_proba(alpha_i, alpha_j) *
+            to_proba(gt_i, gt_j) *
+            prior(J[i], priors),
+            to_proba(cover_j, cover_i) *
+            to_proba(shape_j, shape_i) *
+            to_proba(trans_j, trans_i) *
+            to_proba(alpha_j, alpha_i) *
+            to_proba(gt_j, jt_i) *
+            prior(J[j], priors))
 
     if pi > pj:
         return i, to_proba(pi, pj)
@@ -78,6 +106,32 @@ def is_topological(J):
 
 
 def classify(J, i, j, priors):
+    pi = prior(J[i], priors)
+    pj = prior(J[j], priors)
+
+    # Always valid terms
+    pi *= J[i]['cover']
+    pj *= J[j]['cover']
+    pi *= J[i]['shape']
+    pj *= J[j]['shape']
+    # Topological only terms
+    if is_topological(J[i]) and is_topological(J[j]):
+        pi *= concavity(J[i])
+        pj *= concavity(J[j])
+        pi *= J[i]['alpha']
+        pj *= J[j]['alpha']
+    # T only
+    if J[i]['kind'] == 'T' and J[j]['kind'] == 'T':
+        pi *= J[i]['split_gc']
+        pj *= J[j]['split_gc']
+    if ((J[i]['kind'] == 'L' and J[j]['kind'] == 'null') or
+        (J[j]['kind'] == 'L' and J[i]['kind'] == 'null')):
+        pi *= J[i]['pLnull']
+        pj *= J[j]['pLnull']
+    return to_proba(pi, pj), to_proba(pj, pi)
+
+    if J[i]['kind'] == 'L' and J[j]['kind'] == 'null':
+        return
     if J[i]['kind'] == 'T' and J[j]['kind'] == 'T':
         return T_classify(J, i, j, priors)
     if is_topological(J[i]) and is_topological(J[j]):

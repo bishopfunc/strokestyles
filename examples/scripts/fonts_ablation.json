@@ -3,7 +3,7 @@
     "params":{
         "type":"ttf",
         "save_figures":false,
-        "gstart_from":"Impact"
+        "stop_at_junctions":false
     },
 
     "items":[
@@ -27,7 +27,6 @@
     ["Impact", "RMQN"],
     ["Amador", "AR"],
     ["Moderne Fraktur", "EF"],
-    ["HeavyHeap-Regular", "MR"],
     ["Orbe Pro", "R"],
     ["Ultra Regular", "AR"]
     ],
@@ -35,10 +34,12 @@
         ["Ultra Regular", "R"]
     ],
     "itemzs":[["Kadwa Bold", "B"]],
-    "itemsz":[["Impact", "R"]],
-    "items":[["Orbe Pro", "B"]],
-    "items":[["Eccentric", "R"]],
-
+    "items":[["Naftalene-Regular", "M"]],
+    "items":[["Impact", "M"]],
+    "items":[["Blackbird", "MN"]],
+    "items":[["College Semi condensed", "RB"]],
+    "items":[["Impact","Q"]],
+    "items":[["Un Yetgul", "Q"]],
     "font_params":{
     "Galahad Std":{
         "vma_thresh":4.0
