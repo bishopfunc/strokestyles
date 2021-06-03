@@ -1106,16 +1106,16 @@ def adjust_incident_segment(Sd, seg, C, opposite_seg, split=None, end_radius=Non
         ins = intersections[np.argmin(d)]
         r = nonlig[0].r
 
-        if seg[0].n==619:
-           brk()
-        pts = [p for p in lig] # + [nonlig[0]]
-        radii = [p.r for p in pts]
-        i = np.argmin(radii)
-        d1 = geom.distance(pt, pts[i].p)
-        d2 = geom.distance(pt, ins)
-        r = radii[-1] + (radii[i] - radii[-1])*(d2 / d1)
+        # if seg[0].n==619:
+        #    brk()
+        # pts = [p for p in lig] # + [nonlig[0]]
+        # radii = [p.r for p in pts]
+        # i = np.argmin(radii)
+        # d1 = geom.distance(pt, pts[i].p)
+        # d2 = geom.distance(pt, ins)
+        # r = radii[-1] + (radii[i] - radii[-1])*(d2 / d1)
 
-        #r = np.min([p.r for p in lig] + [r])
+        r = np.min([p.r for p in lig] + [r])
 
 
         # if split is not None:

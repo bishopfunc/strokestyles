@@ -150,7 +150,8 @@ if __name__ == '__main__':
              ['CT', 'CY']]
 
     #term_list = [[],['CT', 'CY']] # Impact R
-    term_list = [[]]# [['shape']] #['pLnull']] #['shape']] #, ['shape']] # College Semi condensed B R, Ultra Regular R
+    term_list = [['shape']] #['pLnull']] #['shape']] #, ['shape']] # College Semi condensed B R, Ultra Regular R
+    term_list = [[]]
     #term_list = [['split_gc']] # College Semi condensed B R
 
 

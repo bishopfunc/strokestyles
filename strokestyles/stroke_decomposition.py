@@ -1139,7 +1139,8 @@ def compute_shape_score(rast, im, segments_list, normals_list, C):
         for segments, normals, c in zip(segments_list, normals_list, C):
             template, dxt, dyt = template_coords_and_gradients(rast, segments, normals)
 
-            pi = imaging.exp_chamfer_score_2(dist, template, (max(1, rast.Sd.features[c].r*rast.scale))) #cfg.distance_falloff)
+            #pi = imaging.exp_chamfer_score_2(dist, template, (max(1, rast.Sd.features[c].r*rast.scale))) #cfg.distance_falloff)
+            pi = imaging.exp_chamfer_score_2(dist, template, 2 + rast.Sd.features[c].r*rast.scale) #cfg.distance_falloff)
             #pi = imaging.exp_chamfer_score_2(dist, template, (max(7, rast.Sd.features[c].r*rast.scale))) #cfg.distance_falloff)
             #pi = imaging.exp_chamfer_score_2(dist, template, cfg.distance_falloff)
             #pi = imaging.exp_chamfer_score(dist, template, cfg.distance_falloff)
