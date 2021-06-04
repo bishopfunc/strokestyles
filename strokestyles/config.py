@@ -27,8 +27,9 @@ cfg.tangent_sleeve_tolerance = 0.1 #3 # 0.15 #2
 cfg.casa_has_flexures = False
 
 # Stroke decomposition
-cfg.branch_saliency_thresh = 0.65 #7 #<- was 0.5
-cfg.branch_saliency_lambda = 0.5
+cfg.branch_saliency_thresh = 1.5 #0.65 #7 #<- was 0.5
+cfg.lower_branch_saliency_bound = cfg.branch_saliency_thresh #0.2 #5 #2 #1 #0.2 #2 #1 #2
+
 cfg.shortcut_weight = 2. #1. #1 #0.5 # 1 #2.
 cfg.locally_convex_thresh = 15 #15    # <- Degrees, allowed tolerance for bisectors in corner Gestalt comp. and local convexity pruning
 cfg.max_radius_multiplier = 4       # <- maximum allowed distance between forks to construct a split, as a multiple of max MA radius
@@ -52,7 +53,6 @@ cfg.concavity_simplex_alpha = 1.3 # Highest value for Dirichlet parameters
 #cfg.T_junction_saliency_thresh = 0.0 # Optional saliency threshold for T-junctions (DISABLED)
 cfg.branch_saliency_weight = 1 #0.75 # Test deprecated
 cfg.combined_alpha_func = np.min #np.mean #min does not work, see Kazuraki test chars
-cfg.lower_branch_saliency_bound = 0.2 #5 #2 #1 #0.2 #2 #1 #2
 
 # Data term
 cfg.junction_model = 'random_forest'

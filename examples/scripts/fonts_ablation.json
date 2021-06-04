@@ -40,9 +40,11 @@
     ],
     "itemzs":[["Kadwa Bold", "B"]],
     "itemsz":[["HWT Geometric", "B"]],
-    "itemsz":[["Kegger", "B"]],
     "itemsz":[["College Semi condensed", "BR"]],
-    "items":[["Balloon D Extra Bold", "B"]],
+    "itemsz":[["Balloon D Extra Bold", "B"]],
+    "itemsz":[["Regensburg Regular", "F"]],
+    "items":[["Kegger", "B"]],
+    "items":[["Impact", "QR"]],
 
     "font_params":{
     "Galahad Std":{

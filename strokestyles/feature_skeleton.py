@@ -635,18 +635,8 @@ def branch_saliency(
         avoid_nodes=avoid_nodes,
         avoid_edges=avoid_edges,
     )
-    vinv = 1.0  # inv_axis_speed_ratio(Sd, branch)
-    if vinv_in is not None:
-        vinv = vinv_in
-    beta = exp_rise_max(
-        s, cfg.branch_saliency_lambda * vinv
-    )  # *fs.radius_slope_measure(fskel_or_MA, branch)
-    if get_stickout:
-        return beta, s
-    return beta
+    return s
 #endf
-
-
 
 def shortest_path_safe(MA, a, b):
     try:

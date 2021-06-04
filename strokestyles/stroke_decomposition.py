@@ -171,65 +171,6 @@ def get_MA(fskel_or_MA):
 from scipy.special import erf
 
 
-def branch_saliency_segmentation(
-    Sd,
-    branch,
-    mu=None,
-    support=None,
-    debug_draw=False,
-    get_stickout=False,
-    vinv_in=None,
-    force_segmentation=False,
-):
-    # ##### NO SEGMENTATION SAL.
-    if not force_segmentation:
-        beta, s = fs.branch_saliency(
-            Sd, branch, get_stickout=True, debug_draw=debug_draw, vinv_in=vinv_in
-        )
-        if get_stickout:
-            return beta, s, False
-        return beta, False
-    # #####
-
-    features = Sd.fskel.features
-    fork = branch[-1]
-    avoid_nodes = set()
-    avoid_edges = set()
-    branchset = set(branch)
-    for jun in Sd.crossings:
-        if branch[-1] in jun.forks and not is_branch_crossing(Sd, branch[::-1]):
-            avoid_edges.add((branch[-2], branch[-1]))
-            break
-    if fork in Sd.junction_map:
-        for jun in Sd.junction_map[fork]:
-            if jun.kind == "T":  # is_t_type(jun):
-                pr = jun.protruding_branch
-                avoid_edges.add((pr[1], pr[0]))
-                avoid_edges.add((pr[0], pr[1]))
-
-        # if len(pr) < 3:
-
-        #     # a branch with 2 vertices is tricky, as setting the second vertex to avoid,
-        #     # will affect any branch incident to the same fork
-        #     avoid_nodes.add(pr[0]) # Japanese 3017: K
-        # else:
-        #     avoid_nodes.add(pr[1])
-    beta, s = fs.branch_saliency(
-        Sd,
-        branch,
-        support,
-        mu=mu,
-        debug_draw=debug_draw,
-        get_stickout=True,
-        avoid_nodes=avoid_nodes,
-        avoid_edges=avoid_edges,
-        vinv_in=vinv_in,
-    )
-    if get_stickout:
-        return beta, s, False
-    return beta, False
-
-
 
 
 
@@ -276,14 +217,9 @@ def debug_branch_saliency(Sd, branch, vinv=1, segmentation=False):
     P = branch_contour(branch, vpos)
     plut.stroke_poly(P, "r", closed=False, linewidth=2.0)
 
-    if segmentation:
-        beta, s, _ = branch_saliency_segmentation(
-            Sd, branch, debug_draw=True, get_stickout=True, vinv_in=vinv, force_segmentation=True
-        )
-    else:
-        beta, s = fs.branch_saliency(Sd, branch, debug_draw=True, get_stickout=True)
+    beta = fs.branch_saliency(Sd, branch, debug_draw=True)
 
-    plt.title("$\\beta=%.3f, s=%.3f$" % (beta, s))
+    plt.title("$\\beta=%.3f$" % (beta))
     plut.show()
 
 
@@ -1120,6 +1056,7 @@ def compute_shape_score(rast, im, segments_list, normals_list, C):
     '''
     edgemap = imaging.edges(im)
     dist, Id = imaging.distance_transform(edgemap)
+    dx, dy = imaging.normalized_gradients(~im)
 
     if False: #cfg.use_oriented_chamfer:
         dx, dy = imaging.normalized_gradients(~im)
@@ -1136,16 +1073,22 @@ def compute_shape_score(rast, im, segments_list, normals_list, C):
         # This one seems to work well with falloff = 100 (using quadratic chamfer)
         # Good tests are: Ultra Regular R, letter-B, k-example
         p = 1.
-        for segments, normals, c in zip(segments_list, normals_list, C):
+        radii = [rast.Sd.features[c].r for c in C]
+        radii = np.array(radii)/np.sum(radii)
+        for segments, normals, c, r in zip(segments_list, normals_list, C, radii):
             template, dxt, dyt = template_coords_and_gradients(rast, segments, normals)
 
             #pi = imaging.exp_chamfer_score_2(dist, template, (max(1, rast.Sd.features[c].r*rast.scale))) #cfg.distance_falloff)
-            pi = imaging.exp_chamfer_score_2(dist, template, 2 + rast.Sd.features[c].r*rast.scale) #cfg.distance_falloff)
+            #pi = imaging.exp_chamfer_score_2(dist, template, 2 + rast.Sd.features[c].r*rast.scale) #cfg.distance_falloff)
             #pi = imaging.exp_chamfer_score_2(dist, template, (max(7, rast.Sd.features[c].r*rast.scale))) #cfg.distance_falloff)
             #pi = imaging.exp_chamfer_score_2(dist, template, cfg.distance_falloff)
-            #pi = imaging.exp_chamfer_score(dist, template, cfg.distance_falloff)
+
+            # Multi-Scale Categorical Object Recognition Using Contour Fragments
+            d = imaging.oriented_chamfer_distance(dist, Id, dx, dy, template, dxt, dyt, 0.5, 20) #1 + rast.Sd.features[c].r*rast.scale)
+            pi = np.exp(-d/r)
             if np.isnan(pi):
                 pi = 1.
+
             p *= pi
     return p, dist
 
@@ -1474,7 +1417,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
             psmoothness = jun.smoothness()
             pwidth = 1 #jun.width_disparity(Sd, pie)
             psplit = jun.split_score(Sd, pie, histogram)
-            pLnull = jun.L_null_term(Sd, pie, c)
+            pLnull = 1 #jun.L_null_term(Sd, pie, c)
             measures.append({'kind':jun.kind,
                   'cover':pcover,
                   'shape':pshape,

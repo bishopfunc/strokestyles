@@ -47,7 +47,7 @@ def save_datastore(path):
 
 def run(remove_terms=[]):
     cfg = config.cfg
-    cfg.stop_at_junctions = True
+    # cfg.stop_at_junctions = True
     casa.cfg.feature_saliency_thresh = 0 #1e-20
     casa.cfg.max_radius_height_ratio = 0.15 #3
     cfg.join_elbows = False

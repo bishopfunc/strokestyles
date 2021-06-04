@@ -258,13 +258,20 @@ class L_Junction(Junction):
             #self.set_status('not aligned')
             return False
 
-        # # Lower saliency bound
-        # if saliency_below_lower_bound(branch_saliency):
-        #     #self.set_status('lower saliency bound')
-        #     return False
-
-        if Sd.features[c].r > pie.r:
+        # Lower saliency bound
+        if saliency_below_lower_bound([s for s, b in zip(branch_saliency, pie.incident_branches)
+                                       if fs.branch_key(b) != fs.branch_key(root)]):
+            #self.set_status('lower saliency bound')
             return False
+
+        # Curvature radius
+        rc = Sd.features[c].r
+        rf = Sd.disks[pie.fork].r
+        theta = Sd.fskel.feature_tangent_angle(c)
+        if rc > np.cos(theta/2)*rf:
+            return False
+        #if Sd.features[c].r > pie.r:
+        #    return False
         return True
 
     def apply(self, Sd, pie, C, branch_saliency, output={}):
@@ -751,17 +758,6 @@ def is_root_aligned(Sd, root_branch, forkC, c):
     d = fs.branch_protruding_direction(Sd, root_branch, [c])
     if abs(geom.angle_between(d, -Sd.fskel.feature_bisector(c))) > geom.radians(60):
         return False
-
-    # # Total turning angle
-    # fskel = Sd.fskel
-    # d = [-fskel.feature_bisector(c),
-    #       fskel.vpos[root_branch[0]] - fskel.feature_point(c),
-    #       fs.branch_protruding_direction(Sd, root_branch, forkC)]
-    # th = np.sum([geom.angle_between(d1, d2) for d1, d2 in zip(d, d[1:])])
-    # # if root_branch[0] == 1548:
-    # #     brk()
-    # if abs(th) > geom.radians(60):
-    #     return False
 
     return True
 

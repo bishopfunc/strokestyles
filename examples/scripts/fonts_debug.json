@@ -88,9 +88,8 @@
     "items":[["Old London", "A"]],
     "items":[["Adobe Kaiti Std R", "乱画涂鸦"]],
     "items":[["HeavyHeap-Regular", "MR"]],
-    "items":[["Impact", "R"]],
-    "items":[["Ultra Regular", "R"]],
     "items":[["College Semi condensed", "RB"]],
+    "items":[["Impact", "N"]],
 
     "c":["乱画涂 Impact Q is an example of how considering fork for ligature can break things",
          "Wander where is a counter-example sure there is one"],
