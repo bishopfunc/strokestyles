@@ -41,13 +41,13 @@
     "itemzs":[["Kadwa Bold", "B"]],
     "itemsz":[["Balloon D Extra Bold", "B"]],
     "itemsz":[["Regensburg Regular", "F"]],
-    "items":[["Kegger", "B"]],
     "items":[["Impact", "QR"]],
     "items":[["College Semi condensed", "B"], ["Impact", "N"]],
-    "items":[["College Semi condensed", "B"]],
     "items":[["Amador", "A"]],
     "items":[["HWT Geometric", "B"]],
     "items":[["HeavyHeap-Regular", "M"]],
+    "items":[["College Semi condensed", "B"]],
+    "items":[["Kegger", "B"]],
 
     "font_params":{
     "Galahad Std":{

@@ -268,7 +268,7 @@ class L_Junction(Junction):
         rc = Sd.features[c].r
         rf = Sd.disks[pie.fork].r
         theta = Sd.fskel.feature_tangent_angle(c)
-        if rc > np.cos(theta/2)*rf:
+        if rc > np.cos(theta/2)*(rf/2):
             return False
         #if Sd.features[c].r > pie.r:
         #    return False
