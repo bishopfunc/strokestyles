@@ -565,9 +565,13 @@ class StrokeGraph:
         # if not ligature_inds:
         #    ligature_inds, non_ligature_inds = ligature_and_non_ligature_segments(self.Sd, branch, C, consider_fork=True, get_indices=True)
 
+        # "College Semi condensed", "B"
         # if len(non_ligature_inds) < 2:
-        #     non_ligature_inds = list(range(len(branch)))
-        #     ligature_inds = []
+        #     non_ligature_inds = list(range(1, len(branch)))
+        #     ligature_inds = [0]
+        if len(ligature_inds) < 1:
+            non_ligature_inds = list(range(1, len(branch)))
+            ligature_inds = [0]
 
         if len(non_ligature_inds) <= 2:
             non_ligature_inds = [len(branch) - 1]  # list(range(1, len(branch)))

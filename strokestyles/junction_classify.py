@@ -121,6 +121,9 @@ def classify(J, i, j, priors):
         pj *= concavity(J[j])
         pi *= J[i]['alpha']
         pj *= J[j]['alpha']
+        pi *= J[i]['radius']
+        pj *= J[j]['radius']
+
     # T only
     if J[i]['kind'] == 'T' and J[j]['kind'] == 'T':
         pi *= J[i]['split_gc']

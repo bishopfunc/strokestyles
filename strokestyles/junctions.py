@@ -156,7 +156,7 @@ class Junction:
     def width_disparity(self, Sd, pie):
         return 1.
 
-    def split_score(self, Sd, pie, significance):
+    def split_score(self, Sd, pie, forkC):
         return 1.
 
     # This for L and null
@@ -497,7 +497,7 @@ class Y_Junction_branching(Junction):
 
         protC = [c]
 
-        host_seg, host_root, alpha1, _ = adjust_continuous_segments(Sd,
+        host_seg, host_root, alpha1, r_factor = adjust_continuous_segments(Sd,
                                                                   other_segs[side], root_seg, protC, protC, #C
                                                                   consider_forks_l=consider_fork,
                                                                   consider_forks_r=consider_fork,
@@ -535,17 +535,21 @@ class Y_Junction_branching(Junction):
             self.segment_ids.add(paths.set_segment(protruding_seg))
 
         self.alpha = [alpha1] #, alpha2] Old London A where adding second does not work
-
+        self.r_factor = r_factor
         return paths
+
+    def width_disparity(self, Sd, pie):
+        return self.r_factor
 
 
 class T_Junction(Junction):
-    def __init__(self, split):
+    def __init__(self, split, c):
         super().__init__('T')
         self.protruding_segments = set()
         self.host_segments = set()
         self.mask = None
         self.split = split
+        self.c = c
 
     @staticmethod
     def is_feasible(Sd, pie, C, c, branch_saliency):
@@ -597,9 +601,11 @@ class T_Junction(Junction):
         host_segs = segments[:2]
 
         C = set([a, b])
-
+        Cc = C
+        if not self.c in Cc:
+            Cc = set([])
         consider_fork = False # Old London S breaks with True, what is a good reason for F?
-        host_l, host_r, alpha, r_factor = adjust_continuous_segments(Sd, *host_segs, C, C,
+        host_l, host_r, alpha, r_factor = adjust_continuous_segments(Sd, *host_segs, Cc, Cc,
                                                        output=output,
                                                        consider_forks_l=consider_fork,
                                                        consider_forks_r=consider_fork)
@@ -643,9 +649,17 @@ class T_Junction(Junction):
     def width_disparity(self, Sd, pie):
         return self.r_factor
 
-    def split_score(self, Sd, pie, significance):
+    def split_score(self, Sd, pie, forkC): #significance):
         score = spl.split_score(Sd, self.split)
         return score
+
+        op = 0.
+        for c in forkC:
+            if pie.is_feature_in_opposite_sector(c, self.split.protruding):
+                op = fs.concavity_significance(Sd, c, spl.split_midpoint(Sd, *self.split.C))*20000 #Sd.disks[pie.fork].r**2
+                #brk()
+                break
+        return score * np.exp(-op)
         # trying to get rid of shape here, but this won't be sufficient
         # i = pie.get_opposite_sector(self.split.protruding)
         # return score + np.exp(-significance[i])

@@ -917,7 +917,7 @@ def get_prioritized_fork_data(Sd, H, visited):
             score += 100000
         else:
             if concavities[f]:
-                score *= np.max([concavity_significance(Sd, c, f, disks[f].center) for c in concavities[f]])
+                score *= np.max([fs.concavity_significance(Sd, c, disks[f].center) for c in concavities[f]])
                 score += 1000
                 #score += np.max([features[c].saliency for c in concavities[f]]) # concavity_significances[f])
                 #
@@ -1049,6 +1049,65 @@ def template_coords_and_gradients(rast, segments, normals):
             dyt[i,j] = d[1]
     return pmap, dxt, dyt
 
+def flatten_shape(S):
+    I = [0]
+    i = 0
+    for P in S:
+        i += P.shape[1]
+        I.append(i)
+    return np.hstack(S), I
+
+def unflatten_shape(P, I):
+    S = []
+    for a, b in zip(I, I[1:]):
+        S.append(P[:,a:b])
+    return S
+
+def to_cv(pts):
+    return pts.T.reshape((1,-1,2)).astype('float32') # Need float32 to get Cv to work
+
+def from_cv(pts):
+    return np.squeeze(pts).T
+
+def shape_context_distance(S1, S2,
+                           angular_bins=12,
+                           radial_bins=5,
+                           outer_radius=2.,
+                           inner_radius=0.2,
+                           rot_invariant=False):
+
+    #S2 = geom.affine_mul(geom.rect_in_rect_transform(geom.bounding_box(S2),
+    #                                                 geom.make_rect(0, 0, 512, 512)), S2)
+    #A = pre_align_transform(S1, S2) # The choice of initial transformation seems to be particularly important
+    #S1 = geom.affine_mul(A, S1)
+    S1 = [geom.uniform_sample(P, 3) for P in S1]
+    S2 = [geom.uniform_sample(P, 3) for P in S2]
+    P1, I1 = flatten_shape(S1)
+    P2, I2 = flatten_shape(S2)
+
+    sc = cv2.createShapeContextDistanceExtractor()
+    sc.setRotationInvariant(rot_invariant)
+    sc.setAngularBins(angular_bins)
+    sc.setRadialBins(radial_bins)
+    sc.setInnerRadius(inner_radius)
+    sc.setOuterRadius(outer_radius)
+    cost = cv2.createChiHistogramCostExtractor()
+    sc.setCostExtractor(cost)
+    sc.setImageAppearanceWeight(0.)
+    sc.setBendingEnergyWeight(0.)
+    sc.setIterations(1)
+    #print(sc.getBendingEnergyWeight())
+    #sc.setStdDev(std_dev) # For the above
+    #transformer = cv2.createThinPlateSplineShapeTransformer() #
+    #transformer = cv2.createAffineTransformer(False) # # createAffineTransformer(False) #cfg.shape_context_full_affine) # Full affine or not
+    #sc.setTransformAlgorithm(transformer)
+    dist = sc.computeDistance(to_cv(P1), to_cv(P2))
+    #pdb.set_trace()
+    #if get_transformed:
+    #    res, P1t = sc.getTransformAlgorithm().applyTransformation(to_cv(P1))
+    #    S1t = unflatten_shape(from_cv(P1t), I1)
+    #    return dist, S1t, S2
+    return dist
 
 def compute_shape_score(rast, im, segments_list, normals_list, C):
     ''' This is based on the conventional chamfer distance, but oriented chamfer distance should be better,
@@ -1058,6 +1117,8 @@ def compute_shape_score(rast, im, segments_list, normals_list, C):
     dist, Id = imaging.distance_transform(edgemap)
     dx, dy = imaging.normalized_gradients(~im)
 
+    S = imaging.find_contours(im)
+    #brk()
     if False: #cfg.use_oriented_chamfer:
         dx, dy = imaging.normalized_gradients(~im)
         d = imaging.oriented_chamfer_distance(dist, Id, dx, dy, template, dxt, dyt, 0.5, cfg.distance_falloff)
@@ -1075,7 +1136,11 @@ def compute_shape_score(rast, im, segments_list, normals_list, C):
         p = 1.
         radii = [rast.Sd.features[c].r for c in C]
         radii = np.array(radii)/np.sum(radii)
+        #brk()
         for segments, normals, c, r in zip(segments_list, normals_list, C, radii):
+            # template = [geom.affine_mul(rast.mat, seg) for seg in segments]
+            # d = shape_context_distance(S, template)
+
             template, dxt, dyt = template_coords_and_gradients(rast, segments, normals)
 
             #pi = imaging.exp_chamfer_score_2(dist, template, (max(1, rast.Sd.features[c].r*rast.scale))) #cfg.distance_falloff)
@@ -1084,12 +1149,14 @@ def compute_shape_score(rast, im, segments_list, normals_list, C):
             #pi = imaging.exp_chamfer_score_2(dist, template, cfg.distance_falloff)
 
             # Multi-Scale Categorical Object Recognition Using Contour Fragments
-            d = imaging.oriented_chamfer_distance(dist, Id, dx, dy, template, dxt, dyt, 0.5, 20) #1 + rast.Sd.features[c].r*rast.scale)
-            pi = np.exp(-d/r)
+            d = imaging.oriented_chamfer_distance(dist, Id, dx, dy, template, dxt, dyt, 0.5, 30) #1 + rast.Sd.features[c].r*rast.scale)
+            pi = 1-(d)*(1-r) #(1-d)* np.exp(-d*(1. - r))
+            #brk()
             if np.isnan(pi):
                 pi = 1.
 
             p *= pi
+        p=1
     return p, dist
 
 
@@ -1108,6 +1175,7 @@ def compute_cover_and_shape_score(rast, jun, C, paths, mask_image, output):
         outline.append(o)
         normals.append(n)
     if np.max(im2) > 0:
+
         score_shape, chamfer_im = compute_shape_score(rast, im2, outline, normals, C)
     else:
         score_shape = 0.
@@ -1223,7 +1291,7 @@ def debug_concavity_histogram(Sd, fork, forkC, split_keys, l=0, set_point=False,
             res = pie.is_feature_in_sector(c, sector)
             print(res)
             if res:
-                h = concavity_significance(Sd, c, fork, fskel.vpos[fork], lmult)
+                h = fs.concavity_significance(Sd, c, fskel.vpos[fork])
                 histogram[sector] = max(histogram[sector], h)
                 sectors[c] = sector
 
@@ -1283,26 +1351,6 @@ def concavity_significance_old(Sd, c, fork, center, lmult=1, p=None):
 
     return h/A #/(len(fskel.features[c].contact_inds))
 
-def concavity_significance(Sd, c, fork, center, lmult=1, p=None):
-    fskel = Sd.fskel
-    features = fskel.features
-    #L0 = fskel.disks[fork].r*2 #features[c].r
-    A = max(fskel.features[c].contact_length, 0) #**2 #fskel.ds) #
-    #A = max(fskel.features[c].r, fskel.ds) #
-    r = fskel.features[c].r #1 #np.exp(-fskel.features[c].r / Sd.concavity_radius_max)
-    p = fskel.feature_point(c)
-    h  = 0
-
-    for i in [fskel.features[c].i]: #fskel.features[c].contact_inds:
-        p = fskel.points[i]
-        b = fskel.feature_bisector(c)
-        d = geom.distance(center, p)
-        theta = abs(geom.angle_between(geom.normalize(center - p), -b))
-        #f = max(0, np.cos(theta))/(A*d)
-        f = np.cos(theta)/d # (r*d)
-        h += f/A #r #np.sqrt(r) #/A
-
-    return h #/A #/(len(fskel.features[c].contact_inds))
 
 def concavity_histogram(Sd, pie, forkC): #, split_keys):
     forkC = list(forkC)
@@ -1313,7 +1361,7 @@ def concavity_histogram(Sd, pie, forkC): #, split_keys):
 
     fork = pie.fork
     forkp = disks[fork].center
-    csignificance = [concavity_significance(Sd, c, fork, forkp) for c in forkC]
+    csignificance = [fs.concavity_significance(Sd, c, forkp) for c in forkC]
     best_c = None
 
     histogram = np.zeros(3)
@@ -1325,7 +1373,7 @@ def concavity_histogram(Sd, pie, forkC): #, split_keys):
             for c in C:
                 res = pie.is_feature_in_sector(c, i)
                 if res:
-                    h = concavity_significance(Sd, c, fork, forkp)
+                    h = fs.concavity_significance(Sd, c, forkp)
                     significance[i] = max(h, significance[i])
 
         histogram = significance/np.sum(significance)
@@ -1366,13 +1414,14 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     Sd.paths.lock()
 
     histogram, significance, c = concavity_histogram(Sd, pie, forkC) #, split_keys)
+    # split_keys = [k for k in split_keys if c in k]
     splits = [Sd.splits[k] for k in split_keys]
 
     # Candidate junctions
     J = []
     for split in splits:
         if jn.T_Junction.is_feasible(Sd, pie, forkC, c, saliency):
-            J.append(jn.T_Junction(split))
+            J.append(jn.T_Junction(split, c))
     if forkC:
         if jn.Y_Junction_branching.is_feasible(Sd, pie, forkC, c, saliency):
             J.append(jn.Y_Junction_branching(0, c))
@@ -1414,9 +1463,10 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
             #     #C = [cc for cc in forkC if pie.is_feature_in_sector(cc, i)]
 
             pcover, pshape = compute_cover_and_shape_score(rast, jun, C, paths, mask_image=mask_image, output=o)
+            pshape = 1.
             psmoothness = jun.smoothness()
-            pwidth = 1 #jun.width_disparity(Sd, pie)
-            psplit = jun.split_score(Sd, pie, histogram)
+            pwidth = jun.width_disparity(Sd, pie)
+            psplit = jun.split_score(Sd, pie, forkC) #histogram)
             pLnull = 1 #jun.L_null_term(Sd, pie, c)
             measures.append({'kind':jun.kind,
                   'cover':pcover,
@@ -1453,11 +1503,11 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     #        1.1 # T
     # ]
 
-    priors = [ 0.9, # null
+    priors = [ 0.95, # null
            1.,  # blunt
            1., # Y
            1.0, # L,
-           1.4, #35 # T
+           1.2, #35 # T
     ]
 
     # sums = np.sum([m['shape'] for m in measures])

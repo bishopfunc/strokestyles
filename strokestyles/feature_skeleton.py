@@ -638,6 +638,8 @@ def branch_saliency(
     return s
 #endf
 
+
+
 def shortest_path_safe(MA, a, b):
     try:
         path = nx.shortest_path(MA, a, b)
@@ -764,27 +766,48 @@ def debug_features(fskel, F=[]):
 # 88     8    8 88   8 88
 # 88   e 8    8 88   8 88
 # 88eee8 8eeee8 88   8 88eee
-
-def concavity_significance(fskel, c, fork, center, lmult=1, p=None):
+def concavity_significance(fskel, c, center):
+    if type(fskel) != FeatureSkeleton:
+        fskel = fskel.fskel
     features = fskel.features
     #L0 = fskel.disks[fork].r*2 #features[c].r
-    A = max(fskel.features[c].contact_length, fskel.ds)
+    A = max(fskel.features[c].contact_length, 0) #**2 #fskel.ds) #
+    #A = max(fskel.features[c].r, fskel.ds) #
+    r = fskel.features[c].r #1 #np.exp(-fskel.features[c].r / Sd.concavity_radius_max)
     p = fskel.feature_point(c)
     h  = 0
-    for i in fskel.features[c].contact_inds:
+
+    for i in [fskel.features[c].i]: #fskel.features[c].contact_inds: #
         p = fskel.points[i]
         b = fskel.feature_bisector(c)
         d = geom.distance(center, p)
         theta = abs(geom.angle_between(geom.normalize(center - p), -b))
         #f = max(0, np.cos(theta))/(A*d)
-        f = np.cos(theta)/(A*d)
-        h += f
+        f = np.cos(theta)/d # (r*d)
+        h += f/A #r #np.sqrt(r) #/A
+
+    return h #/A #/(len(fskel.features[c].contact_inds))
+
+# def concavity_significance(fskel, c, fork, center, lmult=1, p=None):
+#     features = fskel.features
+#     #L0 = fskel.disks[fork].r*2 #features[c].r
+#     A = max(fskel.features[c].contact_length, fskel.ds)
+#     p = fskel.feature_point(c)
+#     h  = 0
+#     for i in fskel.features[c].contact_inds:
+#         p = fskel.points[i]
+#         b = fskel.feature_bisector(c)
+#         d = geom.distance(center, p)
+#         theta = abs(geom.angle_between(geom.normalize(center - p), -b))
+#         #f = max(0, np.cos(theta))/(A*d)
+#         f = np.cos(theta)/(A*d)
+#         h += f
 
 
-    # Strain energy (potential) version
-    # f = max(0.0, np.dot(geom.normalize(center - p), -b))/A
-    # h = f * (max(0, L0-d) / L0)
-    return h #/(len(fskel.features[c].contact_inds))
+#     # Strain energy (potential) version
+#     # f = max(0.0, np.dot(geom.normalize(center - p), -b))/A
+#     # h = f * (max(0, L0-d) / L0)
+#     return h #/(len(fskel.features[c].contact_inds))
 
 class HasMA(object):
     @property
