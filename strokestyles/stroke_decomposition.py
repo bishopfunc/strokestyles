@@ -1420,7 +1420,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     # Candidate junctions
     J = []
     for split in splits:
-        if jn.T_Junction.is_feasible(Sd, pie, forkC, c, saliency):
+        if jn.T_Junction.is_feasible(Sd, pie, forkC, c, saliency, split):
             J.append(jn.T_Junction(split, c))
     if forkC:
         if jn.Y_Junction_branching.is_feasible(Sd, pie, forkC, c, saliency):
@@ -1441,6 +1441,13 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     # Histogram terms
     CT = 2*(H[1] - H[2])/(np.sum(H) + 1e-5)
     CY = (H[0] - H[1])/(np.sum(H) + 1e-5)
+
+    # HACK (need to sort out concavity assignment for this case)
+    for split in splits:
+        if spl.is_split_compound(split):
+            CT = 0.999
+            CY = 1. - CT
+            break
 
     measures = []
     stroke_graphs = []

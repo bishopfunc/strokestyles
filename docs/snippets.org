@@ -194,7 +194,7 @@ inputs = [('HWT Geometric', 'B'),
           ("Keep on Truckin'FW", 'A'),
           ("HeavyHeap-Regular", "M"),
           ("College Semi condensed", "R"),
-          ("Amador", "R"),
+          ("Amador", "A"),
           ("Un Yetgul", "R"),
           ("Times New Roman Bold", "R"),
           ("Orbe Pro", "B"),
@@ -209,7 +209,7 @@ inputs = [('HWT Geometric', 'B'),
 # fskel = fs.create_feature_skeleton(data_path("a-cursive.svg"))
 #fskel = fs.create_feature_skeleton(data_path("elbow-nested.svg"))
 #fskel = fs.create_feature_skeleton(data_path("a-times.svg"))
-fskel = fs.create_feature_skeleton((db, *inputs[-1])) #data_path("elbow-nested.svg"))
+fskel = fs.create_feature_skeleton((db, *inputs[2])) #data_path("elbow-nested.svg"))
 
 plut.figure(3, 3)
 fskel.draw_shape_and_skeleton()
@@ -219,9 +219,9 @@ plut.show(axis=True)
 
 #+RESULTS:
 :RESULTS:
-: Computing voronoi skeleton: elapsed time 164.597
-: Computing concavities and convexities: elapsed time 386.493
-[[file:./.ob-jupyter/0462dd919dd1a22b4cdbb34e3843532f8b5bb39f.png]]
+: Computing voronoi skeleton: elapsed time 270.537
+: Computing concavities and convexities: elapsed time 591.703
+[[file:./.ob-jupyter/70e18a8f2498ae73ab8a8aa13406e204482c9fbd.png]]
 :END:
 
 ** Stress field test (Von mises etc)
@@ -233,7 +233,7 @@ from strokestyles.disk_rasterizer import DiskRasterizer
 from itertools import combinations
 
 reload(geom)
-fork = 633 #1172
+fork = 1010 #1172
 disk = fskel.disks[fork]
 rect = geom.make_centered_rect(disk.center, np.ones(2)*disk.r*4.5)
 #rect = geom.make_rect(*rect)
@@ -314,6 +314,37 @@ def concavity_influencez(fskel, c, fork, center):
     # h = f * (max(0, L0-d) / L0)
     return h
 
+def concavity_influence_von(fskel, c, fork, center):
+    features = fskel.features
+    #L0 = fskel.disks[fork].r*2 #features[c].r
+    A = max(fskel.features[c].contact_length, fskel.ds)
+    #A = max(fskel.features[c].r, fskel.ds)
+
+    p = fskel.feature_point(c)
+    h  = 0
+    L0 = fskel.disks[fork].r
+    for i in features[c].contact_inds: #[:-1]:
+        p = fskel.points[i]
+        b = fskel.feature_bisector(c)
+        d = geom.distance(center, p)
+        theta = abs(geom.angle_between(geom.normalize(center - p), -b))
+        f = np.exp(0.5*(np.cos(theta)-1))/A #/A #/A
+        #f *= np.exp(1*(np.dot(*fskel.feature_tangents[c]))-1)
+        #h = f * np.exp(-0.5*(d/L0)**2)
+        # h = f * np.exp(-(d/L0)**2)
+        f *= np.exp(-d/(L0))
+
+        #f = max(0, np.cos(theta))/(A*d)
+        plut.draw_line(p, center, 'r')
+        #f = np.cos(theta)/(A*d)
+        h += f
+    #print(h)
+    # Strain energy (potential) version
+    # f = max(0.0, np.dot(geom.normalize(center - p), -b))/A
+    # h = f * (max(0, L0-d) / L0)
+    return h #/3 #/len(fskel.features[c].contact_inds)
+
+
 def pos(i, j):
     xy = geom.affine_mul(rast.inv_mat, np.array([j, i]))
     return xy
@@ -326,7 +357,7 @@ for c in C: #[C[1]]: #[C[2]]: #[C[0]]: #[C[0], C[2]]: #[1:]: #[:1]:
         for j in range(im.shape[1]):
             if im[i,j] < 0.1:
                 continue
-            w = concavity_influence(fskel, c, fork, pos(i, j))*1000
+            w = concavity_influence_von(fskel, c, fork, pos(i, j))*1000
             infl[i, j] += w
             pts[i*infl.shape[1]+j] = np.array([j, i])
 
@@ -354,13 +385,53 @@ plt.show()
 
 #+RESULTS:
 :RESULTS:
-: 4.4891045943497e-05
+: 5.3854540044145925e-09
 : 1.0
-[[file:./.ob-jupyter/fb6da88e54009832c7ca98141c54c0b6029596da.png]]
+[[file:./.ob-jupyter/7dae596ea9b706e056a02c4f12a41e221cd375fa.png]]
 :END:
 
 ** Simple Boussinesq-like approximation using fork center
+*** Derivation
+- Old school (FORTRAN implementation): https://core.ac.uk/download/pdf/4952999.pdf
+- For soil https://civiltoday.com/geotechnical-engineering/soil-mechanics/144-boussinesqs-equation
+
+Vertical stress
+$$
+\sigma_z = \frac{3Q}{2\pi z^2}\frac{1}{\left[ 1 + (r/z)^2\right]^{5/2}} = \frac{Q}{z^2}I_B
+$$
+
 #+BEGIN_SRC jupyter-python :session py
+from sympy import *
+init_printing()
+
+r, z, pi, Q, R, theta, theta_1, theta_2 = symbols('r z pi Q R theta theta_1 theta_2', real=True)
+def boussi(r, z):
+    return (((3*Q)/(2*pi*z**2)) *
+            (1/(1 + (r/z)**2)**(5/2)))
+def boussi_theta(theta):
+    z = R*cos(theta)
+    r = R*sin(theta)
+    return boussi(r, z)
+
+#boussi(r,z)
+simplify(boussi_theta(theta))
+#+END_SRC
+
+#+RESULTS:
+[[file:./.ob-jupyter/da64bd6ccf6512d189adcc0e94da59a99e8e8812.png]]
+
+#+BEGIN_SRC jupyter-python :session py
+plut.figure()
+#+END_SRC
+
+*** Approx
+#+BEGIN_SRC jupyter-python :session py
+import autograff.geom.clipper_wrap as clip
+
+fork = 1010 #1172
+disk = fskel.disks[fork]
+rect = geom.make_centered_rect(disk.center, np.ones(2)*disk.r*4.5)
+
 plut.figure(3, 3)
 fskel.draw_shape_and_skeleton()
 dd.draw_forks(fskel, [fork], draw_ids=False, fontsize=5)
@@ -369,6 +440,44 @@ pie = fs.ForkPie(fskel, fork)
 
 # rast.
 def boussinesq_influence(fskel, c, fork, center):
+    features = fskel.features
+    #L0 = fskel.disks[fork].r*2 #features[c].r
+    A = max(fskel.features[c].contact_length, fskel.ds) #
+    #A = features[c].r #
+    p = fskel.feature_point(c)
+    h  = 0
+    tans = fskel.feature_tangents[c]
+    normals = [geom.perp(tans[0]), -fskel.feature_bisector(c), geom.perp(tans[1])]
+    if np.dot(-normals[0], normals[1]) > np.dot(normals[0], normals[1]):
+        normals[0] = -normals[0]
+    if np.dot(-normals[2], normals[1]) > np.dot(normals[2], normals[1]):
+        normals[2] = -normals[2]
+    #normals = [-fskel.feature_bisector(c)]*3
+    inds = [fskel.features[c].contact_inds[0],
+                     fskel.features[c].i,
+                     fskel.features[c].contact_inds[-1]]
+    #inds = inds[1:-1]
+    #normals = normals[1:-1]
+    for i, n in zip(inds, normals):
+        p = fskel.points[i]
+        R = geom.distance(center, p)
+        theta = abs(geom.angle_between(geom.normalize(center - p), n))
+        ct = np.cos(theta)
+        #f = (3*abs(ct)**5)/(2*R**2*np.pi*ct**2)
+        f = np.cos(theta)/R #(A*d)
+        #fs.draw_tangent(p, n)
+        plut.draw_line(p, center, 'r')
+        #f = np.cos(theta)/(A*d)
+        h += f
+
+    h = 100*h/A
+    print(h)
+    # Strain energy (potential) version
+    # f = max(0.0, np.dot(geom.normalize(center - p), -b))/A
+    # h = f * (max(0, L0-d) / L0)
+    return h #100*h/A #/len(fskel.features[c].contact_inds)
+
+def boussinesq_influence_old(fskel, c, fork, center):
     features = fskel.features
     #L0 = fskel.disks[fork].r*2 #features[c].r
     A = max(fskel.features[c].contact_length, fskel.ds)
@@ -387,7 +496,43 @@ def boussinesq_influence(fskel, c, fork, center):
     # Strain energy (potential) version
     # f = max(0.0, np.dot(geom.normalize(center - p), -b))/A
     # h = f * (max(0, L0-d) / L0)
-    return h #/len(fskel.features[c].contact_inds)
+    return h/3 #/len(fskel.features[c].contact_inds)
+
+def boussinesq_influence(fskel, c, fork, center):
+    features = fskel.features
+    #L0 = fskel.disks[fork].r*2 #features[c].r
+    A = max(fskel.features[c].contact_length, fskel.ds)
+    #A = max(fskel.features[c].r, fskel.ds)
+
+    p = fskel.feature_point(c)
+    h  = 0
+    L0 = fskel.disks[fork].r
+    for i in [fskel.features[c].i]:
+    #for i in fskel.features[c].contact_inds: #[:-1]: #[fskel.features[c].i]:
+        p = fskel.points[i]
+        b = fskel.feature_bisector(c)
+        R = geom.distance(center, p)
+        theta = abs(geom.angle_between(geom.normalize(center - p), -b))
+        f = np.exp(0.5*(np.cos(theta)))/A #/A #/A
+        f *= np.exp(-R/(L0))
+
+        # f = np.cos(theta)
+        # ct = np.cos(theta)
+        # f = (3*abs(ct)**5)/(2*R**2*np.pi*ct**2)
+
+        #f *= np.exp(1*(np.dot(*fskel.feature_tangents[c]))-1)
+        #h = f * np.exp(-0.5*(d/L0)**2)
+        # h = f * np.exp(-(d/L0)**2)
+
+        #f = max(0, np.cos(theta))/(A*d)
+        plut.draw_line(p, center, 'r')
+        #f = np.cos(theta)/(A*d)
+        h += f #np.log(f)
+    print(h)
+    # Strain energy (potential) version
+    # f = max(0.0, np.dot(geom.normalize(center - p), -b))/A
+    # h = f * (max(0, L0-d) / L0)
+    return h #/3 #/len(fskel.features[c].contact_inds)
 
 #for i, P in enumerate(pie.sector_polygons):
 #    plut.fill_poly(P, plut.default_color(i), alpha=0.25)
@@ -412,7 +557,7 @@ for i in range(3):
     draw_sector(pie, i, histogram[i], 'k', alpha=0.5)
 plut.setup(axis_limits=rect)
 
-plut.fill_circle(fskel.vpos[fork], 5, 'k', zorder=1000)
+plut.fill_circle(fskel.vpos[fork], 2, 'k', zorder=1000)
 for c in C:
     plut.stroke_circle(fskel.features[c].center, fskel.features[c].r, 'r', linewidth=0.25, alpha=0.5)
     plut.stroke_poly(fskel.features[c].contact, 'k', closed=False, linewidth=2)
@@ -427,10 +572,11 @@ print(C)
 
 #+RESULTS:
 :RESULTS:
-: 0.0011310997096426927
-: 0.0005555742657856151
-[[file:./.ob-jupyter/c0751af53cf1f33a4d1a5ea0ed744e94c8da02b5.png]]
-: [8, 13]
+: 0.05307455090484921
+: 0.02893847831923356
+: 0.021161676855072184
+[[file:./.ob-jupyter/9c61cb5ff834e6817bda1523c9d0e1021c94c47d.png]]
+: [29, 21, 15]
 :END:
 
 ** Notes
@@ -2853,6 +2999,7 @@ plt.show()
 [[file:./.ob-jupyter/265e4edf0b4b6763a96e5884cdf373df2b635227.png]]
 
 * Hertz
+From "Hertzian Indentation Stress Field Equations"
 #+BEGIN_SRC jupyter-python :session py
 import matplotlib
 

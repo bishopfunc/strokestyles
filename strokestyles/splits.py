@@ -1115,7 +1115,7 @@ def compute_split(Sd, intersecting_branches, a, b):
     else:
         # The forks are the origins of the intersecting branches that are also in FC
         protruding = []
-
+        # brk()
         if len(intersecting_branches) < 2:
             return None
 
@@ -1152,9 +1152,9 @@ def compute_split(Sd, intersecting_branches, a, b):
         #         return None
         #     protruding.append(branch)
 
-        for fa, fb in combinations(FI, 2):
-            if not fs.disks_overlap(Sd, fa, fb):
-                return None
+        # for fa, fb in combinations(FI, 2):
+        #     if not fs.disks_overlap(Sd, fa, fb):
+        #         return None
 
         for f in FI:
             incident = fs.fork_incident_branches(Sd, f)
