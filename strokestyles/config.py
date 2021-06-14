@@ -122,7 +122,6 @@ def setup_cfg(args_cfg, json_input=None):
         # Read font list if present
         if 'input_path' in jdata:
             cfg.input_path = os.path.expanduser(jdata['input_path'])
-            
         if 'params' in jdata:
             setup_cfg_params(jdata['params'])
             # for key, val in jdata['params'].items():
@@ -141,11 +140,18 @@ def setup_cfg(args_cfg, json_input=None):
         if 'font_params' in jdata:
             cfg.font_params = jdata['font_params']
     else:
-        cfg.input_path = cfg.input
-        
+        path = os.path.expanduser(cfg.input)
+        cfg.save_figures = False
+        if '.svg' in path:
+            cfg.type = 'svg'
+            cfg.input_path = utils.dirname(path)
+            cfg.items = [utils.filename_without_ext(utils.filename(path))]
+
+
     if 'only' in cfg.__dict__ and cfg.only:
         cfg.items = [cfg.only]
     if 'with_chars' in cfg.__dict__ and cfg.with_chars:
         cfg.chars = cfg.with_chars
+
 #endf
 
