@@ -552,11 +552,12 @@ class T_Junction(Junction):
         self.c = c
 
     @staticmethod
-    def is_feasible(Sd, pie, C, c, branch_saliency):
+    def is_feasible(Sd, pie, C, c, branch_saliency, split):
         # Lower saliency bound
-        if saliency_below_lower_bound(branch_saliency):
-            #self.set_status('lower saliency bound')
-            return False
+        if not spl.is_split_compound(split):
+            if saliency_below_lower_bound(branch_saliency):
+                #self.set_status('lower saliency bound')
+                return False
 
         return True
 

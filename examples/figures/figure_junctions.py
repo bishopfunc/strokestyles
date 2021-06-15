@@ -39,7 +39,9 @@ for entry in entries:
     mfig.add_subplot()
     plt.title(entry['name'])
     Sd = sd.create_stroke_decomposition(data_path(entry['name']), label_junctions=False)
+    Sd.saving()
     entry['Sd_pre'] = copy.deepcopy(Sd)
+    Sd.loading()
     output = {}
     Sd.label_junctions(output=output)
     entry['Sd'] = Sd
@@ -56,12 +58,13 @@ reload(plut)
 reload(dp)
 from common import paper_figure_path
 
-keys_and_kinds = [[(frozenset([206, 522, 526, 923]), 'crossing'),(frozenset([874, 522, 526, 23]), 'crossing')],
-                  [(342, 't1')],
-                  [(417, 'y0')],
-                  [(217, 'elbow')],
-                  [(1588, 'blunt')],
-                  [(373, 'null'), (1187, 'null'), (1576, 'null')]]
+keys_and_kinds = [[(frozenset([447, 15, 245, 338]), 'crossing'),(frozenset([987, 15, 245, 1272]), 'crossing')]] #,
+
+                  # [(342, 't1')],
+                  # [(417, 'y0')],
+                  # [(217, 'elbow')],
+                  # [(1588, 'blunt')],
+                  # [(373, 'null'), (1187, 'null'), (1576, 'null')]]
 
 entry_boxes = {'crossing.svg':geom.make_rect(0,0,300,300),
                't.svg':geom.make_rect(0,0,300,300),
@@ -89,7 +92,7 @@ def junction_figure(aspect, entries, keys_and_kinds):
     gs = GridSpec(nrows*3, ncols)
     plut.figure_points(w, h)
     draw = dp.OutputDraw()
-    for k, entry in enumerate(entries):
+    for k, entry in enumerate(entries[:1]):
         i, j = ij(k)
         i = i*3
         ax = plt.subplot(gs[i+0, j])
@@ -119,12 +122,13 @@ def junction_figure(aspect, entries, keys_and_kinds):
     plt.tight_layout()
 
 junction_figure(0.4, entries[:3], keys_and_kinds[:3])
-plt.savefig(paper_figure_path('topological_junctions.pdf'), bbox_inches='tight', pad_inches=0)
+plt.savefig('crossing.pdf')
+# plt.savefig(paper_figure_path('topological_junctions.pdf'), bbox_inches='tight', pad_inches=0)
 plt.show()
 
-junction_figure(0.45, entries[3:], keys_and_kinds[3:])
-plt.savefig(paper_figure_path('morphological_junctions.pdf'), bbox_inches='tight', pad_inches=0) #bbox='tight')
-plt.show()
+# junction_figure(0.45, entries[3:], keys_and_kinds[3:])
+# # plt.savefig(paper_figure_path('morphological_junctions.pdf'), bbox_inches='tight', pad_inches=0) #bbox='tight')
+# plt.show()
 #%%
 
 #plt.switch_backend('TkCairo')

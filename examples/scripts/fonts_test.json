@@ -29,9 +29,9 @@
     ["Amador", "AR"],
     ["Moderne Fraktur", "EF"],
     ["HeavyHeap-Regular", "MR"],
-             ["Orbe Pro", "R"]
-    ["Ultra Regular", "AR"],
-            ],
+    ["Orbe Pro", "R"],
+    ["Ultra Regular", "AR"]
+    ],
     "font_params":{
     "Galahad Std":{
         "vma_thresh":4.0
