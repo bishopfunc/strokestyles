@@ -633,6 +633,8 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
 
 
         split_i, split_j = splits[si], splits[sj]
+        branch_i = split_i.protruding
+        branch_j = split_j.protruding
 
         crossing_output = {}
         multitraced_segments += create_crossing_path(Sd, split_i, split_j,

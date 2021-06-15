@@ -219,9 +219,9 @@ plut.show(axis=True)
 
 #+RESULTS:
 :RESULTS:
-: Computing voronoi skeleton: elapsed time 270.537
-: Computing concavities and convexities: elapsed time 591.703
-[[file:./.ob-jupyter/70e18a8f2498ae73ab8a8aa13406e204482c9fbd.png]]
+: Computing voronoi skeleton: elapsed time 313.866
+: Computing concavities and convexities: elapsed time 587.004
+[[file:./.ob-jupyter/3c6d273597aebde5a10b5f2e39f1bf10e80520b1.png]]
 :END:
 
 ** Stress field test (Von mises etc)
@@ -328,21 +328,21 @@ def concavity_influence_von(fskel, c, fork, center):
         b = fskel.feature_bisector(c)
         d = geom.distance(center, p)
         theta = abs(geom.angle_between(geom.normalize(center - p), -b))
-        f = np.exp(0.5*(np.cos(theta)-1))/A #/A #/A
+        #f = np.exp(0.5*(np.cos(theta)-1))/A #/A #/A
         #f *= np.exp(1*(np.dot(*fskel.feature_tangents[c]))-1)
         #h = f * np.exp(-0.5*(d/L0)**2)
         # h = f * np.exp(-(d/L0)**2)
-        f *= np.exp(-d/(L0))
+        #f *= np.exp(-d/(L0))
 
         #f = max(0, np.cos(theta))/(A*d)
         plut.draw_line(p, center, 'r')
-        #f = np.cos(theta)/(A*d)
+        f = max(np.cos(theta),0)**3/(A*d)
         h += f
     #print(h)
     # Strain energy (potential) version
     # f = max(0.0, np.dot(geom.normalize(center - p), -b))/A
     # h = f * (max(0, L0-d) / L0)
-    return h #/3 #/len(fskel.features[c].contact_inds)
+    return h/len(features[c].contact_inds) #/3 #/len(fskel.features[c].contact_inds)
 
 
 def pos(i, j):
@@ -357,7 +357,7 @@ for c in C: #[C[1]]: #[C[2]]: #[C[0]]: #[C[0], C[2]]: #[1:]: #[:1]:
         for j in range(im.shape[1]):
             if im[i,j] < 0.1:
                 continue
-            w = concavity_influence_von(fskel, c, fork, pos(i, j))*1000
+            w = concavity_influence_von(fskel, c, fork, pos(i, j))*10000
             infl[i, j] += w
             pts[i*infl.shape[1]+j] = np.array([j, i])
 
@@ -385,9 +385,9 @@ plt.show()
 
 #+RESULTS:
 :RESULTS:
-: 5.3854540044145925e-09
+: 4.1638490203461565e-09
 : 1.0
-[[file:./.ob-jupyter/7dae596ea9b706e056a02c4f12a41e221cd375fa.png]]
+[[file:./.ob-jupyter/bf649237a4c13e584c4a38651a62a946ce5bf652.png]]
 :END:
 
 ** Simple Boussinesq-like approximation using fork center
@@ -512,10 +512,14 @@ def boussinesq_influence(fskel, c, fork, center):
         p = fskel.points[i]
         b = fskel.feature_bisector(c)
         R = geom.distance(center, p)
+
         theta = abs(geom.angle_between(geom.normalize(center - p), -b))
+        z = R*np.cos(theta)
+
         f = np.exp(0.5*(np.cos(theta)))/A #/A #/A
         f *= np.exp(-R/(L0))
-
+        f = (np.cos(theta)**3+1)/(A*R)
+        f = (3*z**3) / (np.pi*2*R**2)
         # f = np.cos(theta)
         # ct = np.cos(theta)
         # f = (3*abs(ct)**5)/(2*R**2*np.pi*ct**2)
@@ -572,10 +576,10 @@ print(C)
 
 #+RESULTS:
 :RESULTS:
-: 0.05307455090484921
-: 0.02893847831923356
-: 0.021161676855072184
-[[file:./.ob-jupyter/9c61cb5ff834e6817bda1523c9d0e1021c94c47d.png]]
+: 0.0038651165974261767
+: 0.002020955438120971
+: 0.0014764714217734578
+[[file:./.ob-jupyter/3fd47eaf41eb426b357cfbb87210903c5cc23ec3.png]]
 : [29, 21, 15]
 :END:
 
