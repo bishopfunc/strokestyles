@@ -209,7 +209,7 @@ inputs = [('HWT Geometric', 'B'),
 # fskel = fs.create_feature_skeleton(data_path("a-cursive.svg"))
 #fskel = fs.create_feature_skeleton(data_path("elbow-nested.svg"))
 #fskel = fs.create_feature_skeleton(data_path("a-times.svg"))
-fskel = fs.create_feature_skeleton((db, *inputs[2])) #data_path("elbow-nested.svg"))
+fskel = fs.create_feature_skeleton((db, *inputs[-1])) #data_path("elbow-nested.svg"))
 
 plut.figure(3, 3)
 fskel.draw_shape_and_skeleton()
@@ -219,9 +219,9 @@ plut.show(axis=True)
 
 #+RESULTS:
 :RESULTS:
-: Computing voronoi skeleton: elapsed time 313.866
-: Computing concavities and convexities: elapsed time 587.004
-[[file:./.ob-jupyter/3c6d273597aebde5a10b5f2e39f1bf10e80520b1.png]]
+: Computing voronoi skeleton: elapsed time 207.438
+: Computing concavities and convexities: elapsed time 546.786
+[[file:./.ob-jupyter/77aa13fc5c5ca499faef165b3ba0ccf15751d4f3.png]]
 :END:
 
 ** Stress field test (Von mises etc)
@@ -424,11 +424,29 @@ simplify(boussi_theta(theta))
 plut.figure()
 #+END_SRC
 
+In practice we want to use the displacement (magnitude), taking into consideration a Poisson ratio of $0.5$ (incompressible material).
+
+#+BEGIN_SRC jupyter-python :session py
+from sympy import *
+init_printing()
+
+x, y, pi, R, theta, f, G = symbols('x y pi R theta f G', real=True)
+#x = sin(theta)
+#y = cos(theta)
+A = f #/ (4 * pi * G)
+ux = A * (x*y / R**3)
+uy = A * (y**2 / R**3 + 1/R)
+simplify(sqrt(ux**2 + uy**2))
+#+END_SRC
+
+#+RESULTS:
+[[file:./.ob-jupyter/5e52c7b4c8384a1e51e520a97879b7c4ba3775cd.png]]
+
 *** Approx
 #+BEGIN_SRC jupyter-python :session py
 import autograff.geom.clipper_wrap as clip
 
-fork = 1010 #1172
+fork = 439 #1172
 disk = fskel.disks[fork]
 rect = geom.make_centered_rect(disk.center, np.ones(2)*disk.r*4.5)
 
@@ -519,7 +537,14 @@ def boussinesq_influence(fskel, c, fork, center):
         f = np.exp(0.5*(np.cos(theta)))/A #/A #/A
         f *= np.exp(-R/(L0))
         f = (np.cos(theta)**3+1)/(A*R)
-        f = (3*z**3) / (np.pi*2*R**2)
+        f = 4 + (3*z**3) / (np.pi*2*R**2)
+
+        x = R*np.sin(theta)
+        y = R*np.cos(theta)
+        ro = np.sqrt(x**2 + y**2)
+        ux = 1./A * (x*y / ro**3)
+        uy = 1./A * (y**2/ro**3 + 1/ro)
+        f = np.sqrt(ux**2 + uy**2)
         # f = np.cos(theta)
         # ct = np.cos(theta)
         # f = (3*abs(ct)**5)/(2*R**2*np.pi*ct**2)
@@ -576,11 +601,9 @@ print(C)
 
 #+RESULTS:
 :RESULTS:
-: 0.0038651165974261767
-: 0.002020955438120971
-: 0.0014764714217734578
-[[file:./.ob-jupyter/3fd47eaf41eb426b357cfbb87210903c5cc23ec3.png]]
-: [29, 21, 15]
+: 0.002116432876220973
+[[file:./.ob-jupyter/971da3de75ae4cb0721474f8174ecefcb3e5e4f7.png]]
+: [2]
 :END:
 
 ** Notes
