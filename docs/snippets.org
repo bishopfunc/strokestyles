@@ -541,11 +541,17 @@ def boussinesq_influence(fskel, c, fork, center):
         x = R*np.sin(theta)
         y = R*np.cos(theta)
 
+        # Flamant
         v = 0.5
+        F = 1./A
+        L = L0*2
+        ux = F*((1-2*v)*(np.pi/2 +  np.arctan2(y,x)) + (x*y)/R**2)
+        uy = F*(-(1-v)*np.log((x**2 + y**2)/(L**2)) + y**2/R**2)
+        
         #ux = (1/A) * ((x*y) / R**3)
         #uy = (1/A) * ((y**2)/ R**3 + 1/R)
-        ux = (1./A) * (x*y/(R**3) - (1-2*v)*x/(R*(R+y)))
-        uy = (1./A) * (y**2/(R**3) + (2*(1-v))/R)
+        #ux = (1./A) * (x*y/(R**3) - (1-2*v)*x/(R*(R+y)))
+        #uy = (1./A) * (y**2/(R**3) + (2*(1-v))/R)
         f = np.sqrt(ux**2 + uy**2)
         # f = np.cos(theta)
         # ct = np.cos(theta)
@@ -605,10 +611,10 @@ print(C)
 #+RESULTS:
 :RESULTS:
 : 331.88172899086715
-: 0.00030926197610486964
+: 0.0007299321347722271
 : 271.1305225841052
-: 0.0005947980848102555
-[[file:./.ob-jupyter/ce1aa5a8425571d4efca449f9fdff1d4cd1bc60e.png]]
+: 0.0008935697706973445
+[[file:./.ob-jupyter/a306847785e66e00fcad7c965d96c9e3e1ba96d7.png]]
 : [0, 5]
 :END:
 

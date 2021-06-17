@@ -766,7 +766,7 @@ def debug_features(fskel, F=[]):
 # 88     8    8 88   8 88
 # 88   e 8    8 88   8 88
 # 88eee8 8eeee8 88   8 88eee
-def concavity_significance(fskel, c, center):
+def concavity_significance(fskel, c, fork, center):
     if type(fskel) != FeatureSkeleton:
         fskel = fskel.fskel
     features = fskel.features
@@ -775,6 +775,7 @@ def concavity_significance(fskel, c, center):
     #A = max(fskel.features[c].r, fskel.ds) #
     r = fskel.features[c].r #1 #np.exp(-fskel.features[c].r / Sd.concavity_radius_max)
     p = fskel.feature_point(c)
+    L0 = fskel.disks[fork].r
     h  = 0
 
     for i in [fskel.features[c].i]:
@@ -791,6 +792,14 @@ def concavity_significance(fskel, c, center):
         ro = np.sqrt(x**2 + y**2)
         ux = 1./A * (x*y / ro**3) # here v=0.5
         uy = 1./A * (y**2/ro**3 + 1/ro)
+
+        # Flamant
+        v = 0.5
+        F = 1./A
+        L = L0*2
+        ux = F*((1-2*v)*(np.pi/2 +  np.arctan2(y,x)) + (x*y)/R**2)
+        uy = F*(-(1-v)*np.log((x**2 + y**2)/(L**2)) + y**2/R**2)
+
         f = np.sqrt(ux**2 + uy**2)
         h += f
 
