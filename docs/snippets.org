@@ -198,6 +198,7 @@ inputs = [('HWT Geometric', 'B'),
           ("Un Yetgul", "R"),
           ("Times New Roman Bold", "R"),
           ("Orbe Pro", "B"),
+          ("Impact", "N"),
           ("Times New Roman Bold", "A")
           ]
 
@@ -209,7 +210,7 @@ inputs = [('HWT Geometric', 'B'),
 # fskel = fs.create_feature_skeleton(data_path("a-cursive.svg"))
 #fskel = fs.create_feature_skeleton(data_path("elbow-nested.svg"))
 #fskel = fs.create_feature_skeleton(data_path("a-times.svg"))
-fskel = fs.create_feature_skeleton((db, *inputs[-1])) #data_path("elbow-nested.svg"))
+fskel = fs.create_feature_skeleton((db, *inputs[-2])) #data_path("elbow-nested.svg"))
 
 plut.figure(3, 3)
 fskel.draw_shape_and_skeleton()
@@ -219,9 +220,9 @@ plut.show(axis=True)
 
 #+RESULTS:
 :RESULTS:
-: Computing voronoi skeleton: elapsed time 207.438
-: Computing concavities and convexities: elapsed time 546.786
-[[file:./.ob-jupyter/77aa13fc5c5ca499faef165b3ba0ccf15751d4f3.png]]
+: Computing voronoi skeleton: elapsed time 161.733
+: Computing concavities and convexities: elapsed time 363.850
+[[file:./.ob-jupyter/aff4391a19a11a81982e27ee3b056e60ca5e8325.png]]
 :END:
 
 ** Stress field test (Von mises etc)
@@ -233,7 +234,7 @@ from strokestyles.disk_rasterizer import DiskRasterizer
 from itertools import combinations
 
 reload(geom)
-fork = 1010 #1172
+fork = 354 #1172
 disk = fskel.disks[fork]
 rect = geom.make_centered_rect(disk.center, np.ones(2)*disk.r*4.5)
 #rect = geom.make_rect(*rect)
@@ -446,7 +447,7 @@ simplify(sqrt(ux**2 + uy**2))
 #+BEGIN_SRC jupyter-python :session py
 import autograff.geom.clipper_wrap as clip
 
-fork = 439 #1172
+fork = 354 #1172
 disk = fskel.disks[fork]
 rect = geom.make_centered_rect(disk.center, np.ones(2)*disk.r*4.5)
 
@@ -519,8 +520,9 @@ def boussinesq_influence_old(fskel, c, fork, center):
 def boussinesq_influence(fskel, c, fork, center):
     features = fskel.features
     #L0 = fskel.disks[fork].r*2 #features[c].r
-    A = max(fskel.features[c].contact_length, fskel.ds)
-    #A = max(fskel.features[c].r, fskel.ds)
+    #A = max(fskel.features[c].contact_length, fskel.ds*np.sqrt(2)) #fskel.ds*3)
+    #print('A:%.3f'%A)
+    A = max(fskel.features[c].r, fskel.ds)
 
     p = fskel.feature_point(c)
     h  = 0
@@ -531,19 +533,19 @@ def boussinesq_influence(fskel, c, fork, center):
         b = fskel.feature_bisector(c)
         R = geom.distance(center, p)
 
-        theta = abs(geom.angle_between(geom.normalize(center - p), -b))
-        z = R*np.cos(theta)
-
-        f = np.exp(0.5*(np.cos(theta)))/A #/A #/A
-        f *= np.exp(-R/(L0))
-        f = (np.cos(theta)**3+1)/(A*R)
-        f = 4 + (3*z**3) / (np.pi*2*R**2)
+        theta = geom.angle_between(geom.normalize(center - p), -b)
+        print(R) #geom.degrees(theta))
+        #f = np.exp(0.5*(np.cos(theta)))/A #/A #/A
+        #f *= np.exp(-R/(L0))
 
         x = R*np.sin(theta)
         y = R*np.cos(theta)
-        ro = np.sqrt(x**2 + y**2)
-        ux = 1./A * (x*y / ro**3)
-        uy = 1./A * (y**2/ro**3 + 1/ro)
+
+        v = 0.5
+        #ux = (1/A) * ((x*y) / R**3)
+        #uy = (1/A) * ((y**2)/ R**3 + 1/R)
+        ux = (1./A) * (x*y/(R**3) - (1-2*v)*x/(R*(R+y)))
+        uy = (1./A) * (y**2/(R**3) + (2*(1-v))/R)
         f = np.sqrt(ux**2 + uy**2)
         # f = np.cos(theta)
         # ct = np.cos(theta)
@@ -554,6 +556,7 @@ def boussinesq_influence(fskel, c, fork, center):
         # h = f * np.exp(-(d/L0)**2)
 
         #f = max(0, np.cos(theta))/(A*d)
+        plt.text(*p, '%.3f'%A)
         plut.draw_line(p, center, 'r')
         #f = np.cos(theta)/(A*d)
         h += f #np.log(f)
@@ -601,9 +604,12 @@ print(C)
 
 #+RESULTS:
 :RESULTS:
-: 0.002116432876220973
-[[file:./.ob-jupyter/971da3de75ae4cb0721474f8174ecefcb3e5e4f7.png]]
-: [2]
+: 331.88172899086715
+: 0.00030926197610486964
+: 271.1305225841052
+: 0.0005947980848102555
+[[file:./.ob-jupyter/ce1aa5a8425571d4efca449f9fdff1d4cd1bc60e.png]]
+: [0, 5]
 :END:
 
 ** Notes
