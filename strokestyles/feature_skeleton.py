@@ -766,48 +766,44 @@ def debug_features(fskel, F=[]):
 # 88     8    8 88   8 88
 # 88   e 8    8 88   8 88
 # 88eee8 8eeee8 88   8 88eee
-def concavity_significance(fskel, c, center):
+def concavity_significance(fskel, c, fork, center):
     if type(fskel) != FeatureSkeleton:
         fskel = fskel.fskel
     features = fskel.features
-    #L0 = fskel.disks[fork].r*2 #features[c].r
+
     A = max(fskel.features[c].contact_length, 0) #**2 #fskel.ds) #
     #A = max(fskel.features[c].r, fskel.ds) #
     r = fskel.features[c].r #1 #np.exp(-fskel.features[c].r / Sd.concavity_radius_max)
     p = fskel.feature_point(c)
+    L0 = fskel.disks[fork].r
     h  = 0
 
-    for i in [fskel.features[c].i]: #fskel.features[c].contact_inds: #
+    for i in [fskel.features[c].i]:
         p = fskel.points[i]
         b = fskel.feature_bisector(c)
-        d = geom.distance(center, p)
+
+        # Boussinesq-based displacement
+        # assuming an incompressible linear-elastic half-space
+        # See Harmon and Zorin (2013) Subspace Integration with Local Deformations
+        R = geom.distance(center, p)
         theta = abs(geom.angle_between(geom.normalize(center - p), -b))
-        #f = max(0, np.cos(theta))/(A*d)
-        f = np.cos(theta)/d # (r*d)
-        h += f/A #r #np.sqrt(r) #/A
+        x = R*np.sin(theta)
+        y = R*np.cos(theta)
+        ro = np.sqrt(x**2 + y**2)
+        ux = 1./A * (x*y / ro**3) # here v=0.5
+        uy = 1./A * (y**2/ro**3 + 1/ro)
 
-    return h #/A #/(len(fskel.features[c].contact_inds))
+        # Flamant
+        v = 0.5
+        F = 1./A
+        L = L0*2
+        ux = F*((1-2*v)*(np.pi/2 +  np.arctan2(y,x)) + (x*y)/R**2)
+        uy = F*(-(1-v)*np.log((x**2 + y**2)/(L**2)) + y**2/R**2)
 
-# def concavity_significance(fskel, c, fork, center, lmult=1, p=None):
-#     features = fskel.features
-#     #L0 = fskel.disks[fork].r*2 #features[c].r
-#     A = max(fskel.features[c].contact_length, fskel.ds)
-#     p = fskel.feature_point(c)
-#     h  = 0
-#     for i in fskel.features[c].contact_inds:
-#         p = fskel.points[i]
-#         b = fskel.feature_bisector(c)
-#         d = geom.distance(center, p)
-#         theta = abs(geom.angle_between(geom.normalize(center - p), -b))
-#         #f = max(0, np.cos(theta))/(A*d)
-#         f = np.cos(theta)/(A*d)
-#         h += f
+        f = np.sqrt(ux**2 + uy**2)
+        h += f
 
-
-#     # Strain energy (potential) version
-#     # f = max(0.0, np.dot(geom.normalize(center - p), -b))/A
-#     # h = f * (max(0, L0-d) / L0)
-#     return h #/(len(fskel.features[c].contact_inds))
+    return h
 
 class HasMA(object):
     @property

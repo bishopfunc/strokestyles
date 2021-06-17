@@ -4,10 +4,10 @@
     "type":"svg",
     "save_figures":false,
     "break_forks":[],
-    "stop_at_junctions":false
+    "stop_at_junctions":true
 
 },
-"items":["luminari_h"],
+"items":["illux-1"],
 "chars":"",
 "char_map":{
     "Hebrew Bold":"אבגדהוזחטיכלמנסעפצקרשת",
@@ -16,4 +16,5 @@
     "Std B":"未来を変えろ好きな言葉のカタチを造る"
 },
 "comments":["Use this for comments if necessary"]
+
 }

@@ -919,7 +919,7 @@ def get_prioritized_fork_data(Sd, H, visited):
             score += 100000
         else:
             if concavities[f]:
-                score *= np.max([fs.concavity_significance(Sd, c, disks[f].center) for c in concavities[f]])
+                score *= np.max([fs.concavity_significance(Sd, c, f, disks[f].center) for c in concavities[f]])
                 score += 1000
                 #score += np.max([features[c].saliency for c in concavities[f]]) # concavity_significances[f])
                 #
@@ -1293,7 +1293,7 @@ def debug_concavity_histogram(Sd, fork, forkC, split_keys, l=0, set_point=False,
             res = pie.is_feature_in_sector(c, sector)
             print(res)
             if res:
-                h = fs.concavity_significance(Sd, c, fskel.vpos[fork])
+                h = fs.concavity_significance(Sd, c, fork, fskel.vpos[fork])
                 histogram[sector] = max(histogram[sector], h)
                 sectors[c] = sector
 
@@ -1363,7 +1363,7 @@ def concavity_histogram(Sd, pie, forkC): #, split_keys):
 
     fork = pie.fork
     forkp = disks[fork].center
-    csignificance = [fs.concavity_significance(Sd, c, forkp) for c in forkC]
+    csignificance = [fs.concavity_significance(Sd, c, fork, forkp) for c in forkC]
     best_c = None
 
     histogram = np.zeros(3)
@@ -1375,7 +1375,7 @@ def concavity_histogram(Sd, pie, forkC): #, split_keys):
             for c in C:
                 res = pie.is_feature_in_sector(c, i)
                 if res:
-                    h = fs.concavity_significance(Sd, c, forkp)
+                    h = fs.concavity_significance(Sd, c, fork, forkp)
                     significance[i] = max(h, significance[i])
 
         histogram = significance/np.sum(significance)

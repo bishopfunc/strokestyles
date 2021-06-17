@@ -198,6 +198,7 @@ inputs = [('HWT Geometric', 'B'),
           ("Un Yetgul", "R"),
           ("Times New Roman Bold", "R"),
           ("Orbe Pro", "B"),
+          ("Impact", "N"),
           ("Times New Roman Bold", "A")
           ]
 
@@ -209,7 +210,7 @@ inputs = [('HWT Geometric', 'B'),
 # fskel = fs.create_feature_skeleton(data_path("a-cursive.svg"))
 #fskel = fs.create_feature_skeleton(data_path("elbow-nested.svg"))
 #fskel = fs.create_feature_skeleton(data_path("a-times.svg"))
-fskel = fs.create_feature_skeleton((db, *inputs[2])) #data_path("elbow-nested.svg"))
+fskel = fs.create_feature_skeleton((db, *inputs[-2])) #data_path("elbow-nested.svg"))
 
 plut.figure(3, 3)
 fskel.draw_shape_and_skeleton()
@@ -219,9 +220,9 @@ plut.show(axis=True)
 
 #+RESULTS:
 :RESULTS:
-: Computing voronoi skeleton: elapsed time 313.866
-: Computing concavities and convexities: elapsed time 587.004
-[[file:./.ob-jupyter/3c6d273597aebde5a10b5f2e39f1bf10e80520b1.png]]
+: Computing voronoi skeleton: elapsed time 161.733
+: Computing concavities and convexities: elapsed time 363.850
+[[file:./.ob-jupyter/aff4391a19a11a81982e27ee3b056e60ca5e8325.png]]
 :END:
 
 ** Stress field test (Von mises etc)
@@ -233,7 +234,7 @@ from strokestyles.disk_rasterizer import DiskRasterizer
 from itertools import combinations
 
 reload(geom)
-fork = 1010 #1172
+fork = 354 #1172
 disk = fskel.disks[fork]
 rect = geom.make_centered_rect(disk.center, np.ones(2)*disk.r*4.5)
 #rect = geom.make_rect(*rect)
@@ -424,11 +425,29 @@ simplify(boussi_theta(theta))
 plut.figure()
 #+END_SRC
 
+In practice we want to use the displacement (magnitude), taking into consideration a Poisson ratio of $0.5$ (incompressible material).
+
+#+BEGIN_SRC jupyter-python :session py
+from sympy import *
+init_printing()
+
+x, y, pi, R, theta, f, G = symbols('x y pi R theta f G', real=True)
+#x = sin(theta)
+#y = cos(theta)
+A = f #/ (4 * pi * G)
+ux = A * (x*y / R**3)
+uy = A * (y**2 / R**3 + 1/R)
+simplify(sqrt(ux**2 + uy**2))
+#+END_SRC
+
+#+RESULTS:
+[[file:./.ob-jupyter/5e52c7b4c8384a1e51e520a97879b7c4ba3775cd.png]]
+
 *** Approx
 #+BEGIN_SRC jupyter-python :session py
 import autograff.geom.clipper_wrap as clip
 
-fork = 1010 #1172
+fork = 354 #1172
 disk = fskel.disks[fork]
 rect = geom.make_centered_rect(disk.center, np.ones(2)*disk.r*4.5)
 
@@ -501,8 +520,9 @@ def boussinesq_influence_old(fskel, c, fork, center):
 def boussinesq_influence(fskel, c, fork, center):
     features = fskel.features
     #L0 = fskel.disks[fork].r*2 #features[c].r
-    A = max(fskel.features[c].contact_length, fskel.ds)
-    #A = max(fskel.features[c].r, fskel.ds)
+    #A = max(fskel.features[c].contact_length, fskel.ds*np.sqrt(2)) #fskel.ds*3)
+    #print('A:%.3f'%A)
+    A = max(fskel.features[c].r, fskel.ds)
 
     p = fskel.feature_point(c)
     h  = 0
@@ -513,13 +533,26 @@ def boussinesq_influence(fskel, c, fork, center):
         b = fskel.feature_bisector(c)
         R = geom.distance(center, p)
 
-        theta = abs(geom.angle_between(geom.normalize(center - p), -b))
-        z = R*np.cos(theta)
+        theta = geom.angle_between(geom.normalize(center - p), -b)
+        print(R) #geom.degrees(theta))
+        #f = np.exp(0.5*(np.cos(theta)))/A #/A #/A
+        #f *= np.exp(-R/(L0))
 
-        f = np.exp(0.5*(np.cos(theta)))/A #/A #/A
-        f *= np.exp(-R/(L0))
-        f = (np.cos(theta)**3+1)/(A*R)
-        f = (3*z**3) / (np.pi*2*R**2)
+        x = R*np.sin(theta)
+        y = R*np.cos(theta)
+
+        # Flamant
+        v = 0.5
+        F = 1./A
+        L = L0*2
+        ux = F*((1-2*v)*(np.pi/2 +  np.arctan2(y,x)) + (x*y)/R**2)
+        uy = F*(-(1-v)*np.log((x**2 + y**2)/(L**2)) + y**2/R**2)
+        
+        #ux = (1/A) * ((x*y) / R**3)
+        #uy = (1/A) * ((y**2)/ R**3 + 1/R)
+        #ux = (1./A) * (x*y/(R**3) - (1-2*v)*x/(R*(R+y)))
+        #uy = (1./A) * (y**2/(R**3) + (2*(1-v))/R)
+        f = np.sqrt(ux**2 + uy**2)
         # f = np.cos(theta)
         # ct = np.cos(theta)
         # f = (3*abs(ct)**5)/(2*R**2*np.pi*ct**2)
@@ -529,6 +562,7 @@ def boussinesq_influence(fskel, c, fork, center):
         # h = f * np.exp(-(d/L0)**2)
 
         #f = max(0, np.cos(theta))/(A*d)
+        plt.text(*p, '%.3f'%A)
         plut.draw_line(p, center, 'r')
         #f = np.cos(theta)/(A*d)
         h += f #np.log(f)
@@ -576,11 +610,12 @@ print(C)
 
 #+RESULTS:
 :RESULTS:
-: 0.0038651165974261767
-: 0.002020955438120971
-: 0.0014764714217734578
-[[file:./.ob-jupyter/3fd47eaf41eb426b357cfbb87210903c5cc23ec3.png]]
-: [29, 21, 15]
+: 331.88172899086715
+: 0.0007299321347722271
+: 271.1305225841052
+: 0.0008935697706973445
+[[file:./.ob-jupyter/a306847785e66e00fcad7c965d96c9e3e1ba96d7.png]]
+: [0, 5]
 :END:
 
 ** Notes
