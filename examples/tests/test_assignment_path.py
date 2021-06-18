@@ -47,7 +47,7 @@ inputs = [('HWT Geometric', 'B'),
           ("Times New Roman Bold", "X"),
           ]
 
-fskel = fs.create_feature_skeleton((db, *inputs[3]))
+fskel = fs.create_feature_skeleton((db, *inputs[2]))
 #fskel = fs.create_feature_skeleton(data_path('test_svgs/assignment-1.svg'))
 # fskel = fs.create_feature_skeleton(data_path('test_svgs/a-assignment-3.svg'))
 #fskel = fs.create_feature_skeleton(data_path('silhouettes/hand-1.svg'))
@@ -73,8 +73,8 @@ from autograff.graph import graph_branches
 import pdb
 brk = pdb.set_trace
 
-fork = 184  #280 #1054 #803 #46 #686 #803 #686 #387 #803 #390 #46 #335 #46 # 12
-sector = 1
+fork = 925  #280 #1054 #803 #46 #686 #803 #686 #387 #803 #390 #46 #335 #46 # 12
+sector = 0
 disk = fskel.disks[fork]
 rect = geom.make_centered_rect(disk.center-[100,0], np.ones(2)*disk.r*6)
 #rect = geom.make_rect(*rect)
@@ -274,13 +274,14 @@ if True: #for sector in [0]: #, 1, 2]: #range(3): #zzz in [0]: #sector in [secto
             bestc = None
             for c, seg in ligatures.items():
                 cpath, cseg, (a, b) = get_branch_path_and_reorient_ligature(fskel, seg, branch)
+                #brk()
                 if fs.branch_key(cpath) != bk:
                     continue
                 if first is None or b < first:
                     path = cpath
                     seg = cseg
                     inds = [a, b]
-                    first = len(cpath)
+                    first = b #len(cpath)
                     bestc = c
             if first is None:
                 continue
@@ -325,7 +326,6 @@ if True: #for sector in [0]: #, 1, 2]: #range(3): #zzz in [0]: #sector in [secto
                 if sf - rf <= se - re:
                     less = True
                     break
-            # brk()
 
             if less: #
                 sf = chord_length_between(L, 0, b)

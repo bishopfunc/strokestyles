@@ -1503,7 +1503,7 @@ class FeatureSkeleton(HasMA):
                         path = cpath
                         seg = cseg
                         inds = [a, b]
-                        first = len(cpath)
+                        first = b #len(cpath)
                         bestc = c
                 if first is None:
                     continue
