@@ -286,28 +286,37 @@ def flamant(F, L, x, y):
     R = np.sqrt(x**2 + y**2)
     #L = L0*2
     #mL = 20
-    #ux = F*((1-2*v)*(np.pi/2 +  np.arctan2(y,x)) + (x*y)/R**2)
-    ux = F*((1-2*v)*(np.pi/2 +  np.arctan(y/x)) + (x*y)/R**2)
+    ux = F*((1-2*v)*(np.pi/2 +  np.arctan2(y,x)) + (x*y)/R**2)
+    #ux = F*((1-2*v)*(np.pi/2 +  np.arctan(y/x)) + (x*y)/R**2)
     uy = F*(-(1-v)*np.log((x**2 + y**2)/(L**2)) + y**2/R**2)
     return ux, uy
 
+N = 100
+w = 10
+xx = np.concatenate([np.linspace(-w/2, 0, N//2), np.linspace(0, w/2, N//2)])
+yy = np.linspace(0.01, w, N)
+#zlist = np.linspace(1e-4, 3, N)
+field = np.zeros((N, N))
+for i,y in enumerate(yy):
+    for j,x in enumerate(xx):
+        ux, uy = flamant(10, 40, x, y)
+        n = np.sqrt(ux**2 + uy**2)
+        field[i,j] = uy #n #uy
+
 plut.figure(3, 3)
-x = np.concatenate([np.linspace(-10, 0, 100), np.linspace(0, 10, 100)])
+CS = plt.contourf(yy, xx, field, 30, cmap='turbo') #, colors='k')
+#x = np.concatenate([np.linspace(-10, 0, 100), np.linspace(0, 10, 100)])
 #x = np.linspace(-10, 10, 100)
-for y in [20]: #np.linspace(-10, 10, 100):
-    ux, uy = flamant(20, 20, x, y)
-    n = np.sqrt(ux**2 + uy**2)
-    plt.plot(x, n) #uy)
-    plt.plot(x, )
-plt.show()
+# for y in [20]: #np.linspace(-10, 10, 100):
+#     ux, uy = flamant(20, 20, x, y)
+#     n = np.sqrt(ux**2 + uy**2)
+#     plt.plot(x, n) #uy)
+#     plt.plot(x, )
+plut.show()
 #+END_SRC
 
 #+RESULTS:
-:RESULTS:
-: <ipython-input-12-a8452672889f>:7: RuntimeWarning: divide by zero encountered in true_divide
-:   ux = F*((1-2*v)*(np.pi/2 +  np.arctan(y/x)) + (x*y)/R**2)
-[[file:./.ob-jupyter/8dc75f47d9925306ef44898ecdfba0b250924f10.png]]
-:END:
+[[file:./.ob-jupyter/122388c662df0690a30e26b964c13694ecd76039.png]]
 
 #+BEGIN_SRC jupyter-python :session py
 plut.figure(3,3)
