@@ -760,19 +760,15 @@ def debug_features(fskel, F=[]):
 #endf
 
 
-# 8""""8 8"""88 8"""8  8""""
-# 8    " 8    8 8   8  8
-# 8e     8    8 8eee8e 8eeee
-# 88     8    8 88   8 88
-# 88   e 8    8 88   8 88
-# 88eee8 8eeee8 88   8 88eee
 def concavity_significance(fskel, c, fork, center):
+    ''' Computes the "significance" of a concavity based on the normal displacement at the fork, produced by
+    a force applied to the concavity extremum'''
     if type(fskel) != FeatureSkeleton:
         fskel = fskel.fskel
     features = fskel.features
 
-    A = max(fskel.features[c].contact_length, 0) #**2 #fskel.ds) #
-    #A = max(fskel.features[c].r, fskel.ds) #
+    #A = max(fskel.features[c].contact_length, 0) #**2 #fskel.ds) #
+    A = max(fskel.features[c].r, fskel.ds)**0.5 #
     r = fskel.features[c].r #1 #np.exp(-fskel.features[c].r / Sd.concavity_radius_max)
     p = fskel.feature_point(c)
     L0 = fskel.disks[fork].r
@@ -782,25 +778,24 @@ def concavity_significance(fskel, c, fork, center):
         p = fskel.points[i]
         b = fskel.feature_bisector(c)
 
-        # Boussinesq-based displacement
-        # assuming an incompressible linear-elastic half-space
-        # See Harmon and Zorin (2013) Subspace Integration with Local Deformations
         R = geom.distance(center, p)
         theta = abs(geom.angle_between(geom.normalize(center - p), -b))
         x = R*np.sin(theta)
         y = R*np.cos(theta)
-        ro = np.sqrt(x**2 + y**2)
-        ux = 1./A * (x*y / ro**3) # here v=0.5
-        uy = 1./A * (y**2/ro**3 + 1/ro)
+        # Boussinesq-based displacement (3d so not suitable)
+        # assuming an incompressible linear-elastic half-space
+        # See Harmon and Zorin (2013) Subspace Integration with Local Deformations
+        # ro = np.sqrt(x**2 + y**2)
+        # ux = 1./A * (x*y / ro**3) # here v=0.5
+        # uy = 1./A * (y**2/ro**3 + 1/ro)
 
         # Flamant
-        v = 0.5
+        v = 0.5 # Incompressible material
         F = 1./A
         L = L0*2
         ux = F*((1-2*v)*(np.pi/2 +  np.arctan2(y,x)) + (x*y)/R**2)
         uy = F*(-(1-v)*np.log((x**2 + y**2)/(L**2)) + y**2/R**2)
-
-        f = np.sqrt(ux**2 + uy**2)
+        f = uy #Using only normal component instead of magnitude: np.sqrt(ux**2 + uy**2)
         h += f
 
     return h
