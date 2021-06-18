@@ -47,9 +47,9 @@ def save_datastore(path):
 
 def run():
     cfg = config.cfg
-    # cfg.stop_at_junctions = True
+    cfg.stop_at_junctions = True
     casa.cfg.feature_saliency_thresh = 0 #1e-20
-    casa.cfg.max_radius_height_ratio = 0.15 #3
+    casa.cfg.max_radius_height_ratio = 0.3 #3
     cfg.join_elbows = True
 
     # cfg.start_from = "BSTHebrew" #InputSerif Light"
@@ -167,7 +167,7 @@ def run():
     # Kegger B - null, Kegger M - null, Impact M, HeavyHeap-Regular R is a mess
     #
     print("Running label junctions")
-    gp = GridPlot(iterator, junction_labelling, figsize=(1.5,1.5), max_cols=3)
+    gp = GridPlot(iterator, junction_labelling, figsize=(2.5,2.5), max_cols=3)
     save_path = ''
     if cfg.save_figures:
         save_path = img_output_dir
