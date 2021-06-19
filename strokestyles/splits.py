@@ -1126,12 +1126,14 @@ def compute_split(Sd, intersecting_branches, a, b):
         # intersecting branches should not share any common forks
         # Important to check this, see configurations like 33951 hanzi
         common_branch_ends = set()
-        # Find non-saleint branches incident to intersecting branch endpoints
-        # for br in intersecting_branches:
-        #     # No to intersecting branches should be incident
-        #     #if br[0] in common_branch_ends or br[-1] in common_branch_ends:
-        #     #    return None
-        #     #common_branch_ends |= set([br[0], br[-1]])
+        for br in intersecting_branches:
+            # No to intersecting branches should be incident
+            #if br[0] in common_branch_ends or br[-1] in common_branch_ends:
+            #    return None
+            for n in [br[0], br[-1]]:
+                if MA.degree(n) > 2:
+                    common_branch_ends.add(n)
+
         #     sal = 1000
         #     branch = None
         #     for end in [br[0], br[-1]]:
@@ -1156,23 +1158,94 @@ def compute_split(Sd, intersecting_branches, a, b):
         #     if not fs.disks_overlap(Sd, fa, fb):
         #         return None
 
-        for f in FI:
-            incident = fs.fork_incident_branches(Sd, f)
-            phidms = []
+        # There is no fork that has both concavities assigned to it
+        # and the link intersects two or more branches
+        # not sharing any endpoint. For each branch intersecting the split,
+        # we select the endpoint with the least salient branch incident to it.
 
-            for branch in incident:
-                dm = fs.branch_protruding_direction(
-                    Sd, branch, set([a, b]))
-                phidms.append(np.dot(flow_dir, dm))
 
-            i = np.argmax(phidms)
-            if phidms[i] <= 0: # all phi . dm must be positive
+        # %\daniel{Not sure how but here the fact that the branches must be non-salient got lost. I need to work on this, also because it was necessary to add another constraint to the code: The branches should not have contact with other concavities except for the two defining the link. }
+        # %\paul{We have not discussed concavities being assigned to branches, only to forks. And you need to give the criteria for case 2 in a way that makes it clear that it is mutually exclusive to case 1}
+        # We consider the forks $\forki{i}$ %$F_{B}$
+        # at the endpoints of the intersecting branches and find the branch $\branch_{i}$ with maximum projection
+        # $\pdotf(\branch_{i},\forki{i},\C)$ among branches incident to each fork.
+        # %in $(F_{i} \cup F_{j}) \cap F_{B}$.
+        # %\paul{Next line, should it be $\fork_{i}$?}\daniel{yes, and $\C$}
+        # If (i) all the projections $\pdotf(b_{i},\forki{i},\C)$ are positive,
+        # (ii) all the branches $\branch_{i}$ are non-salient, (iii) none of the branches share a fork, and (iv) each branch $\branch_{i}$ has ribs terminating in only one concavity in $\C$, this
+        # results in a special configuration we call a \textit{compound link}.
+
+        # The split intersects two branches that are incident to two different forks, and
+        # each the split concavities are each assigned to the
+        # assigned
+        # For each branch intersecting the split, find the least
+        has_non_salient = False
+
+        for branch in intersecting_branches:
+            endforks = [n for n in [branch[0], branch[-1]] if (MA.degree(n) > 2 and
+                                                               np.any([fs.point_in_disk(Sd.fskel,
+                                                                                        Sd.disks[n].center,
+                                                                                        f) for f in FC]))]
+
+            if not endforks:
+                continue
+            incident = []
+
+            for f in endforks:
+                for br in fs.fork_incident_branches(Sd, f):
+                    if (br[0] in common_branch_ends) and (br[-1] in common_branch_ends):
+                        continue
+                    incident.append(br)
+
+            #brk()
+            if not incident:
                 return None
-            protruding.append(incident[i])
-        # selected branches should not share a vertex
+
+            projs = []
+            for br in incident:
+                #beta = fs.branch_saliency(Sd, br)
+                #saliency.append(beta)
+                dm = fs.branch_protruding_direction(Sd, br, set([a, b]))
+                projs.append(np.dot(flow_dir, dm))
+
+            # Find largest projection branch
+            i = np.argmax(projs)
+            if projs[i] <= 0:
+                return None
+
+            br = incident[i]
+
+            beta = fs.branch_saliency(Sd, br)
+            if beta < cfg.branch_saliency_thresh:
+                has_non_salient = True
+
+            protruding.append(br)
+
+
+        # at least one protruding branch should be non-salient
+        if not has_non_salient:
+            return None
+
+        # for f in FI:
+        #     incident = fs.fork_incident_branches(Sd, f)
+        #     phidms = []
+
+        #     for branch in incident:
+        #         dm = fs.branch_protruding_direction(
+        #             Sd, branch, set([a, b]))
+        #         phidms.append(np.dot(flow_dir, dm))
+
+        #     i = np.argmax(phidms)
+        #     if phidms[i] <= 0: # all phi . dm must be positive
+        #         return None
+        #     protruding.append(incident[i])
+
+        # # selected branches should not share a vertex (e.g. Adobe Kaiti Std R: 法)
         ins = set.intersection(*[set(b) for b in protruding])
         if ins:
             return None
+        # brk()
+
         # # all branches must be non-salient
         # saliency = np.array([fs.branch_saliency(Sd, branch) for branch in protruding])
         # if np.any(saliency > cfg.branch_saliency_thresh):
@@ -1180,7 +1253,7 @@ def compute_split(Sd, intersecting_branches, a, b):
         # Don't accept split if any selected branch has a rib terminating in a concavity that is not the split's concavity
         for br in protruding:
             Cb = fskel.branch_concavities(br)
-            if Cb - set([a,b]):
+            if Cb - set([a, b]):
                 return None
         # select arbitrary branch
         protruding_branch = protruding[0]

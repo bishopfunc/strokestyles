@@ -207,7 +207,7 @@ inputs = [('HWT Geometric', 'B'),
 # fskel = fs.create_feature_skeleton(data_path("a-cursive.svg"))
 #fskel = fs.create_feature_skeleton(data_path("elbow-nested.svg"))
 #fskel = fs.create_feature_skeleton(data_path("a-times.svg"))
-fskel = fs.create_feature_skeleton((db, *inputs[2])) #data_path("elbow-nested.svg"))
+fskel = fs.create_feature_skeleton((db, *inputs[-1])) #data_path("elbow-nested.svg"))
 
 plut.figure(3, 3)
 fskel.draw_shape_and_skeleton()
@@ -217,9 +217,9 @@ plut.show(axis=True)
 
 #+RESULTS:
 :RESULTS:
-: Computing voronoi skeleton: elapsed time 286.208
-: Computing concavities and convexities: elapsed time 629.499
-[[file:./.ob-jupyter/2e80a99ee01962fc23d74b4df7e77cd110a1868f.png]]
+: Computing voronoi skeleton: elapsed time 283.607
+: Computing concavities and convexities: elapsed time 1753.058
+[[file:./.ob-jupyter/208e8ea56022260e65d277fe0a9ed9bc50fb4283.png]]
 :END:
 
 ** Simple Flamant and Boussinesq-like approximation using fork center
@@ -335,7 +335,7 @@ plt.show()
 #+BEGIN_SRC jupyter-python :session py
 import autograff.geom.clipper_wrap as clip
 
-fork = 194 #354 #1172
+fork = 424 #354 #1172
 disk = fskel.disks[fork]
 rect = geom.make_centered_rect(disk.center, np.ones(2)*disk.r*4.5)
 
@@ -350,7 +350,7 @@ def flamant_influence(fskel, c, fork, center):
     #L0 = fskel.disks[fork].r*2 #features[c].r
     #A = max(fskel.features[c].contact_length, fskel.ds*np.sqrt(2)) #fskel.ds*3)
     #print('A:%.3f'%A)
-    A = max(fskel.features[c].r, fskel.ds)**0.5
+    A = max(fskel.features[c].r, fskel.ds) #**0.5
 
     p = fskel.feature_point(c)
     h  = 0
@@ -438,14 +438,14 @@ print(C)
 
 #+RESULTS:
 :RESULTS:
-: 38.54729230993545
-: 0.5184308560941503
-: 43.81338038403168
-: 0.21769497745748656
-: 52.35662516273334
-: 0.1921953414255927
-[[file:./.ob-jupyter/9aeed0a1c57093a6aa9a2d7f9a502cb1578ac3ec.png]]
-: [29, 21, 15]
+: 125.42382002972792
+: 0.05013017257313773
+: 108.20145780044041
+: 0.09027308425707771
+: 106.30648965639332
+: 0.2150708243330626
+[[file:./.ob-jupyter/02b7d7828d646aee66222836631e4fe7f90f2db5.png]]
+: [8, 11, 4]
 :END:
 *** Backups
 #+BEGIN_SRC jupyter-python :session py

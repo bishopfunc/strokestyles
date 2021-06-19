@@ -27,7 +27,7 @@ cfg.tangent_sleeve_tolerance = 0.1 #3 # 0.15 #2
 cfg.casa_has_flexures = False
 
 # Stroke decomposition
-cfg.branch_saliency_thresh = 1.8 #0.65 #7 #<- was 0.5
+cfg.branch_saliency_thresh = 1.6 #0.65 #7 #<- was 0.5
 cfg.lower_branch_saliency_bound = cfg.branch_saliency_thresh #0.2 #5 #2 #1 #0.2 #2 #1 #2
 
 cfg.shortcut_weight = 2. #1. #1 #0.5 # 1 #2.

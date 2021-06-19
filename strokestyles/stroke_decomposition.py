@@ -847,8 +847,9 @@ def get_prioritized_fork_data(Sd, H, visited):
 
     for a, b in H.edges():
         split = splits[pair(a, b)]
-        if split.fork in fork_rec:
-            split_keys[split.fork].append(pair(a, b))
+        for branch in split.branches:
+            if branch[0] in fork_rec:
+                split_keys[branch[0]].append(pair(a, b))
 
     for f in forks:
         if split_keys[f]:
@@ -935,7 +936,6 @@ def get_prioritized_fork_data(Sd, H, visited):
         # score += np.sum(branch_saliencies[f])
         # score += np.sum([features[c].saliency for c in concavities[f]]) # concavity_significances[f])
         # scores.append(score)
-
     fork = forks[np.argmax(scores)]
 
     return {
@@ -1440,9 +1440,23 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     mask_image = cv2.dilate(mask_image, imaging.kernel(), iterations=1)
 
     H = np.array(sorted(histogram)[::-1])
+    # # Histogram terms
+    # CT = 2*(H[1] - H[2])/(np.sum(H) + 1e-5)
+    # CY = (H[0] - H[1])/(np.sum(H) + 1e-5)
+    # H = np.array(sorted(histogram)[::-1])
+    # #H = np.array(sorted(significance)[::-1])
     # Histogram terms
-    CT = 2*(H[1] - H[2])/(np.sum(H) + 1e-5)
-    CY = (H[0] - H[1])/(np.sum(H) + 1e-5)
+    sigma = 1e-5 #0.1
+    CY = (H[0] - H[1])/np.sqrt(np.sum(H) + sigma)
+    CT = 2*(H[1] - H[2])/np.sqrt(np.sum(H) + sigma)
+    CY = (H[0] - H[1])/(np.sum(H) + sigma)
+    CT = 2*(H[1] - H[2])/(np.sum(H) + sigma)
+    # CT = 1. - CY
+
+
+    #CB = 3*(H[2])/np.sqrt(np.sum(H) + sigma)
+    CY = CY + 1 #0.25 # CB
+    CT = CT + 1 #0.5 #CB
 
     # HACK (need to sort out concavity assignment for this case)
     for split in splits:
@@ -1807,13 +1821,9 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
         #a, b = keys[np.argmax(split_saliencies)]c
         #with perf_timer('Testing junctions:') as tt:
         output['junctions'][fork] = {}
-        candidate_split  = []
-        if keys:
-            candidate_split = [keys[np.argmax(split_saliencies)]]
-        candidate_split = keys
         # [pair(a,b)]
         jun = detect_other_junction(
-                rast, fork, pie, branch_saliencies, c, forkC, candidate_split, add_junction, output=output['junctions'][fork]
+                rast, fork, pie, branch_saliencies, c, forkC, keys, add_junction, output=output['junctions'][fork]
                 )
 
         discard_C = set()
@@ -1856,8 +1866,9 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
         for n in discard_C:
             remove_node_safe(H, n)
 
+        #brk()
         parsed_forks.add(fork)
-        parsed_forks = parsed_forks | Sd.paths.disqualified_nodes
+        #parsed_forks = parsed_forks | Sd.paths.disqualified_nodes
 
     Sd.paths.discard_glue_paths(Sd)
     return set()
@@ -1889,6 +1900,8 @@ class Collapsed:
         self.collapsed_disqualified = {}
         # "Extra" non-salient branches disqualified by compound splits
         self.split_extra = set()
+        # Branches associated with compound splits
+        self.compound_branches = set()
 
         self.collapsed_incident = {}
 
@@ -1945,6 +1958,7 @@ class Collapsed:
         ids = set()
         for branch in split.branches:
             ids |= Sd.paths.get_segment_id_hierarchy(Sd, Sd.paths.get_branch_segment(Sd, branch))
+
         tip, r = jn.get_tip_and_radius(Sd, protruding_seg[0].p, ids)
 
         protruding_seg[-1].p = tip
@@ -1954,6 +1968,10 @@ class Collapsed:
 
         # Disqualify
         Sd.paths.disqualify(Sd, protruding_seg, disqualified_branches, keep=[split.protruding[0]])
+
+        # Store branches associated with split
+        for branch in split.branches:
+            self.compound_branches.add(fs.branch_key(branch))
 
 
     def get_fork_group(self, fork):

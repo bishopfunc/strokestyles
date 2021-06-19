@@ -47,7 +47,7 @@ def save_datastore(path):
 
 def run():
     cfg = config.cfg
-    cfg.stop_at_junctions = False
+    # cfg.stop_at_junctions = True
     casa.cfg.feature_saliency_thresh = 0 #1e-20
     cfg.join_elbows = True
 
@@ -175,12 +175,13 @@ def run():
 if __name__ == '__main__':
     # global_args.parse('./hanzi_debug_test.json')
     # global_args.parse('./hanzi_train.json')
-    # global_args.parse('./svg_test.json')
-    global_args.parse('./fonts_debug.json')
+    #global_args.parse('./svg_test.json')
+    # global_args.parse('./svg_test_local.json')
+    # global_args.parse('./fonts_debug.json')
     # global_args.parse('./fonts_train.json')
     # global_args.parse('./fonts.json')
     # global_args.parse('./silhouettes.json')
-    # global_args.parse('./fonts_test.json')
+    global_args.parse('./fonts_test.json')
 
 
     run()

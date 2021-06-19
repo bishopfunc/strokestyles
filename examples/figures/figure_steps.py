@@ -38,16 +38,40 @@ sd.cfg.distance_falloff = 100
 save_steps = []
 # Sd = sd.create_stroke_decomposition((db, 'Ultra Regular', 'R'), save_steps=save_steps)
 #Sd = sd.create_stroke_decomposition((db, 'Impact', 'A'), save_steps=save_steps)
-Sd = sd.create_stroke_decomposition(data_path('test_svgs/a-assignment-1.svg'), save_steps=save_steps)
-# Sd = sd.create_stroke_decomposition(data_path('test_svgs/k-example.svg'), save_steps=save_steps)
-# Sd = sd.create_stroke_decomposition(data_path('test_svgs/Atest3.svg'), save_steps=save_steps)
+#Sd = sd.create_stroke_decomposition(data_path('test_svgs/a-assignment-1.svg'), save_steps=save_steps)
+#Sd = sd.create_stroke_decomposition(data_path('test_svgs/k-example.svg'), save_steps=save_steps)
+#Sd = sd.create_stroke_decomposition(data_path('test_svgs/A-bold-1.svg'), save_steps=save_steps)
+Sd = sd.create_stroke_decomposition(data_path('test_svgs/A-bold-5.svg'), save_steps=save_steps)
 #Sd = sd.create_stroke_decomposition(data_path('test_svgs/fixed-corner-2.svg'), save_steps=save_steps) # Misdetected elbow
 #
 # Sd = sd.create_stroke_decomposition(data_path('silhouettes/letter-B.svg'), save_steps=save_steps) # Misdetected elbow
 print('done')
 #%%
 
-def draw_paths(self, Sd, linewidth=1.0, alpha=0.8, smooth=0, path_smooth=None, ioffset=0, color=None):
+def branch_contour_and_node_pos(Sd, branch):
+    P = fs.branch_contour(branch, Sd.vpos)
+    f = geom.chord_interpolation(P)
+    return P, f(0.5)
+
+def draw_arc(a, b, theta):
+    arc = geom.arc_points(a, b, theta)
+    plut.stroke_poly(arc, 'r', linewidth=0.5, closed=False)
+
+def draw_stroke_graph(self, Sd):
+    G = self.G
+    sid_pos = {}
+    for sid in G.nodes():
+        bid = self.segment_to_branch[sid]
+        branch = Sd.fskel.bid_to_branch[bid]
+        P, p = branch_contour_and_node_pos(Sd, branch)
+        sid_pos[sid] = p
+        plut.stroke_poly(P, np.ones(3)*0.5, closed=False, linewidth=0.25)
+        plut.fill_circle(p, 15, 'k')
+
+    for a, b in G.edges():
+        draw_arc(sid_pos[a], sid_pos[b], -1.5)
+
+def draw_paths(self, Sd, linewidth=1.0, alpha=0.8, smooth=0, path_smooth=None, ioffset=0, color=None, fill=True):
     from strokestyles.disk_rasterizer import DiskRasterizer
     import strokestyles.stroke_graph as sg
     rast = DiskRasterizer(Sd, raster_size=1024)
@@ -68,14 +92,16 @@ def draw_paths(self, Sd, linewidth=1.0, alpha=0.8, smooth=0, path_smooth=None, i
         Ps = []
         lclr = 'k'
 
-        for segs in pieces:
+
+        for i, segs in enumerate(pieces):
             if sg.segment_to_bid(segs[0]) in self.grouped:
                 a = 0.7
                 lclr = 'w'
                 clr = 'k'
                 lw = 1
             else:
-                a = alpha
+                a = 0.2 #alpha
+                clr = 'k'
                 lw = 0.5
                 #clr = plut.defualt_color(i)
             # clr = plut.default_color(k)
@@ -98,28 +124,35 @@ def draw_paths(self, Sd, linewidth=1.0, alpha=0.8, smooth=0, path_smooth=None, i
                 # ctrs = [geom.uniform_sample_spline(P, self.Sd.ds, smooth_k=smooth) for P in ctrs]
             plut.fill_shape(ctrs, clr, alpha=a)
             #plut.stroke_shape(ctrs, 'k', linewidth=0.25)
+        
         plut.stroke_shape(
             Ps, lclr, closed=False, linewidth=lw
         ) #np.array(clr) * 0.5
 
-mfig = plut.MultiFigure()
-mfig.begin(max_cols=8, size=(1,1.5))
-for i in [0, 1, 2, 3, -1]:
+steps = [0, 1, 2, 3, -1]
+gs = GridSpec(2, len(steps))
+plut.figure_points(237, 100)
+s = 0.95
+for i in steps: # [-3,-2,-1]: #[0, 1, 2, 3, -1]:
     step = save_steps[i]
-    mfig.add_subplot()
+    plt.subplot(gs[0, i])
     plut.stroke_shape(Sd.shape, 'k', alpha=0.5, linewidth=0.25)
+    #draw_paths(step, Sd, alpha=a, linewidth=3.0, path_smooth=2, fill=False)
+    draw_stroke_graph(step, Sd)
+
+    plut.setup(axis_limits=geom.scale_rect(Sd.rect, s))
     a = 0.2
     if i==0:
         a = 0.4
-    if i==0:
-        draw_paths(step, Sd, alpha=a, linewidth=1.0, path_smooth=2) #, color='k') #plut.colors.cyan)
-    else:
-        #plut.fill_shape(Sd.shape, [0.2, 0.7, 1.]) #plut.colors.cyan) #, alpha=0.25, linewidth=0.5)
-        draw_paths(step, Sd, alpha=a, linewidth=1.0, path_smooth=2) #, color='k') #plut.colors.cyan)
-    plut.setup(axis_limits=geom.scale_rect(Sd.rect, 0.86))
+    
+    plt.subplot(gs[1, i])
+    plut.stroke_shape(Sd.shape, 'k', alpha=0.5, linewidth=0.25)
+    draw_paths(step, Sd, alpha=a, linewidth=1.0, path_smooth=2) #, color='k') #plut.colors.cyan)
+    plut.setup(axis_limits=geom.scale_rect(Sd.rect, s))
 #Sd.paths.draw_paths(Sd, alpha=0.5, linewidth=0.5, path_smooth=2)
 ##dd.draw_forks(fskel, [], draw_ids=True, fontsize=5, offset=[10, 0])
-mfig.end('k_steps.pdf') #padding=-0.1)
+plt.show()
+#mfig.end('k_steps.pdf') #padding=-0.1)
 
 
 #%%
