@@ -41,7 +41,7 @@ save_steps = []
 #Sd = sd.create_stroke_decomposition(data_path('test_svgs/a-assignment-1.svg'), save_steps=save_steps)
 #Sd = sd.create_stroke_decomposition(data_path('test_svgs/k-example.svg'), save_steps=save_steps)
 #Sd = sd.create_stroke_decomposition(data_path('test_svgs/A-bold-1.svg'), save_steps=save_steps)
-Sd = sd.create_stroke_decomposition(data_path('test_svgs/A-bold-5.svg'), save_steps=save_steps)
+Sd = sd.create_stroke_decomposition(data_path('test_svgs/A-bold-6.svg'), save_steps=save_steps)
 #Sd = sd.create_stroke_decomposition(data_path('test_svgs/fixed-corner-2.svg'), save_steps=save_steps) # Misdetected elbow
 #
 # Sd = sd.create_stroke_decomposition(data_path('silhouettes/letter-B.svg'), save_steps=save_steps) # Misdetected elbow
@@ -66,10 +66,10 @@ def draw_stroke_graph(self, Sd):
         P, p = branch_contour_and_node_pos(Sd, branch)
         sid_pos[sid] = p
         plut.stroke_poly(P, np.ones(3)*0.5, closed=False, linewidth=0.25)
-        plut.fill_circle(p, 15, 'k')
+        plut.fill_circle(p, 20, 'k')
 
     for a, b in G.edges():
-        draw_arc(sid_pos[a], sid_pos[b], -1.5)
+        draw_arc(sid_pos[a], sid_pos[b], -1.8)
 
 def draw_paths(self, Sd, linewidth=1.0, alpha=0.8, smooth=0, path_smooth=None, ioffset=0, color=None, fill=True):
     from strokestyles.disk_rasterizer import DiskRasterizer
@@ -99,10 +99,12 @@ def draw_paths(self, Sd, linewidth=1.0, alpha=0.8, smooth=0, path_smooth=None, i
                 lclr = 'w'
                 clr = 'k'
                 lw = 1
+                zorder = 500
             else:
                 a = 0.2 #alpha
-                clr = 'k'
+                clr = plut.colors.cyan
                 lw = 0.5
+                zorder = 100
                 #clr = plut.defualt_color(i)
             # clr = plut.default_color(k)
             # k += 1
@@ -122,11 +124,11 @@ def draw_paths(self, Sd, linewidth=1.0, alpha=0.8, smooth=0, path_smooth=None, i
             if smooth > 0:
                 ctrs = [geom.gaussian_smooth_contour(P, smooth) for P in ctrs]
                 # ctrs = [geom.uniform_sample_spline(P, self.Sd.ds, smooth_k=smooth) for P in ctrs]
-            plut.fill_shape(ctrs, clr, alpha=a)
+            plut.fill_shape(ctrs, clr, alpha=a, zorder=zorder)
             #plut.stroke_shape(ctrs, 'k', linewidth=0.25)
         
         plut.stroke_shape(
-            Ps, lclr, closed=False, linewidth=lw
+            Ps, lclr, closed=False, linewidth=lw, zorder=zorder+100
         ) #np.array(clr) * 0.5
 
 steps = [0, 1, 2, 3, -1]
@@ -151,6 +153,8 @@ for i in steps: # [-3,-2,-1]: #[0, 1, 2, 3, -1]:
     plut.setup(axis_limits=geom.scale_rect(Sd.rect, s))
 #Sd.paths.draw_paths(Sd, alpha=0.5, linewidth=0.5, path_smooth=2)
 ##dd.draw_forks(fskel, [], draw_ids=True, fontsize=5, offset=[10, 0])
+plt.gcf().subplots_adjust(wspace=0, hspace=0)
+plt.savefig('a_steps.pdf')
 plt.show()
 #mfig.end('k_steps.pdf') #padding=-0.1)
 
