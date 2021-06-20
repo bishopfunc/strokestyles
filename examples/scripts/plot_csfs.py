@@ -136,8 +136,8 @@ def run():
     gp.run(save_path, cfg.start_from)
 
 if __name__ == '__main__':
-    # global_args.parse('./svg_test.json')
-    global_args.parse('./fonts_debug.json')
+    global_args.parse('./svg_test.json')
+    # global_args.parse('./fonts_debug.json')
     # global_args.parse('./silhouettes.json')
     run()
     
