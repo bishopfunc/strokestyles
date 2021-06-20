@@ -554,10 +554,16 @@ class T_Junction(Junction):
     @staticmethod
     def is_feasible(Sd, pie, C, c, branch_saliency, split):
         # Lower saliency bound
-        if not spl.is_split_compound(split):
-            if saliency_below_lower_bound(branch_saliency):
-                #self.set_status('lower saliency bound')
-                return False
+        if saliency_below_lower_bound([s for s, b in zip(branch_saliency, pie.incident_branches)
+                                       if fs.branch_key(b) not in Sd.collapsed.compound_branches]):
+            #self.set_status('lower saliency bound')
+            return False
+
+        # # Lower saliency bound
+        # if not spl.is_split_compound(split):
+        #     if saliency_below_lower_bound(branch_saliency):
+        #         #self.set_status('lower saliency bound')
+        #         return False
 
         return True
 
@@ -988,7 +994,11 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
         r1, r2 = Rgap[0], Rgap[-1]
     else:
         r1, r2 = seg_left[1].r, seg_right[1].r
+    fork = seg_left[0].n
+    sigma = disks[fork].r
+    # r_factor = np.exp(-0.5*(r1 - (r1 + r2)/2)**2 / (sigma**2)) * np.exp(-0.5*(r2 - (r1 + r2)/2)**2 / (sigma**2))
     r_factor = min(r1, r2)/max(r1, r2)
+
 
     if has_intermediate:
         return seg_left, intermediate, seg_right, branch_association, r_factor

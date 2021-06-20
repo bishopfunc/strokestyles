@@ -6,7 +6,7 @@ _r = reload
 import os, sys, json
 import autograff.svg as svg
 import autograff.plut as plut
-import autograff.geom as geom
+
 import autograff.utils as utils
 import autograff.geom.euler_spiral as es
 import autograff.ttf as ttf
@@ -30,11 +30,7 @@ _r(casa); _r(fs); _r(sd); _r(dp)
 #+END_SRC
 
 #+RESULTS:
-:RESULTS:
-: autograff
-: WHAT?
-: <module 'strokestyles.debug_plot' from '/home/colormotor/develop/autograff/python/projects/autograff_workspace/strokestyles/strokestyles/debug_plot.py'>
-:END:
+: <module 'strokestyles.debug_plot' from '/Users/colormotor/develop/autograff/strokestyles_workspace/strokestyles/strokestyles/debug_plot.py'>
 
 * Sectors
 #+BEGIN_SRC jupyter-python :session py
@@ -199,7 +195,8 @@ inputs = [('HWT Geometric', 'B'),
           ("Times New Roman Bold", "R"),
           ("Orbe Pro", "B"),
           ("Impact", "N"),
-          ("Times New Roman Bold", "A")
+          ("Times New Roman Bold", "A"),
+          ("Ultra Regular", "R")
           ]
 
 #fskel = fs.create_feature_skeleton(data_path("old-london-1.svg"))
@@ -210,7 +207,7 @@ inputs = [('HWT Geometric', 'B'),
 # fskel = fs.create_feature_skeleton(data_path("a-cursive.svg"))
 #fskel = fs.create_feature_skeleton(data_path("elbow-nested.svg"))
 #fskel = fs.create_feature_skeleton(data_path("a-times.svg"))
-fskel = fs.create_feature_skeleton((db, *inputs[2])) #data_path("elbow-nested.svg"))
+fskel = fs.create_feature_skeleton((db, *inputs[-1])) #data_path("elbow-nested.svg"))
 
 plut.figure(3, 3)
 fskel.draw_shape_and_skeleton()
@@ -220,11 +217,9 @@ plut.show(axis=True)
 
 #+RESULTS:
 :RESULTS:
-: Computing voronoi skeleton: elapsed time 253.229
-: Computing concavities and convexities: elapsed time 480.903
-: findfont: Font family ['Times New Roman'] not found. Falling back to DejaVu Sans.
-: findfont: Font family ['Times New Roman'] not found. Falling back to DejaVu Sans.
-[[file:./.ob-jupyter/daa0498033b3c1d6f17b0696687ee0d0341c3e46.png]]
+: Computing voronoi skeleton: elapsed time 283.607
+: Computing concavities and convexities: elapsed time 1753.058
+[[file:./.ob-jupyter/208e8ea56022260e65d277fe0a9ed9bc50fb4283.png]]
 :END:
 
 ** Simple Flamant and Boussinesq-like approximation using fork center
@@ -304,19 +299,19 @@ for i,y in enumerate(yy):
         field[i,j] = uy #n #uy
 
 plut.figure(3, 3)
-CS = plt.contourf(yy, xx, field, 30, cmap='turbo') #, colors='k')
+plt.contourf(yy, xx, field, 30, cmap='turbo') #, colors='k')
 #x = np.concatenate([np.linspace(-10, 0, 100), np.linspace(0, 10, 100)])
-#x = np.linspace(-10, 10, 100)
+# x = np.linspace(-10, 10, 100)
 # for y in [20]: #np.linspace(-10, 10, 100):
 #     ux, uy = flamant(20, 20, x, y)
 #     n = np.sqrt(ux**2 + uy**2)
 #     plt.plot(x, n) #uy)
-#     plt.plot(x, )
 plut.show()
 #+END_SRC
 
 #+RESULTS:
-[[file:./.ob-jupyter/122388c662df0690a30e26b964c13694ecd76039.png]]
+[[file:./.ob-jupyter/6ba57fdb6514ef6d953b43716151cd01e7f3e1eb.png]]
+
 
 #+BEGIN_SRC jupyter-python :session py
 plut.figure(3,3)
@@ -340,7 +335,7 @@ plt.show()
 #+BEGIN_SRC jupyter-python :session py
 import autograff.geom.clipper_wrap as clip
 
-fork = 925 #1172
+fork = 424 #354 #1172
 disk = fskel.disks[fork]
 rect = geom.make_centered_rect(disk.center, np.ones(2)*disk.r*4.5)
 
@@ -349,6 +344,111 @@ fskel.draw_shape_and_skeleton()
 dd.draw_forks(fskel, [fork], draw_ids=False, fontsize=5)
 C = list(fskel.fork_concavities[fork])
 pie = fs.ForkPie(fskel, fork)
+
+def flamant_influence(fskel, c, fork, center):
+    features = fskel.features
+    #L0 = fskel.disks[fork].r*2 #features[c].r
+    #A = max(fskel.features[c].contact_length, fskel.ds*np.sqrt(2)) #fskel.ds*3)
+    #print('A:%.3f'%A)
+    A = max(fskel.features[c].r, fskel.ds) #**0.5
+
+    p = fskel.feature_point(c)
+    h  = 0
+    L0 = fskel.disks[fork].r
+    for i in [fskel.features[c].i]:
+    #for i in fskel.features[c].contact_inds: #[:-1]: #[fskel.features[c].i]:
+        p = fskel.points[i]
+        b = fskel.feature_bisector(c)
+        R = geom.distance(center, p)
+
+        theta = geom.angle_between(geom.normalize(center - p), -b)
+        print(R) #geom.degrees(theta))
+        #f = np.exp(0.5*(np.cos(theta)))/A #/A #/A
+        #f *= np.exp(-R/(L0))
+
+        x = R*np.sin(theta)
+        y = R*np.cos(theta)
+
+        # Flamant
+        v = 0.5
+        F = 1./A
+        L = L0*2 # Required for the 2d solution because of log term
+        ux = F*((1-2*v)*(np.pi/2 +  np.arctan2(y,x)) + (x*y)/R**2)
+        uy = F*(-(1-v)*np.log((x**2 + y**2)/(L**2)) + y**2/R**2)
+        
+        #ux = (1/A) * ((x*y) / R**3)
+        #uy = (1/A) * ((y**2)/ R**3 + 1/R)
+        #ux = (1./A) * (x*y/(R**3) - (1-2*v)*x/(R*(R+y)))
+        #uy = (1./A) * (y**2/(R**3) + (2*(1-v))/R)
+        f = np.sqrt(ux**2 + uy**2)
+        # f = np.cos(theta)
+        # ct = np.cos(theta)
+        # f = (3*abs(ct)**5)/(2*R**2*np.pi*ct**2)
+
+        #f *= np.exp(1*(np.dot(*fskel.feature_tangents[c]))-1)
+        #h = f * np.exp(-0.5*(d/L0)**2)
+        # h = f * np.exp(-(d/L0)**2)
+
+        #f = max(0, np.cos(theta))/(A*d)
+        plt.text(*p, '%.3f'%A)
+        plut.draw_line(p, center, 'r')
+        #f = np.cos(theta)/(A*d)
+        h += f #np.log(f)
+    print(h)
+    # Strain energy (potential) version
+    # f = max(0.0, np.dot(geom.normalize(center - p), -b))/A
+    # h = f * (max(0, L0-d) / L0)
+    return h #/3 #/len(fskel.features[c].contact_inds)
+
+#for i, P in enumerate(pie.sector_polygons):
+#    plut.fill_poly(P, plut.default_color(i), alpha=0.25)
+
+histogram = np.zeros(3)
+for c in C:
+    for i in range(3):
+        if pie.is_feature_in_sector(c, i):
+            histogram[i] = flamant_influence(fskel, c, fork, fskel.vpos[fork]) #geom.affine_mul(rast.inv_mat, maxpt)) #
+histogram = histogram / np.sum(histogram)
+H = sorted(histogram)[::-1]
+#print((H[0]-H[1])/np.sum(H))
+
+def draw_sector(pie, i, amt=1, clr='c', alpha=1.):
+    if amt < 1e-5:
+        return
+    circle = geom.shapes.circle(pie.center, pie.r*amt)
+    S = clip.intersection(circle, pie.sector_polygons[i])
+    plut.fill_shape(S, clr, alpha=alpha)
+
+for i in range(3):
+    draw_sector(pie, i, histogram[i], 'k', alpha=0.5)
+plut.setup(axis_limits=rect)
+
+plut.fill_circle(fskel.vpos[fork], 2, 'k', zorder=1000)
+for c in C:
+    plut.stroke_circle(fskel.features[c].center, fskel.features[c].r, 'r', linewidth=0.25, alpha=0.5)
+    plut.stroke_poly(fskel.features[c].contact, 'k', closed=False, linewidth=2)
+    b = fskel.feature_bisector(c)
+    p = fskel.feature_point(c)
+    plut.draw_arrow(p + b*60, p, 'r')
+plt.savefig('bussinesq.pdf')
+plt.show()
+
+print(C)
+#+END_SRC
+
+#+RESULTS:
+:RESULTS:
+: 125.42382002972792
+: 0.05013017257313773
+: 108.20145780044041
+: 0.09027308425707771
+: 106.30648965639332
+: 0.2150708243330626
+[[file:./.ob-jupyter/02b7d7828d646aee66222836631e4fe7f90f2db5.png]]
+: [8, 11, 4]
+:END:
+*** Backups
+#+BEGIN_SRC jupyter-python :session py
 
 # rast.
 def boussinesq_influence(fskel, c, fork, center):
@@ -410,108 +510,8 @@ def boussinesq_influence_old(fskel, c, fork, center):
     # h = f * (max(0, L0-d) / L0)
     return h/3 #/len(fskel.features[c].contact_inds)
 
-def boussinesq_influence(fskel, c, fork, center):
-    features = fskel.features
-    #L0 = fskel.disks[fork].r*2 #features[c].r
-    #A = max(fskel.features[c].contact_length, fskel.ds*np.sqrt(2)) #fskel.ds*3)
-    #print('A:%.3f'%A)
-    A = max(fskel.features[c].r, fskel.ds)
 
-    p = fskel.feature_point(c)
-    h  = 0
-    L0 = fskel.disks[fork].r
-    for i in [fskel.features[c].i]:
-    #for i in fskel.features[c].contact_inds: #[:-1]: #[fskel.features[c].i]:
-        p = fskel.points[i]
-        b = fskel.feature_bisector(c)
-        R = geom.distance(center, p)
-
-        theta = geom.angle_between(geom.normalize(center - p), -b)
-        print(R) #geom.degrees(theta))
-        #f = np.exp(0.5*(np.cos(theta)))/A #/A #/A
-        #f *= np.exp(-R/(L0))
-
-        x = R*np.sin(theta)
-        y = R*np.cos(theta)
-
-        # Flamant
-        v = 0.5
-        F = 1./A
-        L = 1 #L0*2
-        ux = F*((1-2*v)*(np.pi/2 +  np.arctan2(y,x)) + (x*y)/R**2)
-        uy = F*(-(1-v)*np.log((x**2 + y**2)/(L**2)) + y**2/R**2)
-        
-        #ux = (1/A) * ((x*y) / R**3)
-        #uy = (1/A) * ((y**2)/ R**3 + 1/R)
-        #ux = (1./A) * (x*y/(R**3) - (1-2*v)*x/(R*(R+y)))
-        #uy = (1./A) * (y**2/(R**3) + (2*(1-v))/R)
-        f = uy #np.sqrt(ux**2 + uy**2)
-        # f = np.cos(theta)
-        # ct = np.cos(theta)
-        # f = (3*abs(ct)**5)/(2*R**2*np.pi*ct**2)
-
-        #f *= np.exp(1*(np.dot(*fskel.feature_tangents[c]))-1)
-        #h = f * np.exp(-0.5*(d/L0)**2)
-        # h = f * np.exp(-(d/L0)**2)
-
-        #f = max(0, np.cos(theta))/(A*d)
-        plt.text(*p, '%.3f'%A)
-        plut.draw_line(p, center, 'r')
-        #f = np.cos(theta)/(A*d)
-        h += f #np.log(f)
-    print(h)
-    # Strain energy (potential) version
-    # f = max(0.0, np.dot(geom.normalize(center - p), -b))/A
-    # h = f * (max(0, L0-d) / L0)
-    return h #/3 #/len(fskel.features[c].contact_inds)
-
-#for i, P in enumerate(pie.sector_polygons):
-#    plut.fill_poly(P, plut.default_color(i), alpha=0.25)
-
-histogram = np.zeros(3)
-for c in C:
-    for i in range(3):
-        if pie.is_feature_in_sector(c, i):
-            histogram[i] = boussinesq_influence(fskel, c, fork, fskel.vpos[fork]) #geom.affine_mul(rast.inv_mat, maxpt)) #
-histogram = histogram / np.sum(histogram)
-H = sorted(histogram)[::-1]
-#print((H[0]-H[1])/np.sum(H))
-
-def draw_sector(pie, i, amt=1, clr='c', alpha=1.):
-    if amt < 1e-5:
-        return
-    circle = geom.shapes.circle(pie.center, pie.r*amt)
-    S = clip.intersection(circle, pie.sector_polygons[i])
-    plut.fill_shape(S, clr, alpha=alpha)
-
-for i in range(3):
-    draw_sector(pie, i, histogram[i], 'k', alpha=0.5)
-plut.setup(axis_limits=rect)
-
-plut.fill_circle(fskel.vpos[fork], 2, 'k', zorder=1000)
-for c in C:
-    plut.stroke_circle(fskel.features[c].center, fskel.features[c].r, 'r', linewidth=0.25, alpha=0.5)
-    plut.stroke_poly(fskel.features[c].contact, 'k', closed=False, linewidth=2)
-    b = fskel.feature_bisector(c)
-    p = fskel.feature_point(c)
-    plut.draw_arrow(p + b*60, p, 'r')
-plt.savefig('bussinesq.pdf')
-plt.show()
-
-print(C)
 #+END_SRC
-
-#+RESULTS:
-:RESULTS:
-: 52.35662516274234
-: -0.5448351235240363
-: 43.81338038403875
-: -0.5685176999759077
-: 38.54729230992762
-: -0.4631508842955992
-[[file:./.ob-jupyter/1a67b270abca419e27602f9e10f9387bdef62d84.png]]
-: [16, 22, 30]
-:END:
 
 ** Stress field test (Von mises etc)
 #+BEGIN_SRC jupyter-python :session py
@@ -678,6 +678,7 @@ plt.show()
 : 1.0
 [[file:./.ob-jupyter/bf649237a4c13e584c4a38651a62a946ce5bf652.png]]
 :END:
+
 
 ** Notes
 *** Links
@@ -2782,6 +2783,21 @@ for I in perm:
 [0.3 0.2 0.3]: 1.2
 [0.3 0.2 0.3]: 0.8333333333333334
 #+end_example
+** Radius variation
+Testing width variation, see Old London top stroke
+#+BEGIN_SRC jupyter-python :session py
+a = 10
+r1 = np.ones(100)*a
+r2 = np.linspace(a, 100, 100)
+plut.figure(3,2)
+for p in [2]: #0.25, 0.5, 1., 2]:
+    plt.plot(r2, np.exp(-(r2 - (r1 + r2)/2)**p / (50)**2), label='$p=%.3f$'%p)
+plt.legend()
+plt.show()
+#+END_SRC
+
+#+RESULTS:
+[[file:./.ob-jupyter/b44c276783bfee1e4741f02881b6ad21f5ca0be9.png]]
 
 ** Direchlet?
 #+BEGIN_SRC jupyter-python :session py
