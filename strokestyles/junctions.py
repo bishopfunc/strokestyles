@@ -996,8 +996,8 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
         r1, r2 = seg_left[1].r, seg_right[1].r
     fork = seg_left[0].n
     sigma = disks[fork].r
-    # r_factor = np.exp(-0.5*(r1 - (r1 + r2)/2)**2 / (sigma**2)) * np.exp(-0.5*(r2 - (r1 + r2)/2)**2 / (sigma**2))
-    r_factor = min(r1, r2)/max(r1, r2)
+    r_factor = np.exp(-0.5*(r1 - (r1 + r2)/2)**2 / (sigma**2)) * np.exp(-0.5*(r2 - (r1 + r2)/2)**2 / (sigma**2))
+    # r_factor = min(r1, r2)/max(r1, r2)
 
 
     if has_intermediate:

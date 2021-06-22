@@ -1300,6 +1300,7 @@ class FeatureSkeleton(HasMA):
         return self.ligature_region_concavities[self.vertex_to_ligature_region[v]]
 
     def draw_concavity_ribs(self, C, color_map={}):
+        ''' Draws all ribs for a concavity contact region'''
         MA = self.MA
         features = MA.graph['features']
         disks = MA.graph['disks']
@@ -1320,6 +1321,7 @@ class FeatureSkeleton(HasMA):
                 plut.draw_line(points[i], vpos[n], clr, alpha=0.75, linewidth=0.5)
 
     def draw_ligature(self, c, clr):
+        ''' Draws the ligature segment for a single concavity c'''
         segment, ribs = self.compute_ligature_segment(c)
         contact = self.features[c].contact
         P = branch_contour(segment, self.vpos)
