@@ -83,6 +83,7 @@ class Junction:
         Sd = rast.Sd
         # Get paths for segments
         imdraw = rast.create_image()
+
         stroke_paths = paths.get_stroke_paths_for_segments(Sd, self.segment_ids)
         for path in stroke_paths:
             rast.draw_path_segment(imdraw, path, output)
@@ -254,11 +255,12 @@ class L_Junction(Junction):
             return False
 
         # Root alignment
-        if not is_root_aligned(Sd, root, C, c):
-            #self.set_status('not aligned')
-            return False
+        if 'align' not in cfg.remove_terms:
+            if not is_root_aligned(Sd, root, C, c):
+                #self.set_status('not aligned')
+                return False
 
-        # Lower saliency bound
+        # Lower saliency bound (except for root)
         if saliency_below_lower_bound([s for s, b in zip(branch_saliency, pie.incident_branches)
                                        if fs.branch_key(b) != fs.branch_key(root)]):
             #self.set_status('lower saliency bound')
@@ -441,9 +443,10 @@ class Y_Junction_branching(Junction):
             return False
 
         # Root alignment
-        if not is_root_aligned(Sd, root, C, c):
-            #self.set_status('not aligned')
-            return False
+        if 'align' not in cfg.remove_terms:
+            if not is_root_aligned(Sd, root, C, c):
+                #self.set_status('not aligned')
+                return False
 
         # Lower saliency bound
         if saliency_below_lower_bound(branch_saliency):
@@ -622,8 +625,7 @@ class T_Junction(Junction):
         # if True:
             self.host_segments = paths.connect_segments(host_l, host_r)
         else:
-            paths.set_segment(host_l)
-            paths.set_segment(host_r)
+            self.host_segments = set([paths.set_segment(host_l), paths.set_segment(host_r)])
 
         host_merged = merge_segment_pair(host_l, host_r)
         protruding_tangent = []
