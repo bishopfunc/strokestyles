@@ -31,6 +31,7 @@ import strokestyles.config as config
 cfg = config.cfg
 
 cfg.use_stroke_masks = False
+cfg.align_deprecated = True
 
 def debug_print(s):
     if cfg.verbose:
@@ -254,8 +255,9 @@ class L_Junction(Junction):
             #self.set_status('no root')
             return False
 
-        # Root alignment
-        if 'align' not in cfg.remove_terms:
+        # Root alignment (testing deprecation)
+        # Required for:
+        if 'align' not in cfg.remove_terms and not cfg.align_deprecated:
             if not is_root_aligned(Sd, root, C, c):
                 #self.set_status('not aligned')
                 return False
@@ -442,8 +444,9 @@ class Y_Junction_branching(Junction):
             #self.set_status('no root')
             return False
 
-        # Root alignment
-        if 'align' not in cfg.remove_terms:
+        # Root alignment (testing deprecation)
+        # Required for:
+        if 'align' not in cfg.remove_terms and not cfg.align_deprecated:
             if not is_root_aligned(Sd, root, C, c):
                 #self.set_status('not aligned')
                 return False

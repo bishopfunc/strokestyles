@@ -50,6 +50,7 @@ def run():
     # cfg.stop_at_junctions = True
     casa.cfg.feature_saliency_thresh = 0 #1e-20
     cfg.join_elbows = True
+    cfg.remove_terms = ['align']
 
     # cfg.start_from = "BSTHebrew" #InputSerif Light"
     cfg.debug_area_faces = False
@@ -120,7 +121,7 @@ def run():
     # Kegger B - null, Kegger M - null, Impact M, HeavyHeap-Regular R is a mess
     #
     print("Running label junctions")
-    gp = GridPlot(iterator, junction_labelling, figsize=(1.5,1.5), max_cols=4, single_figure=True)
+    gp = GridPlot(iterator, junction_labelling, figsize=(1.0,1.0), max_cols=4, single_figure=True)
     save_path = ''
     if cfg.save_figures:
         save_path = img_output_dir
