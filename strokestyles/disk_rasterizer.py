@@ -245,9 +245,9 @@ class DiskRasterizer:
                 Sp = geom.affine_mul(self.mat, sg.segments_to_polylines([seg]))
                 plut.stroke_shape(Sp, ['r','c'][i%2], closed=False, linewidth=0.75)
 
-        for seg in support_segs:
-            P = geom.affine_mul(self.mat, seg)
-            plut.plot(P, 'r', linewidth=0.5)
+        # for seg in support_segs:
+        #     P = geom.affine_mul(self.mat, seg)
+        #     plut.plot(P, 'r', linewidth=0.5)
 
     def draw_shape_and_skeleton(self):
         pos = self.Sd.MA.graph['vpos']

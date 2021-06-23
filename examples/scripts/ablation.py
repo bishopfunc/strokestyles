@@ -47,7 +47,7 @@ def save_datastore(path):
 
 def run(remove_terms=[]):
     cfg = config.cfg
-    # cfg.stop_at_junctions = True
+    cfg.stop_at_junctions = False
     casa.cfg.feature_saliency_thresh = 0 #1e-20
     casa.cfg.max_radius_height_ratio = 0.15 #3
     cfg.join_elbows = False
@@ -136,11 +136,11 @@ if __name__ == '__main__':
     # global_args.parse('./hanzi_debug_test.json')
     # global_args.parse('./hanzi_train.json')
     # global_args.parse('./svg_test.json')
-    # global_args.parse('./fonts_ablation.json')
+    global_args.parse('./fonts_ablation.json')
     # global_args.parse('./fonts_tqrain.json')
     # global_args.parse('./fonts.json')
     # global_args.parse('./silhouettes.json')
-    global_args.parse('./fonts_test.json')
+    # global_args.parse('./fonts_test.json')
     # KEGGER B : CT,CY + SHAPE
     term_list = [[],
                  ['cover'],
@@ -151,7 +151,7 @@ if __name__ == '__main__':
 
     #term_list = [[],['CT', 'CY']] # Impact R
     term_list = [['shape']] #['pLnull']] #['shape']] #, ['shape']] # College Semi condensed B R, Ultra Regular R
-    term_list = [['radius']]
+    term_list = [[], ['radius']]
     #term_list = [['split_gc']] # College Semi condensed B R
 
 

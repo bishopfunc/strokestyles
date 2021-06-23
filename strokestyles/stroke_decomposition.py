@@ -1447,8 +1447,8 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     # #H = np.array(sorted(significance)[::-1])
     # Histogram terms
     sigma = 1e-5 #0.1
-    CY = (H[0] - H[1])/np.sqrt(np.sum(H) + sigma)
-    CT = 2*(H[1] - H[2])/np.sqrt(np.sum(H) + sigma)
+    # CY = (H[0] - H[1])/np.sqrt(np.sum(H) + sigma)
+    # CT = 2*(H[1] - H[2])/np.sqrt(np.sum(H) + sigma)
     CY = (H[0] - H[1])/(np.sum(H) + sigma)
     CT = 2*(H[1] - H[2])/(np.sum(H) + sigma)
     # CT = 1. - CY
@@ -1488,7 +1488,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
             pcover, pshape = compute_cover_and_shape_score(rast, jun, C, paths, mask_image=mask_image, output=o)
             pshape = 1.
             psmoothness = jun.smoothness()
-            pwidth = jun.width_disparity(Sd, pie)
+            pwidth = 1 #jun.width_disparity(Sd, pie)
             psplit = jun.split_score(Sd, pie, forkC) #histogram)
             pLnull = 1 #jun.L_null_term(Sd, pie, c)
             measures.append({'kind':jun.kind,
@@ -1562,17 +1562,20 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
             else:
                 ss = " "
             # score = fbeta(res[0].shape, res[0].cover)
-            plt.title(
-                    str(i)
-                    +
-                    ' '
-                    +
-                    jun.kind
-                    + ss
-                    #+ ": $%.2f * %.2f * %.2f=%.2f$"
-                    + ": $%.2f$"%p
-                    , fontsize=4.5
-                )
+            if not fname:
+                plt.title(
+                        str(i)
+                        +
+                        ' '
+                        +
+                        jun.kind
+                        + ss
+                        #+ ": $%.2f * %.2f * %.2f=%.2f$"
+                        + ": $%.2f$"%p
+                        , fontsize=4.5
+                    )
+            else:
+                plt.title('$p_i=%.2f$'%(p), fontsize=4.5)
 
             plut.setup(ydown=True, axis_limits=geom.scale_rect(rast.box, 1.))
         #plt.tight_layout()

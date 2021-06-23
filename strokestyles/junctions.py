@@ -567,7 +567,7 @@ class T_Junction(Junction):
 
         return True
 
-    def rasterize(self, rast, paths, output={}):
+    def depr_rasterize(self, rast, paths, output={}):
         ''' Cutom rasterization for T-junction since we mask the protruding path'''
         Sd = rast.Sd
         # Get paths for segments
