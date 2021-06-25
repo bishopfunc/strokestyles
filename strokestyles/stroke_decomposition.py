@@ -137,9 +137,15 @@ def create_stroke_decomposition(input, size=150, flip_y=False, union=False, labe
     if type(input) == tuple:
         db, name, char = input
         shape, glyph_data = cmn.load_glyph(db, name, char, size)
+    elif type(input) == list:
+        shape, glyph_data = cmn.preprocess_shape(input, size)
+    elif type(input) == np.ndarray:
+        shape, glyph_data = cmn.preprocess_shape([input], size)
     elif '.svg' in input:
         shape, glyph_data = cmn.load_svg(input, size=size, flip_y=flip_y, union=union)
-    MA, exterior_MA, features = casa.compute_skeleton_and_features(shape)
+
+    #MA, exterior_MA, features = casa.compute_skeleton_and_features(shape)
+    MA, exterior_MA = fs.compute_skeleton_and_features(shape)
     fskel = fs.FeatureSkeleton(shape, MA, exterior_MA, glyph_data)
     Sd = StrokeDecomposition(fskel, save_steps=save_steps)
     if label_junctions:
@@ -249,7 +255,7 @@ def splits_association(Sd, H, si, sj, debug_draw=False):
     not_associated = (0.0, 0.0)  # 0.
 
     # if si==pair(13,28) or sj==pair(13,28):
-    
+
     if spl.splits_intersect(si, sj, features, points):
         return not_associated
 
@@ -279,11 +285,11 @@ def splits_association(Sd, H, si, sj, debug_draw=False):
 
     # This does not work for ligature-5.svg
     # if not spl.is_split_internal(Sd, *ssl, shape=offset_shape):
-    
+
     #     #spl.is_split_internal(Sd, *ssl, shape=offset_shape)
     #     return not_associated
     # if not spl.is_split_internal(Sd, *ssr, shape=offset_shape):
-    
+
     #     return not_associated
 
     pair_l = spl.find_concavity_pair_side_hermite_pairs(fskel, *ssl)
@@ -338,7 +344,7 @@ def splits_association(Sd, H, si, sj, debug_draw=False):
             pair_rp[1] = (pair_rp[1][0], split.flow_dir)
 
     # if si==pair(17,20) or sj==pair(17,20):
-    
+
     # Total angle of between tangents
     # See Apollo ASM, "R", and Kazuraki SP2N L "を", where 30deg is not sufficient
     # We need the inferred edges of crossing to separate a protrusion
@@ -404,7 +410,7 @@ def neighboring_edges(G, a, b):
 def create_split_groups(Sd, H):
     uf = UnionFind()
 
-    
+
     H_components = list(connected_component_subgraphs(H))
     for i, comp in enumerate(H_components):
         keys = list(comp.edges())
@@ -509,6 +515,7 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
                 pdb.set_trace()
                 print("Could not create path")
 
+    all_pairs = copy.deepcopy(pairs)
     # exterior (non-nested) split pairs,
     # do not have a protruding branch covered by crossing path of another pair
     unnested = []
@@ -546,6 +553,7 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
     paired = set()
     add_paired = lambda p: paired.add(pair(*p))
 
+    #brk()
     for i, (si, sj) in enumerate(pairs):
         # Check if splits are already part of a crossing
         # Old London X for a case where this breaks, the test below should be sufficient
@@ -641,7 +649,7 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
                                                      branch_path,
                                                      multitraced or force_multitrace,
                                                      crossing_output)
-    
+
 
         Sd.crossing_glue |= connection.glue
 
@@ -653,7 +661,7 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
             split = splits[s]
             if split.protruding[1] in glue:
                 discarded.add(s)
-        
+
         discarded.add(si)
         discarded.add(sj)
 
@@ -665,12 +673,12 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
 
         Sd,crossings.append(jun)
         Sd.junctions.append(jun)
-    
+
 
     # Discard
     for a, b in discarded:
         remove_edge_safe(H, a, b)
-    
+
     # Sd.paths.singletrace_segments(multitraced_segments)
     return paired
 
@@ -686,7 +694,7 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
     Sd.connections = {}
 
     groups = splits_for_ligature_regions(Sd, H)
-    
+
     for split_keys in groups:
         label_crossings_for_splits(Sd, split_keys, output=output)
 
@@ -733,10 +741,10 @@ def post_label_crossings(Sd, output={}):
             split_keys.add(pair(a, b))
         groups.append(split_keys)
 
-    
+
     paired = set()
     for split_keys in groups:
-    
+
         paired |= label_crossings_for_splits(Sd, split_keys, force_multitrace=True, output=output)
 
     def is_still_valid(jun):
@@ -751,7 +759,6 @@ def post_label_crossings(Sd, output={}):
     # for fork in jun_forks:
     #     Sd.junction_map[fork] = [jun for jun in Sd.junction_map[fork] if is_still_valid(jun)]
 
-#def visit_split():
 def label_ligature_region(Sd, forks, force_multitrace=False, output={}):
     fskel = Sd.fskel
     MA = Sd.MA
@@ -854,7 +861,7 @@ def get_prioritized_fork_data(Sd, H, visited):
     for f in forks:
         if split_keys[f]:
             # if f==607:
-    
+
 
             split_scores[f] = []
 
@@ -914,7 +921,7 @@ def get_prioritized_fork_data(Sd, H, visited):
     for f in forks:
         score = np.min(branch_saliencies[f]) #*cfg.branch_saliency_weight
 
-    
+
         if split_scores[f]:
             score *= np.max([s for s in split_scores[f]])
             score += 100000
@@ -1125,7 +1132,7 @@ def compute_shape_score(rast, im, segments_list, normals_list, C):
         dx, dy = imaging.normalized_gradients(~im)
         d = imaging.oriented_chamfer_distance(dist, Id, dx, dy, template, dxt, dyt, 0.5, cfg.distance_falloff)
         d0 = imaging.oriented_chamfer_distance(dist, template, dxt, dyt, template, dxt, dyt, 0.5, cfg.distance_falloff)
-   
+
         p = np.exp(-d*2) #/np.exp(-d0) # 1 - d / d0 # / d # np.exp(-d) / np.exp(-d0)
         if np.isnan(p):
             #raise ValueError
@@ -1526,12 +1533,12 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     #        1.1 # T
     # ]
 
-    priors = [ 0.95, # null
-           1.,  # blunt
-           1., # Y
-           1.0, # L,
-           1.2, #35 # T
-    ]
+    # priors = [ 0.95, # null
+    #        1.,  # blunt
+    #        1., # Y
+    #        1.0, # L,
+    #        1.2, #35 # T
+    # ]
 
     # sums = np.sum([m['shape'] for m in measures])
     # for m in measures:
@@ -1539,7 +1546,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     if len(measures)==1:
         best, P = 0, 1.
     else:
-        best, P, Pall, Kinds = jc.classify_junction(measures, priors)
+        best, P, Pall, Kinds = jc.classify_junction(measures, cfg.junction_priors)
     cell_size = (1.3, 1.6)
 
     def debug_scores(fname=''):
@@ -1590,7 +1597,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
         debug_scores()
         brk()
         # debug_concavity_intersection(Sd, fork, forkC, split_keys, l=0)
-   
+
 
     if cfg.create_training_data:
         debug_scores()
@@ -1808,7 +1815,7 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
         keys = data["split_keys"]
 
         # if keys:
-   
+
         #     a, b = keys[np.argmax(split_saliencies)]
         #     split = splits[pair(a, b)]
         # else:
@@ -1831,7 +1838,7 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
 
         discard_C = set()
         # if fork==1260:
-   
+
         if use_ligature_discard:
             branch_disks = jun.get_junction_disks(Sd) #set(sum(pie.incident_branches, []))
             for c in forkC:
@@ -2122,7 +2129,7 @@ class StrokeDecomposition(fs.HasMA):
                 ):
                     return jun
         return None
-    
+
     def compute_splits(self, split_graph_callback=None):
         # Build split graph (vertices are concavities)
         all_forks = [n for n in self.MA.nodes() if self.MA.degree(n) > 2]
@@ -2193,7 +2200,7 @@ class StrokeDecomposition(fs.HasMA):
         if 'steps' in step_data:
             step_data['steps'].append(copy.deepcopy(self))
 
- 
+
         # Recompute feature skeleton planar map
         self.compute_branch_planar_map()
 
@@ -2246,7 +2253,7 @@ class StrokeDecomposition(fs.HasMA):
                 if len(jun.segment_ids) == 2: # If len is not 2 this is a loop
                     s1, s2 = jun.segment_ids
                     self.paths.connect(s1, s2)
-    
+
 
     #### Drawing utils
     def draw_shape(self):
@@ -2284,7 +2291,7 @@ class StrokeDecomposition(fs.HasMA):
         # plut.stroke_shape(self.MA, np.ones(3)*0.5, closed=False) #, linestyle=':', alpha=0.4)
         # plut.stroke_shape(SMA, np.ones(3)*0.5, closed=False)
 
-    
+
 
     def draw_junctions(self, linewidth=1.0, radius=12.0):
         self.draw_junction_splits_and_concavities(linewidth, radius)
@@ -2343,7 +2350,7 @@ class StrokeDecomposition(fs.HasMA):
         for fork, elbow in self.elbows.items():
             draw_elbow(self, elbow)
 
-    
+
 # endcls
 
 
@@ -2592,7 +2599,7 @@ def debug_pie(
             alpha=alpha,
         )
         plut.stroke_circular_sector(pie.center, pie.r, th1, th2, "k")
-    
+
     bar.draw(shrink=shrink, extend=extend)
     plut.show(axis_limits=geom.bounding_box(fskel.shape, 100))
 

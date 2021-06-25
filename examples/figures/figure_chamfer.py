@@ -67,18 +67,18 @@ reload(plut)
 import strokestyles.splits as spl
 #box = geom.bounding_box(Sd.shape, 10)
 #gs = GridSpec(1, 4, width_ratios=[1, 1, 1, 0.3])
-o = output['junctions'][fork]['other'][1]
+# o = output['junctions'][fork]['other'][1]
 fork = 331
 disk = Sd.disks[fork]
 rast = sd.DiskRasterizer(Sd)
-X = geom.affine_mul(rast.mat, o['concave_outline'])
+# X = geom.affine_mul(rast.mat, o['concave_outline'])
 MA = geom.affine_mul(rast.mat,[fs.branch_contour(branch, Sd.vpos) for branch in Sd.branches])
 rect = geom.make_centered_rect(disk.center-[10,0], np.ones(2)*disk.r*6)
 S = geom.affine_mul(rast.mat, Sd.shape)
 plut.figure_points(237,70, dpi=300)
-plt.imshow(o['chamfer_im'], cmap='turbo')
+# plt.imshow(o['chamfer_im'], cmap='turbo')
 plut.stroke_shape(MA, 'r', closed=False, linewidth=0.25)
-plut.stroke_shape(X, 'w', closed=False)
+# plut.stroke_shape(X, 'w', closed=False)
 plut.stroke_shape(S, 'k', alpha=0.5, linewidth=0.25) #closed=False)
 plut.setup(ydown=False)
 plt.savefig('chamfer.pdf')

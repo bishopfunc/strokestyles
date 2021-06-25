@@ -37,7 +37,7 @@ def load_glyph(path, name, char):
         stroke['shape'] = [np.array(P) for P in stroke['shape']]
     return glyph
 
-def create_glyph(Sd, stroke_areas, name, char):
+def create_glyph(Sd, stroke_areas, name='', char=''):
     ''' Build glyph structure for export'''
     strokes = []
     features = Sd.fskel.features
@@ -62,7 +62,8 @@ def create_glyph(Sd, stroke_areas, name, char):
 
         stroke = {}
         stroke['P'] = np.array(P)
-        stroke['shape'] = stroke_areas[i]
+        if stroke_areas:
+            stroke['shape'] = stroke_areas[i]
         stroke['corner_flags'] = path_corner_flags(Sd, path)
         stroke['corner_radii'] = path_corner_radii(Sd, path)
         stroke['Wv'] = np.array([p.r for p in path])
@@ -103,13 +104,17 @@ def create_glyph(Sd, stroke_areas, name, char):
                     connectivity=connectivity_rec,
                     info=Sd.fskel.glyph_data,
                     shape=Sd.fskel.shape)
-    glyph['info']['name'] = name
-    glyph['info']['char'] = char
+    if name:
+        glyph['info']['name'] = name
+    if char:
+        glyph['info']['char'] = char
     glyph['info']['height'] = Sd.fskel.glyph_data['height']
 
     #filename = '%s_%s'%(name,lower_name(char))
-
-    return glyph, glyph_name(name, char)
+    if name:
+        return glyph, glyph_name(name, char)
+    else:
+        return glyph
 
 
 def path_endpoints_are_branch_endnodes(path, branch):

@@ -91,7 +91,7 @@ def run():
 
         # CSFs
         with perf_timer('Skeletonization and features') as tt:
-            MA, exterior_MA, features = casa.compute_skeleton_and_features(S)
+            MA, exterior_MA = fs.compute_skeleton_and_features(S)
         gp.add_timing(tt.name, tt.elapsed)
 
         # FeatureSkeleton

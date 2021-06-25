@@ -247,7 +247,7 @@ def run():
         ''' Callback from GridPlot'''
 
         with perf_timer('Skeletonization and features') as tt:
-            MA, exterior_MA, features = casa.compute_skeleton_and_features(S)        #
+            MA, exterior_MA = fs.compute_skeleton_and_features(S)        #
             fskel = fs.FeatureSkeleton(S, MA, exterior_MA, glyph_data)
             MA = fskel.MA
 

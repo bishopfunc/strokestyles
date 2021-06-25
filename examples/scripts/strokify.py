@@ -47,7 +47,7 @@ def save_datastore(path):
 
 def run():
     cfg = config.cfg
-    # cfg.stop_at_junctions = True
+    cfg.stop_at_junctions = True
     casa.cfg.feature_saliency_thresh = 0 #1e-20
     cfg.join_elbows = True
 
@@ -90,7 +90,7 @@ def run():
 
         # CSFs
         with perf_timer('Skeletonization and features') as tt:
-            MA, exterior_MA, features = casa.compute_skeleton_and_features(S)
+            MA, exterior_MA = fs.compute_skeleton_and_features(S)
         gp.add_timing(tt.name, tt.elapsed)
 
         # FeatureSkeleton
@@ -173,7 +173,7 @@ def run():
     gp.run(save_path, cfg.start_from)
 
 if __name__ == '__main__':
-    # global_args.parse('./hanzi_debug_test.json')
+    global_args.parse('./hanzi_debug_test.json')
     # global_args.parse('./hanzi_train.json')
     #global_args.parse('./svg_test.json')
     # global_args.parse('./svg_test_local.json')
@@ -181,7 +181,7 @@ if __name__ == '__main__':
     # global_args.parse('./fonts_train.json')
     # global_args.parse('./fonts.json')
     # global_args.parse('./silhouettes.json')
-    global_args.parse('./fonts_test.json')
+    # global_args.parse('./fonts_test.json')
 
 
     run()

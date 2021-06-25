@@ -90,14 +90,22 @@ def create_feature_skeleton(input, size=150, flip_y=False, union=False):
         shape, glyph_data = cmn.load_glyph(db, name, char, size)
     elif '.svg' in input:
         shape, glyph_data = cmn.load_svg(input, size=size, flip_y=flip_y, union=union)
-    MA, exterior_MA, features = casa.compute_skeleton_and_features(shape)
+    MA, exterior_MA = compute_skeleton_and_features(shape)
     fskel = FeatureSkeleton(shape, MA, exterior_MA, glyph_data)
     return fskel
 
 def compute_feature_skeleton(shape, glyph_data):
-    MA, exterior_MA = casa.compute_skeleton_and_features(shape, fork_merge_thresh=0, size=glyph_data['height'])
+    MA, exterior_MA = compute_skeleton_and_features(shape)
     fskel = FeatureSkeleton(shape, MA, exterior_MA, glyph_data)
     return fskel
+
+def compute_skeleton_and_features(shape):
+    ''' Temporary workaround due to scaling issues: Sets VMA thresh from sampling step. '''
+    # approx arc lenth increment
+    ds = np.mean(np.concatenate([geom.chord_lengths(P) for P in shape]))
+    casa.cfg.vma_thresh = cfg.voronoi_thresh*ds
+    MA, exterior_MA, features = casa.compute_skeleton_and_features(shape)
+    return MA, exterior_MA
 
 # Helper to call some functions with StrokeSkeleton also
 def fskel_or_sd(v):

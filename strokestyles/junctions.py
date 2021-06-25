@@ -31,7 +31,7 @@ import strokestyles.config as config
 cfg = config.cfg
 
 cfg.use_stroke_masks = False
-cfg.align_deprecated = True
+cfg.align_deprecated = False
 
 def debug_print(s):
     if cfg.verbose:
@@ -151,6 +151,7 @@ class Junction:
     def smoothness(self):
         ''' Smoothness measure based on good continuation (depends on junction type)'''
         if self.alpha:
+            #return np.prod(self.alpha)
             return np.mean(self.alpha)
         return 0
 
@@ -256,7 +257,8 @@ class L_Junction(Junction):
             return False
 
         # Root alignment (testing deprecation)
-        # Required for:
+        # Required for: Cases where only an elbow exists and it has greater cover than
+        # blunt and null
         if 'align' not in cfg.remove_terms and not cfg.align_deprecated:
             if not is_root_aligned(Sd, root, C, c):
                 #self.set_status('not aligned')
@@ -415,7 +417,7 @@ class L_Junction(Junction):
             # "fake" tangents for good continuation
             output['ttl'] = geom.normalize(ins - pl)
             output['ttr'] = geom.normalize(ins - pr)
-            #brk()
+
             alpha_l = fs.hermite_association(Sd, pl, tl, ins, output['ttl'], geom.distance(pl, ins))
             alpha_r = fs.hermite_association(Sd, pr, tr, ins, output['ttr'], geom.distance(pr, ins))
             self.alpha = [alpha_l, alpha_r]
@@ -445,7 +447,8 @@ class Y_Junction_branching(Junction):
             return False
 
         # Root alignment (testing deprecation)
-        # Required for:
+        # Required for: Cases where only an elbow exists and it has greater cover than
+        # blunt and null
         if 'align' not in cfg.remove_terms and not cfg.align_deprecated:
             if not is_root_aligned(Sd, root, C, c):
                 #self.set_status('not aligned')
@@ -782,8 +785,10 @@ def is_root_aligned(Sd, root_branch, forkC, c):
 
     # This does not work (e.g. see Impact M )
     d = fs.branch_protruding_direction(Sd, root_branch, [c])
-    if abs(geom.angle_between(d, -Sd.fskel.feature_bisector(c))) > geom.radians(60):
+    if np.dot(d, -Sd.fskel.feature_bisector(c)) < 0:
         return False
+    #if abs(geom.angle_between(d, -Sd.fskel.feature_bisector(c))) > geom.radians(60):
+    #    return False
 
     return True
 

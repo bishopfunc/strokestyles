@@ -31,7 +31,7 @@ def create_stroke_decomposition(input, size=150, flip_y=False, union=False):
         shape, glyph_data = cmn.load_glyph(db, name, char, size)
     elif '.svg' in input:
         shape, glyph_data = cmn.load_svg(input, size=size, flip_y=flip_y, union=union)
-    MA, exterior_MA, features = casa.compute_skeleton_and_features(shape)
+    MA, exterior_MA = fs.compute_skeleton_and_features(shape)
     fskel = fs.FeatureSkeleton(shape, MA, exterior_MA, glyph_data)
     Sd = sd.StrokeDecomposition(fskel)
     #

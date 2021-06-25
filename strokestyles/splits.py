@@ -1186,7 +1186,6 @@ def compute_split(Sd, intersecting_branches, a, b):
         if not has_non_salient:
             return None
 
-        brk()
         # # selected branches should not share a vertex (e.g. Adobe Kaiti Std R: 法)
         ins = set.intersection(*[set(b) for b in protruding])
         if ins:

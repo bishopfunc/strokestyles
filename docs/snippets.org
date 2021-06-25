@@ -217,9 +217,9 @@ plut.show(axis=True)
 
 #+RESULTS:
 :RESULTS:
-: Computing voronoi skeleton: elapsed time 283.607
-: Computing concavities and convexities: elapsed time 1753.058
-[[file:./.ob-jupyter/208e8ea56022260e65d277fe0a9ed9bc50fb4283.png]]
+: Computing voronoi skeleton: elapsed time 182.324
+: Computing concavities and convexities: elapsed time 455.604
+[[file:./.ob-jupyter/4759f128b70a9eab16078e510f50ff586b632f41.png]]
 :END:
 
 ** Simple Flamant and Boussinesq-like approximation using fork center
@@ -335,7 +335,7 @@ plt.show()
 #+BEGIN_SRC jupyter-python :session py
 import autograff.geom.clipper_wrap as clip
 
-fork = 424 #354 #1172
+fork = 308 #354 #1172
 disk = fskel.disks[fork]
 rect = geom.make_centered_rect(disk.center, np.ones(2)*disk.r*4.5)
 
@@ -438,14 +438,12 @@ print(C)
 
 #+RESULTS:
 :RESULTS:
-: 125.42382002972792
-: 0.05013017257313773
-: 108.20145780044041
-: 0.09027308425707771
-: 106.30648965639332
-: 0.2150708243330626
-[[file:./.ob-jupyter/02b7d7828d646aee66222836631e4fe7f90f2db5.png]]
-: [8, 11, 4]
+: 315.9883961301254
+: 0.021541337376126672
+: 313.40189439218244
+: 0.08303694294845122
+[[file:./.ob-jupyter/73cda689efe430f749f2fe7d23885f35f5e477ba.png]]
+: [10, 22]
 :END:
 *** Backups
 #+BEGIN_SRC jupyter-python :session py

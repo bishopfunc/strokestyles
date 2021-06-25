@@ -15,6 +15,8 @@ cfg.verbose = False
 # Reference input height, assuming a sampling interval of length 1
 cfg.shape_size = 150
 
+cfg.voronoi_thresh = 0.06 # 0.5/1000
+
 # Feature skeleton
 cfg.concavity_influence_k = 0.9 #0.5 # <- concavity influence curve spread
                                      # Determines minimum influence of a concavity on a fork. 0.5 is quite low, and misdetects some Y-junctions
@@ -23,6 +25,12 @@ cfg.concavity_influence_k = 0.9 #0.5 # <- concavity influence curve spread
 # Need to find a better solution, probably a multiple of the sampling distance? although that would also vary with scale
 #cfg.tangent_sleeve_tolerance = 0.5
 cfg.tangent_sleeve_tolerance = 0.1 #1 #3 # 0.15 #2
+
+cfg.junction_priors = [ 0.95, # null
+                        1.,   # blunt
+                        1.,   # Y
+                        1.0,  # L,
+                        1.2]  # T
 
 cfg.casa_has_flexures = False
 
