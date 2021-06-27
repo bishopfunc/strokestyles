@@ -213,8 +213,8 @@ def debug_ligatures(Sd, branches, C, consider_fork=False):
 ## Junction parsing core
 
 def debug_branch_saliency(Sd, branch, vinv=1, segmentation=False):
-    plt.cla()
-    plut.figure(6, 6)
+    plt.clf()
+    plut.figure(2.5, 2.5)
 
     plut.stroke_shape(Sd.shape, "k")
     casa.draw_skeleton(Sd.MA)

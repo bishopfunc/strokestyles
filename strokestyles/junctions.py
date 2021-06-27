@@ -449,10 +449,10 @@ class Y_Junction_branching(Junction):
         # Root alignment (testing deprecation)
         # Required for: Cases where only an elbow exists and it has greater cover than
         # blunt and null
-        if 'align' not in cfg.remove_terms and not cfg.align_deprecated:
-            if not is_root_aligned(Sd, root, C, c):
-                #self.set_status('not aligned')
-                return False
+        #if 'align' not in cfg.remove_terms and not cfg.align_deprecated:
+        #    if not is_root_aligned(Sd, root, C, c):
+        #        #self.set_status('not aligned')
+        #        return False
 
         # Lower saliency bound
         if saliency_below_lower_bound(branch_saliency):

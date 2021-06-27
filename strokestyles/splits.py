@@ -1178,6 +1178,9 @@ def compute_split(Sd, intersecting_branches, a, b):
             beta = fs.branch_saliency(Sd, br)
             if beta < cfg.branch_saliency_thresh:
                 has_non_salient = True
+            # Need to handle non-salien
+            if beta > cfg.branch_saliency_thresh:
+                return None
 
             protruding.append(br)
 
@@ -1190,13 +1193,15 @@ def compute_split(Sd, intersecting_branches, a, b):
         ins = set.intersection(*[set(b) for b in protruding])
         if ins:
             return None
-        # brk()
+        #brk()
+
 
         # # all branches must be non-salient
         # saliency = np.array([fs.branch_saliency(Sd, branch) for branch in protruding])
         # if np.any(saliency > cfg.branch_saliency_thresh):
         #     return None
         # Don't accept split if any selected branch has a rib terminating in a concavity that is not the split's concavity
+
         for br in protruding:
             Cb = fskel.branch_concavities(br)
             if Cb - set([a, b]):
