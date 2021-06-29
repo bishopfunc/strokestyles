@@ -151,7 +151,7 @@ class Junction:
     def smoothness(self):
         ''' Smoothness measure based on good continuation (depends on junction type)'''
         if self.alpha:
-            #return np.prod(self.alpha)
+            # return np.prod(self.alpha)
             return np.mean(self.alpha)
         return 0
 

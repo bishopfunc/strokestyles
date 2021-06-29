@@ -26,7 +26,7 @@ cfg.concavity_influence_k = 0.9 #0.5 # <- concavity influence curve spread
 #cfg.tangent_sleeve_tolerance = 0.5
 cfg.tangent_sleeve_tolerance = 0.1 #1 #3 # 0.15 #2
 
-cfg.junction_priors = [ 0.95, # null
+cfg.junction_priors = [ 0.93, # null
                         1.,   # blunt
                         1.,   # Y
                         1.0,  # L,
@@ -128,6 +128,8 @@ def setup_cfg(args_cfg, json_input=None):
         print('Loading json input')
         jdata = utils.load_json(json_input )
         # Read font list if present
+        if 'output_path' in jdata:
+            cfg.output = os.path.expanduser(jdata['output_path'])
         if 'input_path' in jdata:
             cfg.input_path = os.path.expanduser(jdata['input_path'])
         if 'params' in jdata:

@@ -553,7 +553,6 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
     paired = set()
     add_paired = lambda p: paired.add(pair(*p))
 
-    #brk()
     for i, (si, sj) in enumerate(pairs):
         # Check if splits are already part of a crossing
         # Old London X for a case where this breaks, the test below should be sufficient
@@ -1724,6 +1723,7 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
         X = nx.Graph()
         locally_convex = set()
 
+        crossing_fork_count = defaultdict(lambda: 0)
         for jun in Sd.junctions:
             if jun.kind == "crossing":
                 si, sj = jun.data["splits"]
@@ -1731,6 +1731,8 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
                 X.add_edge(*si)
                 X.add_edge(*sj)
                 connection_forks |= set(jun.glue_nodes)
+                for f in jun.forks:
+                    crossing_fork_count[f] += 1
         for n in X.nodes():
             if X.degree(n) >= 2:
                 locally_convex.add(n)
@@ -1738,7 +1740,10 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
         for n in locally_convex:
             remove_node_safe(H, n)
 
-
+        # Do not process any fork that has more than 1 crossing
+        for f, count in crossing_fork_count.items():
+            if count > 1:
+                parsed_forks.add(f)
 
     # Local helpers
     def remove_visited_splits():
