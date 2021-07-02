@@ -224,7 +224,7 @@ class DiskRasterizer:
 
         msk = lambda im: np.ma.masked_where(im < 0.5, im)
 
-        im_orig = msk(np.clip(src - dst, 0, 1))
+        im_orig = msk(src) #np.clip(src - dst, 0, 1))
         im_stroke = msk(np.clip(dst - src, 0, 1))
         imc = msk(np.clip(imc - dst, 0, 1))
         im_ins = msk(np.clip(imaging.morpho_open(src * dst), 0, 1))

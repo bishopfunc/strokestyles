@@ -47,9 +47,10 @@ def save_datastore(path):
 
 def run():
     cfg = config.cfg
-    cfg.stop_at_junctions = True
+    # cfg.stop_at_junctions = True
     casa.cfg.feature_saliency_thresh = 0 #1e-20
-    cfg.join_elbows = True
+    cfg.join_elbows = False
+    #cfg.crossing_association = 0.9
 
     # cfg.start_from = "BSTHebrew" #InputSerif Light"
     cfg.debug_area_faces = False
@@ -73,7 +74,6 @@ def run():
         src = FontIterator(cfg.input_path, list_fonts=True)
         iterator = src.iterate(fonts=cfg.items, chars=cfg.chars,
                                char_map=cfg.char_map, size=cfg.shape_size)
-
 
     if False: #sd.cfg.training_path:
         print('Using model: ' + sd.cfg.junction_model)
@@ -131,8 +131,9 @@ def run():
         # # Draw Strokes
         gp.begin_draw('Sd')
         plt.title(name + ' ' + char)
+
         plut.fill_shape(Sd.shape, plut.colors.cyan)
-        Sd.paths.draw_paths(Sd, alpha=0.4, linewidth=0.5, path_smooth=4, color=np.zeros(3), strokecolor='w')
+        Sd.paths.draw_paths(Sd, alpha=0.4, linewidth=0.5, path_smooth=6, color=np.zeros(3), strokecolor='w')
 
         #Sd.draw_shape_and_skeleton(draw_forks=False, draw_spokes=False, draw_features=False, skel_alpha=0.25)
         #Sd.paths.draw_paths(Sd, alpha=0.5, linewidth=0.5, path_smooth=4)
@@ -173,11 +174,11 @@ def run():
     gp.run(save_path, cfg.start_from)
 
 if __name__ == '__main__':
-    global_args.parse('./hanzi_debug_test.json')
+    # global_args.parse('./hanzi_debug_test.json')
     # global_args.parse('./hanzi_train.json')
     #global_args.parse('./svg_test.json')
     # global_args.parse('./svg_test_local.json')
-    # global_args.parse('./fonts_debug.json')
+    global_args.parse('./fonts_debug.json')
     # global_args.parse('./fonts_train.json')
     # global_args.parse('./fonts.json')
     # global_args.parse('./silhouettes.json')

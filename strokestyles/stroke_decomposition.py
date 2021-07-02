@@ -470,10 +470,16 @@ def splits_for_ligature_regions(Sd, H):
     regions_to_splits = defaultdict(set)
     for a, b in H.edges():
         key = pair(a, b)
-        ra = fskel.concavity_to_ligature_region[a]
-        rb = fskel.concavity_to_ligature_region[b]
-        regions_to_splits[ra].add(key)
-        regions_to_splits[rb].add(key)
+        split = Sd.splits[key]
+        for branch in split.branches:
+            f = branch[0]
+            if f in fskel.vertex_to_ligature_region:
+                r = fskel.vertex_to_ligature_region[f]
+                regions_to_splits[f].add(key)
+        #ra = fskel.concavity_to_ligature_region[a]
+        #rb = fskel.concavity_to_ligature_region[b]
+        #regions_to_splits[ra].add(key)
+        #regions_to_splits[rb].add(key)
 
     return [splits for splits in regions_to_splits.values()]
 
@@ -672,7 +678,6 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
 
         Sd,crossings.append(jun)
         Sd.junctions.append(jun)
-
 
     # Discard
     for a, b in discarded:
@@ -1583,6 +1588,25 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
             else:
                 plt.title('$p_i=%.2f$'%(p), fontsize=4.5)
 
+            texts = [r'$\Lambda_{\mathbb{I}}=%.2f$' % (np.log(measures[i]['cover']))]
+            if jun.kind=='T':
+                Cc = np.log(CT)
+            else:
+                Cc = np.log(CY)
+            if jun.kind != 'blunt' and jun.kind != 'null':
+                texts += [
+                    r'$\Lambda_{\psi}=%.2f$' % (np.log(measures[i]['alpha'])),
+                    r'$\Lambda_{C}=%.2f$' % (Cc)
+                ]
+            if jun.kind == 'T':
+                texts += [
+                    r'$\Lambda_{\eta}=%.2f$' % (np.log(measures[i]['split_gc'])),
+                ]
+            textstr = '\n'.join(texts)
+
+            props = dict(boxstyle='square', facecolor='w', linewidth=0.25, alpha=0.5)
+            plt.text(0.6, 0.6, textstr, transform=plt.gca().transAxes, fontsize=5,
+                        verticalalignment='top', bbox=props)
             plut.setup(ydown=True, axis_limits=geom.scale_rect(rast.box, 1.))
         #plt.tight_layout()
         mfig.end(fname)
@@ -1731,6 +1755,7 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
                 X.add_edge(*si)
                 X.add_edge(*sj)
                 connection_forks |= set(jun.glue_nodes)
+                brk()
                 for f in jun.forks:
                     crossing_fork_count[f] += 1
         for n in X.nodes():
