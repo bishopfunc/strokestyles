@@ -230,9 +230,9 @@ def compute_connectivity(Sd, paths):
     #endfor
 
     for i, path in enumerate(paths):
-        if path[0] not in T_and_Y_junctions:
+        if path[0].n not in T_and_Y_junctions:
             terminals.append(dict(stroke=i, terminal=0))
-        if path[-1] not in T_and_Y_junctions:
+        if path[-1].n not in T_and_Y_junctions:
             terminals.append(dict(stroke=i, terminal=1))
     #endfor
 
