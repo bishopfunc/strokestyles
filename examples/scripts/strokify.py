@@ -166,7 +166,7 @@ def run():
     # Kegger B - null, Kegger M - null, Impact M, HeavyHeap-Regular R is a mess
     #
     print("Running label junctions")
-    gp = GridPlot(iterator, junction_labelling, figsize=(1.5,1.5), max_cols=3)
+    gp = GridPlot(iterator, junction_labelling, figsize=(2.5,2.5), max_cols=3)
     save_path = ''
     if cfg.save_figures:
         save_path = img_output_dir
@@ -179,9 +179,9 @@ if __name__ == '__main__':
     # global_args.parse('./svg_test_local.json')
     # global_args.parse('./fonts_debug.json')
     # global_args.parse('./fonts_train.json')
-    # global_args.parse('./fonts.json')
+    global_args.parse('./fonts.json')
     # global_args.parse('./silhouettes.json')
-    global_args.parse('./fonts_test.json')
+    # global_args.parse('./fonts_test.json')
 
 
     run()
