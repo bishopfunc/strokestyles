@@ -84,7 +84,6 @@ def segments_to_polylines(segs):
     return [np.array([p.p for p in seg]).T for seg in segs]
 
 
-
 class PathDisk:
     '''Adjusted disk of a stroke segment'''
     def __init__(self, p, r, n, w=1):
@@ -482,14 +481,17 @@ class StrokeGraph:
             visited = set()
         visited.add(segment_to_bid(seg))
         if MA.degree(seg[-1].n) > 1:
+            # Visit segments in hierarchy,
+            # if not already visited
+            # and not already processed
             for b in Sd.fork_incident_branches(seg[-1].n):
                 bid = BID(b)
                 if bid in visited:
                     continue
                 visited.add(bid)
-                #if BID(b) == segment_to_bid(seg):
-                #    continue
-                #brk()
+                child_seg = self.get_branch_segment(Sd, b)
+                if self.is_segment_visited(child_seg):
+                    continue
                 children |= self.get_segment_id_hierarchy(Sd, self.get_branch_segment(Sd, b), visited)
         return set([sid]) | children
 

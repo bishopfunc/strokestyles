@@ -90,14 +90,22 @@ def create_feature_skeleton(input, size=150, flip_y=False, union=False):
         shape, glyph_data = cmn.load_glyph(db, name, char, size)
     elif '.svg' in input:
         shape, glyph_data = cmn.load_svg(input, size=size, flip_y=flip_y, union=union)
-    MA, exterior_MA, features = casa.compute_skeleton_and_features(shape)
+    MA, exterior_MA = compute_skeleton_and_features(shape)
     fskel = FeatureSkeleton(shape, MA, exterior_MA, glyph_data)
     return fskel
 
 def compute_feature_skeleton(shape, glyph_data):
-    MA, exterior_MA = casa.compute_skeleton_and_features(shape, fork_merge_thresh=0, size=glyph_data['height'])
+    MA, exterior_MA = compute_skeleton_and_features(shape)
     fskel = FeatureSkeleton(shape, MA, exterior_MA, glyph_data)
     return fskel
+
+def compute_skeleton_and_features(shape):
+    ''' Temporary workaround due to scaling issues: Sets VMA thresh from sampling step. '''
+    # approx arc lenth increment
+    ds = np.mean(np.concatenate([geom.chord_lengths(P) for P in shape]))
+    casa.cfg.vma_thresh = cfg.voronoi_thresh*ds
+    MA, exterior_MA, features = casa.compute_skeleton_and_features(shape)
+    return MA, exterior_MA
 
 # Helper to call some functions with StrokeSkeleton also
 def fskel_or_sd(v):
@@ -562,7 +570,81 @@ def stick_out_delaunay(MA, branch, avoid_nodes=set(), avoid_edges=set(), debug_d
     return (peri / l) #*shrinkage
 #endf
 
-def branch_saliency_stickout(fskel_or_MA, branch, support=None, endpoints=None,
+def branch_saliency_stickout(fskel_or_MA, branch,
+                             support=None,
+                             endpoints=None,
+                             get_base_distance=False,
+                             debug_draw=False,
+                             avoid_nodes=set(),
+                             avoid_edges=set()):
+    ''' Branch saliency '''
+    if type(fskel_or_MA) == nx.Graph:
+        MA = fskel_or_MA
+        assert(endpoints is None)
+    else:
+        MA = fskel_or_MA.MA
+
+    disks = MA.graph['disks']
+    points = MA.graph['points']
+    flat = MA.graph['flat']
+    contact = disks[branch[0]].contact_points
+    anchors = combinations(contact, 2)
+
+    def ret(v):
+        if get_base_distance:
+            return v, base_distance
+        return v
+
+    # a loop is always salient
+    if branch[0] == branch[-1]:
+        return ret(100)
+
+    branch_rib_endpoints_a = set()
+    branch_rib_endpoints_b = set()
+    branch_rib_endpoints = set()
+
+
+    branch_endribs = set(disks[branch[-1]].contact_points)
+
+    # Find outline segment starting from the first branch vertex anchors
+    # and containing another branch vertex anchor
+
+    pair = []
+    P = None
+    for a, b in anchors:
+        for ia, ib in [[a, b], [b, a]]:
+            try:
+                I = flat.wrapped_range(ia, ib, safe=True)
+                PI = np.array([points[i] for i in I]).T
+            except ValueError:
+                continue
+            Ipts = set(I)
+            if len(set.intersection(Ipts, branch_endribs))>1:
+                if not pair or PI.shape[1] < P.shape[1]:
+                    pair = [ia, ib]
+                    P = PI
+    if not pair:
+        #print('Could not identify branch anchors')
+        return ret(120)
+
+    # if branch_key(branch)==(1292, 1293): #(1191, 1473):
+    #    brk()
+    # if branch_key(branch)==(1292, 206): #(1191, 1473):
+    #    brk()
+
+    a, b = pair
+    pa, pb = points[a], points[b]
+    base_distance = geom.distance(pa, pb)
+
+    if debug_draw:
+        plut.stroke_circle(disks[branch[0]].center, disks[branch[0]].r, plut.colors.cyan, linewidth=0.5)
+        plut.draw_line(pa, pb, 'b', linestyle=':')
+        plut.draw_line(disks[branch[0]].center, pa, 'r', linestyle=':')
+        plut.draw_line(disks[branch[0]].center, pb, 'r', linestyle=':')
+        plut.stroke_poly(P, 'm', closed=False, linewidth=2)
+    return ret(geom.chord_length(P) / base_distance)
+
+def branch_saliency_stickout_old(fskel_or_MA, branch, support=None, endpoints=None,
                   get_base_distance=False, debug_draw=False, avoid_nodes=set(), avoid_edges=set()):
     ''' Branch saliency '''
     if type(fskel_or_MA) == nx.Graph:
@@ -571,7 +653,7 @@ def branch_saliency_stickout(fskel_or_MA, branch, support=None, endpoints=None,
     else:
         MA = fskel_or_MA.MA
 
-    # make sure branch is always ends with a terminal if present
+    # make sure branch always ends with a terminal if present
     if MA.degree(branch[0]) == 1:
         branch = branch[::-1]
 

@@ -224,7 +224,7 @@ class DiskRasterizer:
 
         msk = lambda im: np.ma.masked_where(im < 0.5, im)
 
-        im_orig = msk(np.clip(src - dst, 0, 1))
+        im_orig = msk(src) #np.clip(src - dst, 0, 1))
         im_stroke = msk(np.clip(dst - src, 0, 1))
         imc = msk(np.clip(imc - dst, 0, 1))
         im_ins = msk(np.clip(imaging.morpho_open(src * dst), 0, 1))
@@ -245,9 +245,9 @@ class DiskRasterizer:
                 Sp = geom.affine_mul(self.mat, sg.segments_to_polylines([seg]))
                 plut.stroke_shape(Sp, ['r','c'][i%2], closed=False, linewidth=0.75)
 
-        for seg in support_segs:
-            P = geom.affine_mul(self.mat, seg)
-            plut.plot(P, 'r', linewidth=0.5)
+        # for seg in support_segs:
+        #     P = geom.affine_mul(self.mat, seg)
+        #     plut.plot(P, 'r', linewidth=0.5)
 
     def draw_shape_and_skeleton(self):
         pos = self.Sd.MA.graph['vpos']

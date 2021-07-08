@@ -424,7 +424,7 @@ FileNotFoundErrorTraceback (most recent call last)
     119         shape, glyph_data = cmn.load_glyph(db, name, char, size)
     120     elif '.svg' in input:
 --> 121         shape, glyph_data = cmn.load_svg(input, size=size, flip_y=flip_y, union=union)
-    122     MA, exterior_MA, features = casa.compute_skeleton_and_features(shape)
+    122     MA, exterior_MA = fs.compute_skeleton_and_features(shape)
     123     fskel = fs.FeatureSkeleton(shape, MA, exterior_MA, glyph_data)
 
 ~/develop/autograff/strokestyles_workspace/strokestyles/strokestyles/common.py in load_svg(path, size, flip_y, union)

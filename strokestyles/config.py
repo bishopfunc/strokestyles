@@ -15,6 +15,8 @@ cfg.verbose = False
 # Reference input height, assuming a sampling interval of length 1
 cfg.shape_size = 150
 
+cfg.voronoi_thresh = 0.06 # 0.5/1000
+
 # Feature skeleton
 cfg.concavity_influence_k = 0.9 #0.5 # <- concavity influence curve spread
                                      # Determines minimum influence of a concavity on a fork. 0.5 is quite low, and misdetects some Y-junctions
@@ -22,13 +24,19 @@ cfg.concavity_influence_k = 0.9 #0.5 # <- concavity influence curve spread
 # Note, the following is NOT robust to scaling. See for example cola.svg vs loop-1.svg (data/svg folder)
 # Need to find a better solution, probably a multiple of the sampling distance? although that would also vary with scale
 #cfg.tangent_sleeve_tolerance = 0.5
-cfg.tangent_sleeve_tolerance = 0.25 #1 #3 # 0.15 #2
+cfg.tangent_sleeve_tolerance = 0.1 #1 #3 # 0.15 #2
+
+cfg.junction_priors = [ 0.93, # null
+                        1.,   # blunt
+                        1.,   # Y
+                        1.0,  # L,
+                        1.2]  # T
 
 cfg.casa_has_flexures = False
 
 # Stroke decomposition
-cfg.branch_saliency_thresh = 1.6 #0.65 #7 #<- was 0.5
-cfg.lower_branch_saliency_bound = cfg.branch_saliency_thresh #0.2 #5 #2 #1 #0.2 #2 #1 #2
+cfg.branch_saliency_thresh = 2.0 #0.65 #7 #<- was 0.5
+cfg.lower_branch_saliency_bound = 1.6 #cfg.branch_saliency_thresh #0.2 #5 #2 #1 #0.2 #2 #1 #2
 
 cfg.shortcut_weight = 2. #1. #1 #0.5 # 1 #2.
 cfg.locally_convex_thresh = 15 #15    # <- Degrees, allowed tolerance for bisectors in corner Gestalt comp. and local convexity pruning
@@ -120,6 +128,8 @@ def setup_cfg(args_cfg, json_input=None):
         print('Loading json input')
         jdata = utils.load_json(json_input )
         # Read font list if present
+        if 'output_path' in jdata:
+            cfg.output = os.path.expanduser(jdata['output_path'])
         if 'input_path' in jdata:
             cfg.input_path = os.path.expanduser(jdata['input_path'])
         if 'params' in jdata:

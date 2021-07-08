@@ -197,8 +197,8 @@ def load_glyph(db, font_index, char, size=150, resample=True):
         
         #pdb.set_trace()
         S, ratio = geom.rescale_and_sample_vertical(S, closed=True, height=glyph_h, dest_height=size, get_ratio=True)
-        S = [P/ratio for P in S]
         S = geom.fix_shape_winding(S, True)
+        S = [P/ratio for P in S]
 
         glyph_data = {'height': glyph_h, 
                       'width': db.char_width(font_index, char), 
@@ -386,9 +386,10 @@ def load_svg(path, size, flip_y=True, union=True):
     if flip_y:
         for i, P in enumerate(S):
             S[i][1,:] = -P[1,:]
-    #brk()   
+    #brk()
+    S = geom.fix_shape_winding(S, True)
     S = [P/ratio for P in S]
-    S = geom.fix_shape_winding(S, True)    
+
     #S = [P[:,::-1] for P in S]
     glyph_data = {'height': size/ratio, 
                   'width': size, 
@@ -406,9 +407,9 @@ def load_svg(path, size, flip_y=True, union=True):
 def preprocess_shape(S, size):
     import autograff.svg as svg
     S, ratio = geom.rescale_and_sample_vertical(S, closed=True, height=0, dest_height=size, get_ratio=True)
+    S = geom.fix_shape_winding(S, True)
     S = [P/ratio for P in S]
-    S = geom.fix_shape_winding(S)    
-    
+
     glyph_data = {'height': size/ratio, 'width': size, 'ratio': ratio, 'target_size': size}
     return S, glyph_data
 

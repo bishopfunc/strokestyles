@@ -98,7 +98,7 @@ def run():
         # casa.draw_skeleton(exterior_MA, 'r', linewidth=0.5)
         # gp.end_draw()
         with perf_timer('Skeletonization and features') as tt:
-            MA, exterior_MA, features = casa.compute_skeleton_and_features(S)
+            MA, exterior_MA = fs.compute_skeleton_and_features(S)
 
         with perf_timer('Computing feature skeleton:')  as tt:
             fskel = fs.FeatureSkeleton(S, MA, exterior_MA, glyph_data)

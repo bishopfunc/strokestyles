@@ -10,6 +10,9 @@ import numpy as np
 import matplotlib.pyplot as plt
 import cv2
 
+from scipy.stats import hmean
+from scipy.stats import gmean
+
 from autograff.debug_utils import brk
 from autograff.graph import (
     remove_node_safe,
@@ -31,6 +34,7 @@ import strokestyles.config as config
 cfg = config.cfg
 
 cfg.use_stroke_masks = False
+cfg.align_deprecated = False
 
 def debug_print(s):
     if cfg.verbose:
@@ -83,6 +87,7 @@ class Junction:
         Sd = rast.Sd
         # Get paths for segments
         imdraw = rast.create_image()
+
         stroke_paths = paths.get_stroke_paths_for_segments(Sd, self.segment_ids)
         for path in stroke_paths:
             rast.draw_path_segment(imdraw, path, output)
@@ -149,7 +154,11 @@ class Junction:
     def smoothness(self):
         ''' Smoothness measure based on good continuation (depends on junction type)'''
         if self.alpha:
-            return np.mean(self.alpha)
+            #return np.prod(self.alpha)
+            #return np.min(self.alpha)
+            #return hmean(self.alpha)
+            return gmean(self.alpha)
+            # return np.mean(self.alpha)
         return 0
 
     # T-junction specific (overridden in T_Junction)
@@ -241,6 +250,23 @@ def saliency_below_lower_bound(saliency):
             return True
     return False
 
+
+def segment_tangent_at(Sd, segment, ind):
+    n = len(segment)
+    T = []
+    window = 1
+    for o in range(0, window):
+        i = ind + o
+        if i + 1 < n:
+            t = geom.normalize(segment[i+1].p - segment[i].p)
+            T.append(t)
+        i = ind - o
+        if i - 1 >= 0:
+            t = geom.normalize(segment[i].p - segment[i-1].p)
+            T.append(t)
+    return geom.normalize(np.mean(T, axis=0))
+
+
 class L_Junction(Junction):
     def __init__(self, c):
         super().__init__('elbow')
@@ -253,12 +279,15 @@ class L_Junction(Junction):
             #self.set_status('no root')
             return False
 
-        # Root alignment
-        if not is_root_aligned(Sd, root, C, c):
-            #self.set_status('not aligned')
-            return False
+        # Root alignment (testing deprecation)
+        # Required for: Cases where only an elbow exists and it has greater cover than
+        # blunt and null
+        if 'align' not in cfg.remove_terms and not cfg.align_deprecated:
+            if not is_root_aligned(Sd, root, C, c):
+                #self.set_status('not aligned')
+                return False
 
-        # Lower saliency bound
+        # Lower saliency bound (except for root)
         if saliency_below_lower_bound([s for s, b in zip(branch_saliency, pie.incident_branches)
                                        if fs.branch_key(b) != fs.branch_key(root)]):
             #self.set_status('lower saliency bound')
@@ -305,6 +334,9 @@ class L_Junction(Junction):
         ligr, nonligr, pr, tr = Sd.paths.get_ligature_and_hermite_point(
             Sd, segments[1], [c]
         )
+
+        # tl = segment_tangent_at(Sd, segments[0], len(ligl))
+        # tr = segment_tangent_at(Sd, segments[1], len(ligr))
 
         self.disqualified_ids = paths.get_segment_id_hierarchy(Sd, segments[-1])
         protruding_root = False
@@ -411,12 +443,173 @@ class L_Junction(Junction):
             # "fake" tangents for good continuation
             output['ttl'] = geom.normalize(ins - pl)
             output['ttr'] = geom.normalize(ins - pr)
-            #brk()
+
+
+            debug_hermite_pair_l = lambda: fs.debug_hermite_pair(Sd, ((pl, tl), (ins, output['ttl'])))
+            debug_hermite_pair_r = lambda: fs.debug_hermite_pair(Sd, ((pr, tr), (ins, output['ttr'])))
+
             alpha_l = fs.hermite_association(Sd, pl, tl, ins, output['ttl'], geom.distance(pl, ins))
             alpha_r = fs.hermite_association(Sd, pr, tr, ins, output['ttr'], geom.distance(pr, ins))
+
             self.alpha = [alpha_l, alpha_r]
 
         return paths
+
+    # def apply(self, Sd, pie, C, branch_saliency, output={}):
+    #     fork = pie.fork
+    #     c = self.c
+    #     self.C = set([c])
+    #     disks = Sd.disks
+    #     MA = Sd.MA
+    #     cpos = Sd.fskel.feature_point(c)
+
+    #     self.forks = [fork]
+
+    #     branches = pie.incident_branches
+    #     root_branch = pie.get_feature_opposite_branch(c)
+    #     other_branches = [branch for branch in branches if fs.branch_key(branch) != fs.branch_key(root_branch)]
+    #     branches = other_branches + [root_branch]
+
+    #     self.branches = other_branches
+    #     self.branch = root_branch
+    #     self.root_branch = root_branch
+
+    #     paths = Sd.paths.copy()
+
+    #     segments = [paths.get_branch_segment(Sd, branch) for branch in branches]
+
+    #     tip_node = root_branch[-1]
+
+    #     ligl, nonligl, pl, tl = Sd.paths.get_ligature_and_hermite_point(
+    #         Sd, segments[0], [c]
+    #     )
+    #     ligr, nonligr, pr, tr = Sd.paths.get_ligature_and_hermite_point(
+    #         Sd, segments[1], [c]
+    #     )
+
+    #     self.disqualified_ids = paths.get_segment_id_hierarchy(Sd, segments[-1])
+    #     protruding_root = False
+    #     Tjun = Sd.find_tip_T_junction(root_branch)
+    #     if Tjun is not None: #is_protruding_branch(Sd, root_branch): # An elbow can be "nested" with a T-junction
+    #         r = np.min([disks[n].r for n in root_branch])
+
+    #         res, ins = True, disks[root_branch[-1]].center
+    #         tips = [disks[root_branch[-1]].center]
+    #         mid_points = [ins, ins]
+    #         protruding_root = True
+    #         self.cut_segments = [(cpos, Sd.feature_point(c)) for c in Tjun.C]
+    #     else:
+    #         # Otherwise use intersection
+
+
+    #         if MA.degree(root_branch[-1]) > 1:
+    #             # branching case
+    #             blunt_branches = [
+    #                 br
+    #                 for br in Sd.fork_incident_branches(root_branch[-1])
+    #                 if BID(br) != BID(root_branch)
+    #             ]
+
+    #             # Loop case, invalid
+    #             if len(blunt_branches) < 2:
+    #                 return None #invalid_junction('elb_loop')
+
+    #             # Fit segment to tips
+    #             try:
+    #                 tips = fit_end_segment(Sd, self.disqualified_ids)
+    #             except (IndexError, AssertionError):
+    #                 print("Loop or similar for L-junction")
+    #                 pprint(Sd.glyph_data)
+    #                 return None
+    #             mid_points = [(cpos + p) / 2 for p in tips]
+    #             if geom.distance(mid_points[1], pl) < geom.distance(mid_points[0], pl):
+    #                 mid_points = mid_points[::-1]
+    #             endr = disks[root_branch[-1]].r
+    #             self.cut_segments = [(cpos, endp + geom.normalize(endp - cpos)*endr) for endp in tips]
+    #         else:
+    #             # terminal root case, assume two points for next stage
+    #             mid_points = [(cpos + disks[root_branch[-1]].center) / 2] * 2
+    #             tips = [disks[root_branch[-1]].center]
+    #             endr = disks[root_branch[-1]].r
+    #             self.cut_segments = [(cpos, endp + geom.normalize(endp - cpos)*endr) for endp in tips]
+
+    #         # Find tangents that maximise alignment with tangents at concavity
+    #         ctl, ctr = Sd.fskel.feature_tangents[c]
+    #         if np.dot(ctl, tr) > np.dot(ctl, tl):
+    #             ctl, ctr = ctr, ctl
+    #         # tangent covers for branches
+    #         Tl = [tl]
+    #         Tr = [tr]
+    #         if len(nonligl) > 1:
+    #             Tl += tangent_cover(np.array([p.p for p in segments[0]]).T, Sd.fskel.get_sleeve_tolerance())
+    #         if len(nonligr) > 1:
+    #             Tr += tangent_cover(np.array([p.p for p in segments[1]]).T, Sd.fskel.get_sleeve_tolerance())
+    #         alignl = [np.dot(t, ctl) for t in Tl]
+    #         alignr = [np.dot(t, ctr) for t in Tr]
+    #         ttl = Tl[np.argmax(alignl)]
+    #         ttr = Tr[np.argmax(alignr)]
+
+    #         # Find ray intersection
+    #         #brk()
+    #         res, ins = geom.ray_intersection(pl, pl-ttl, pr, pr-ttr)
+    #         r = None
+
+    #         # if res:
+    #         #     output['hpl'] = (pl, tl)
+    #         #     output['hpr'] = (pr, tr)
+    #         #     output['tips'] = tips
+    #         #     output['mid_points'] = mid_points
+    #         #     output['ins'] = ins
+
+    #     if not res:
+    #         return None
+
+    #     if res: # We have an intersection
+    #         segments[0][0].p = ins
+    #         segments[1][0].p = ins
+
+    #         if True: #not protruding_root:
+    #             # Normal case,
+    #             segments[0][0].r = nonligl[0].r
+    #             segments[1][0].r = nonligr[0].r
+    #         else:
+    #             # TODO: check deprecation
+    #             segments[0][0].r = r
+    #             segments[1][0].r = r
+
+    #         output['rl'] = nonligl[0].r
+    #         output['rr'] = nonligr[0].r
+    #         output['pl'] = pl
+    #         output['pr'] = pr
+    #         output['tl'] = tl
+    #         output['tr'] = tr
+    #         output['ins'] = ins
+
+
+    #         # Perform adjustments
+    #         if ligl:
+    #             segments[0][: len(ligl)] = straighten_segment(segments[0][: len(ligl)])
+    #         # If we have a loop, make sure we modify the same segment on both sides (E.g. BSTHebrew S)
+    #         if segments[0][0].n == segments[0][-1].n:
+    #             segments[1] = segments[0][::-1]
+    #         if ligr:
+    #             segments[1][: len(ligr)] = straighten_segment(segments[1][: len(ligr)])
+
+    #         self.segment_ids.add( paths.set_segment(segments[0]) )
+    #         self.segment_ids.add( paths.set_segment(segments[1]) )
+
+    #         paths.disqualify_hierarchy(segments[0], self.disqualified_ids)
+
+    #         # "fake" tangents for good continuation
+    #         output['ttl'] = geom.normalize(ins - pl)
+    #         output['ttr'] = geom.normalize(ins - pr)
+
+    #         alpha_l = fs.hermite_association(Sd, pl, tl, ins, output['ttl'], geom.distance(pl, ins))
+    #         alpha_r = fs.hermite_association(Sd, pr, tr, ins, output['ttr'], geom.distance(pr, ins))
+    #         self.alpha = [alpha_l, alpha_r]
+
+    #     return paths
+
 
     def L_null_term(self, Sd, pie, c):
         if c is None:
@@ -440,10 +633,13 @@ class Y_Junction_branching(Junction):
             #self.set_status('no root')
             return False
 
-        # Root alignment
-        if not is_root_aligned(Sd, root, C, c):
-            #self.set_status('not aligned')
-            return False
+        # Root alignment (testing deprecation)
+        # Required for: Cases where only an elbow exists and it has greater cover than
+        # blunt and null
+        #if 'align' not in cfg.remove_terms and not cfg.align_deprecated:
+        #    if not is_root_aligned(Sd, root, C, c):
+        #        #self.set_status('not aligned')
+        #        return False
 
         # Lower saliency bound
         if saliency_below_lower_bound(branch_saliency):
@@ -567,7 +763,7 @@ class T_Junction(Junction):
 
         return True
 
-    def rasterize(self, rast, paths, output={}):
+    def depr_rasterize(self, rast, paths, output={}):
         ''' Cutom rasterization for T-junction since we mask the protruding path'''
         Sd = rast.Sd
         # Get paths for segments
@@ -622,8 +818,7 @@ class T_Junction(Junction):
         # if True:
             self.host_segments = paths.connect_segments(host_l, host_r)
         else:
-            paths.set_segment(host_l)
-            paths.set_segment(host_r)
+            self.host_segments = set([paths.set_segment(host_l), paths.set_segment(host_r)])
 
         host_merged = merge_segment_pair(host_l, host_r)
         protruding_tangent = []
@@ -643,7 +838,6 @@ class T_Junction(Junction):
 
         # RULE: Re-joining the protruding branch of a crossing with another branch, will create an ambiguos branch
         # See 'old-london-A-1' in test_svgs
-
 
 
         self.alpha = [alpha]
@@ -777,8 +971,10 @@ def is_root_aligned(Sd, root_branch, forkC, c):
 
     # This does not work (e.g. see Impact M )
     d = fs.branch_protruding_direction(Sd, root_branch, [c])
-    if abs(geom.angle_between(d, -Sd.fskel.feature_bisector(c))) > geom.radians(60):
+    if np.dot(d, -Sd.fskel.feature_bisector(c)) < 0:
         return False
+    #if abs(geom.angle_between(d, -Sd.fskel.feature_bisector(c))) > geom.radians(60):
+    #    return False
 
     return True
 

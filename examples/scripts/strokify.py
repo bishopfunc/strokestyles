@@ -49,7 +49,8 @@ def run():
     cfg = config.cfg
     # cfg.stop_at_junctions = True
     casa.cfg.feature_saliency_thresh = 0 #1e-20
-    cfg.join_elbows = True
+    cfg.join_elbows = False
+    #cfg.crossing_association = 0.9
 
     # cfg.start_from = "BSTHebrew" #InputSerif Light"
     cfg.debug_area_faces = False
@@ -74,7 +75,6 @@ def run():
         iterator = src.iterate(fonts=cfg.items, chars=cfg.chars,
                                char_map=cfg.char_map, size=cfg.shape_size)
 
-
     if False: #sd.cfg.training_path:
         print('Using model: ' + sd.cfg.junction_model)
         print('model path: ' + sd.cfg.training_path)
@@ -90,7 +90,7 @@ def run():
 
         # CSFs
         with perf_timer('Skeletonization and features') as tt:
-            MA, exterior_MA, features = casa.compute_skeleton_and_features(S)
+            MA, exterior_MA = fs.compute_skeleton_and_features(S)
         gp.add_timing(tt.name, tt.elapsed)
 
         # FeatureSkeleton
@@ -131,8 +131,9 @@ def run():
         # # Draw Strokes
         gp.begin_draw('Sd')
         plt.title(name + ' ' + char)
+
         plut.fill_shape(Sd.shape, plut.colors.cyan)
-        Sd.paths.draw_paths(Sd, alpha=0.4, linewidth=0.5, path_smooth=4, color=np.zeros(3), strokecolor='w')
+        Sd.paths.draw_paths(Sd, alpha=0.4, linewidth=0.5, path_smooth=6, color=np.zeros(3), strokecolor='w')
 
         #Sd.draw_shape_and_skeleton(draw_forks=False, draw_spokes=False, draw_features=False, skel_alpha=0.25)
         #Sd.paths.draw_paths(Sd, alpha=0.5, linewidth=0.5, path_smooth=4)
@@ -177,7 +178,7 @@ if __name__ == '__main__':
     # global_args.parse('./hanzi_train.json')
     #global_args.parse('./svg_test.json')
     # global_args.parse('./svg_test_local.json')
-    # global_args.parse('./fonts_debug.json')
+    global_args.parse('./fonts_debug.json')
     # global_args.parse('./fonts_train.json')
     global_args.parse('./fonts.json')
     # global_args.parse('./silhouettes.json')
