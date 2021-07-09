@@ -324,14 +324,18 @@ class StrokeGraph:
         distances = [geom.distance(s1[-1].p, s2[0].p) for s1, s2 in zip(options, next_segs)]
         return options[np.argmin(distances)]
 
-    def reorient_segments(self, Sd, segs, branch=None, stop_at_flexure=0):
+    def reorient_segments(self, Sd, segs, branch=None, stop_at_flexure=0, preferred_start_node=None):
         # First segment
         seg = segs[0]
-
+        # preferred_start_node = None
         if branch is not None:
             if segment_to_branch_key(seg) != fs.branch_key(branch):
                 seg = seg[::-1]
-
+        # If specified, prefer a start node for the segment.
+        # Necessary for some loop cases
+        if preferred_start_node is not None:
+            if seg[0].n != preferred_start_node:
+                seg = seg[::-1]
         if len(segs) < 2:
             return [seg]
 
@@ -348,7 +352,7 @@ class StrokeGraph:
         # first search for a terminal, otherwise protruding branch, or finally simply
         # find a direction that is consistent with
         # the following segment
-        if branch is None:
+        if branch is None and preferred_start_node is None:
             seg = self._reorient_first_segment(Sd, segs)
             # a, b = seg[0].n, seg[-1].n
             # next_ends = [segs[1][0].n, segs[1][-1].n]
@@ -640,9 +644,13 @@ class StrokeGraph:
         return [self.stroke_path(Sd, self.find_path(Sd, comp)) for i, comp in enumerate(comps)
            if segment_ids & comp_nodes[i]]
 
-    def find_path(self, Sd, comp):
+    def find_path(self, Sd, comp, get_start_node=False):
+        start_node = None
         if len(comp) == 1:
-            return [n for n in comp.nodes()]
+            path = [n for n in comp.nodes()]
+            if get_start_node:
+                return path, start_node
+            return path
 
 
         ends = [n for n in comp.nodes() if comp.degree(n) == 1]
@@ -658,7 +666,6 @@ class StrokeGraph:
                     Sd.find_tip_T_junction(br[::-1]) is not None):
                     start = sid
                     break
-
 
             if start is None:
                 # find top/left most start node
@@ -682,6 +689,8 @@ class StrokeGraph:
 
         next = list(comp.neighbors(start))[0]
         path = traverse_directed_nodes(comp, start, next)
+        if get_start_node:
+            return path, start_node
         return path
 
     def stroke_path(self, Sd, ids):
@@ -702,9 +711,10 @@ class StrokeGraph:
     def get_paths(self, Sd):
         comps = list(connected_component_subgraphs(self.G))
         paths = []
+
         for comp in comps:
-            path = self.find_path(Sd, comp)
-            segs = self.reorient_segments(Sd, [self.segments[sid] for sid in path])
+            path, start_node = self.find_path(Sd, comp, get_start_node=True)
+            segs = self.reorient_segments(Sd, [self.segments[sid] for sid in path], preferred_start_node=start_node)
             path = segments_to_path(segs)
             paths.append(path)
         return paths

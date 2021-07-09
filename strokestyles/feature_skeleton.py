@@ -1115,10 +1115,19 @@ class FeatureSkeleton(HasMA):
 
     def branch_path(self, na, nb, min_length=2):
         ''' Finds a path in MA between branch ba and branch bb'''
+        # Explicit input branches means that we know the orientation, so this can help disambiguate loops
+        oriented = False
+        if type(na) == list and type(nb) == list:
+            oriented = True
+
         if type(na) == list:
+            va = na[0]
             na = BID(na)
+
         if type(nb) == list:
+            vb = nb[0]
             nb = BID(nb)
+
         if not self.fork_graph.has_node(na) or not self.fork_graph.has_node(nb):
             print("No node in fork graph")
             return []
@@ -1131,6 +1140,19 @@ class FeatureSkeleton(HasMA):
         if not paths:
             # print("No path in fork graph")
             return []
+        if oriented:
+            # If user explicitly specified input branches make sure that the path connects the branch origins
+            # There are cases where this does not occurr for example Bickham Script Pro 3 Bold "E"
+            def path_connects_branch_origins(path):
+                if len(path) < 4:
+                    return True
+                if va != path[1]: # Note this will be a fork
+                    return False
+                if vb != path[-2]:
+                    return False
+                return True
+            paths = [path for path in paths if path_connects_branch_origins(path)]
+
         lengths = [np.sum([self.fork_graph.edges[a,b]['length'] for a, b in zip(path, path[1:])])
                    for path in paths]
         bbb = [[self.bid_to_branch[n] for n in path if type(n) == frozenset] for path in paths]
