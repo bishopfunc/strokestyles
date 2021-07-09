@@ -5,7 +5,16 @@
     "type":"ttf",
     "save_figures":true
 },
-"items":[
+    "items":["Old London",
+             "Cholo Letters Demo",
+"Un Yetgul",
+"Moderne Fraktur",
+"Old London",
+"Kegger",
+"Talon",
+"Mattoa Demo",
+"Giddyup Std",
+"Naftalene-Regular"
 ],
 "font_params":{
     "Galahad Std":{

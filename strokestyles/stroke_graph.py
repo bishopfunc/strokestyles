@@ -654,6 +654,7 @@ class StrokeGraph:
 
 
         ends = [n for n in comp.nodes() if comp.degree(n) == 1]
+        notnext = defaultdict(set)
 
         if not ends:
             # There is a loop
@@ -685,7 +686,11 @@ class StrokeGraph:
                     segs = [self.segments[sid] for sid in sids]
                     segs = [seg if seg[0].n == f else seg[::-1] for seg in segs]
                     left_to_right = [np.dot(geom.normalize(seg[1].p - seg[0].p), [1, 0]) for seg in segs]
-                    startnodes.append(sids[np.argmin(left_to_right)])
+                    best = sids[np.argmin(left_to_right)]
+                    startnodes.append(best)
+                    for sid in sids:
+                        if sid != best:
+                            notnext[best].add(sid)
 
                 if not startnodes:
                     startnodes = list(comp.nodes())
@@ -699,7 +704,7 @@ class StrokeGraph:
         else:
             start = ends[0]
 
-        next = list(comp.neighbors(start))[0]
+        next = [sid for sid in comp.neighbors(start) if sid not in notnext[sid]][0] #list(comp.neighbors(start))[0]
         path = traverse_directed_nodes(comp, start, next)
         if get_start_node:
             return path, start_node
