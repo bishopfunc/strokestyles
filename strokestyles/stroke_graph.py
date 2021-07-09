@@ -644,6 +644,7 @@ class StrokeGraph:
         if len(comp) == 1:
             return [n for n in comp.nodes()]
 
+
         ends = [n for n in comp.nodes() if comp.degree(n) == 1]
 
         if not ends:
@@ -658,10 +659,19 @@ class StrokeGraph:
                     start = sid
                     break
 
+
             if start is None:
                 # find top/left most start node
                 nodes = defaultdict(list)
+                # Try elbows first
+                startnodes = []
                 for sid in comp.nodes():
+                    seg = self.segments[sid]
+                    if seg[0].n in Sd.elbows or seg[-1].n in Sd.elbows:
+                        startnodes.append(sid)
+                if not startnodes:
+                    startnodes = list(comp.nodes())
+                for sid in startnodes:
                     seg = self.segments[sid]
                     nodes[seg[0].n].append(sid)
                     nodes[seg[-1].n].append(sid)
