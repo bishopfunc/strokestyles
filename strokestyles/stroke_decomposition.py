@@ -1977,8 +1977,9 @@ class Collapsed:
 
         #brk()
         if len(incident) != 3:
-            pdb.set_trace()
-            print("Houston, we have a problem")
+            #pdb.set_trace()
+            print("Houston, we have a problem: compound split results in only two incident branches")
+            return
 
         fork = protruding[0]
         for f in group:

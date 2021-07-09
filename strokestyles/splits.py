@@ -1163,7 +1163,7 @@ def compute_split(Sd, intersecting_branches, a, b):
 
             projs = []
             for br in incident:
-                #beta = fs.branch_saliency(Sd, br)
+                beta = fs.branch_saliency(Sd, br)
                 #saliency.append(beta)
                 dm = fs.branch_protruding_direction(Sd, br, set([a, b]))
                 projs.append(np.dot(flow_dir, dm))
@@ -1176,8 +1176,8 @@ def compute_split(Sd, intersecting_branches, a, b):
             br = incident[i]
 
             beta = fs.branch_saliency(Sd, br)
-            if beta < cfg.branch_saliency_thresh:
-                has_non_salient = True
+            #if beta < cfg.branch_saliency_thresh:
+            #    has_non_salient = True
             # Need to handle non-salien
             if beta > cfg.branch_saliency_thresh:
                 return None
@@ -1185,9 +1185,6 @@ def compute_split(Sd, intersecting_branches, a, b):
             protruding.append(br)
 
 
-        # at least one protruding branch should be non-salient
-        if not has_non_salient:
-            return None
 
         # # selected branches should not share a vertex (e.g. Adobe Kaiti Std R: 法)
         ins = set.intersection(*[set(b) for b in protruding])
@@ -1195,6 +1192,7 @@ def compute_split(Sd, intersecting_branches, a, b):
             return None
         #brk()
 
+        #brk()
 
         # # all branches must be non-salient
         # saliency = np.array([fs.branch_saliency(Sd, branch) for branch in protruding])
