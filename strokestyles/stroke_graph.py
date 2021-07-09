@@ -671,13 +671,25 @@ class StrokeGraph:
                 # find top/left most start node
                 nodes = defaultdict(list)
                 # Try elbows first
-                startnodes = []
+                forks_to_elbowsegs = defaultdict(list)
+
                 for sid in comp.nodes():
                     seg = self.segments[sid]
-                    if seg[0].n in Sd.elbows or seg[-1].n in Sd.elbows:
-                        startnodes.append(sid)
+                    if seg[0].n in Sd.elbows: # or seg[-1].n in Sd.elbows:
+                        forks_to_elbowsegs[seg[0].n].append(sid)
+                    if seg[-1].n in Sd.elbows: # or seg[-1].n in Sd.elbows:
+                        forks_to_elbowsegs[seg[-1].n].append(sid)
+
+                startnodes = []
+                for f, sids in forks_to_elbowsegs.items():
+                    segs = [self.segments[sid] for sid in sids]
+                    segs = [seg if seg[0].n == f else seg[::-1] for seg in segs]
+                    left_to_right = [np.dot(geom.normalize(seg[1].p - seg[0].p), [1, 0]) for seg in segs]
+                    startnodes.append(sids[np.argmin(left_to_right)])
+
                 if not startnodes:
                     startnodes = list(comp.nodes())
+
                 for sid in startnodes:
                     seg = self.segments[sid]
                     nodes[seg[0].n].append(sid)

@@ -49,7 +49,7 @@ def run():
     cfg = config.cfg
     cfg.stop_at_junctions = False
     casa.cfg.feature_saliency_thresh = 0 #1e-20
-    cfg.join_elbows = False
+    cfg.join_elbows = True
     #cfg.crossing_association = 0.9
 
     # cfg.start_from = "BSTHebrew" #InputSerif Light"
@@ -175,33 +175,16 @@ def run():
 
 if __name__ == '__main__':
     # global_args.parse('./hanzi_debug_test.json')
-    # global_args.parse('./hanzi_train.json')
+    # global_args.parse('./hanzi_train.json'
+    # )
     #global_args.parse('./svg_test.json')
     # global_args.parse('./svg_test_local.json')
-    # global_args.parse('./fonts_debug.json')
+    global_args.parse('./fonts_debug.json')
     # global_args.parse('./fonts_train.json')
     # global_args.parse('./fonts.json')
-    global_args.parse('./silhouettes.json')
+    # global_args.parse('./silhouettes.json')
     # global_args.parse('./fonts_test.json')
 
 
     run()
 
-#%%
-#
-def save_datastore(path):
-    sd.datastore_train.save(path + ".json")
-    sd.datastore_test.save(path + "_test.json")
-
-
-save_datastore('./training_data/datastore_histo_sort_1')
-
-#%%
-
-from copy import deepcopy
-import networkx as nx
-
-class Dummy:
-    def __init__(self):
-        self.G = nx.Graph()
-        self.G.add_edge(0, 1)

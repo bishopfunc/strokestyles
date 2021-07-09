@@ -52,9 +52,10 @@ def create_glyph(Sd, stroke_areas, name='', char=''):
 
     ok_strokes = set()
 
+    brk()
+
     paths = Sd.paths.get_paths(Sd)
 
-    #brk()
     for i, path in enumerate(paths):
         P = [p.p for p in path]
         if len(P) < 2:
