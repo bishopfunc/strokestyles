@@ -1273,7 +1273,8 @@ def compute_split(Sd, intersecting_branches, a, b):
 def split_good_continuation(Sd, split):
     fskel = Sd.fskel
     hermite_pair = split.hermite_pair_side
-    sigma_d = Sd.mean_radius * np.sqrt(2) * 2
+    #sigma_d = Sd.mean_radius * np.sqrt(2) * 2
+    sigma_d = fskel.disks[split.protruding[0]].r * np.sqrt(2) * 2
     association = fs.hermite_association(Sd, *hermite_pair[0], *hermite_pair[1], sigma_d)
     a, b = split.features
     #association_bi = fs.hermite_association(Sd, fskel.feature_point(a), fskel.feature_bisector(a),

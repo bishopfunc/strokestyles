@@ -357,13 +357,14 @@ def splits_association(Sd, H, si, sj, debug_draw=False):
     #         return not_associated
 
     # Compute good continuation
-    sigma_d = (
-        geom.distance(pair_l[1][0], pair_l[0][0])
-        + geom.distance(pair_r[1][0], pair_r[0][0])
-    ) / 2
-    sigma_d = max(sigma_d, max(disks[split_i.fork].r, disks[split_j.fork].r) * 2)
+    # sigma_d = (
+    #     geom.distance(pair_l[1][0], pair_l[0][0])
+    #     + geom.distance(pair_r[1][0], pair_r[0][0])
+    # ) / 2
+    # sigma_d = max(sigma_d, max(disks[split_i.fork].r, disks[split_j.fork].r) * 2)
 
-    sigma_d = Sd.max_radius * 2 * np.sqrt(2)
+    sigma_d = Sd.max_radius * 2 * np.sqrt(2) # TODO this is mean in splits, check for consistency
+    # sigma_d = Sd.mean_radius * 2 * np.sqrt(2) # TODO this is mean in splits, check for consistency
 
     alpha_l = fs.hermite_association(Sd, *pair_l[0], *pair_l[1], sigma_d) # ernst_association(*pair_l[0], *pair_l[1], sigma_d, flip_first=True)
     alpha_r = fs.hermite_association(Sd, *pair_r[0], *pair_r[1], sigma_d) #, flip_first=True)
