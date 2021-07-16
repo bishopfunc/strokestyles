@@ -26,7 +26,7 @@ import strokestyles.feature_skeleton as fs
 import strokestyles.stroke_decomposition as sd
 import strokestyles.stroke_areas as sa
 import strokestyles.glyph_export as ge
-
+import strokestyles.stroke_graph as sg
 reload(ge)
 reload(sa)
 reload(utils)
@@ -35,6 +35,7 @@ reload(casa)
 reload(fs)
 reload(sd)
 reload(plut)
+reload(sg)
 
 # Common argument parsing
 import global_args
@@ -50,7 +51,7 @@ def run():
     # cfg.stop_at_junctions = True
     casa.cfg.feature_saliency_thresh = 0 #1e-20
     cfg.join_elbows = True
-    cfg.remove_terms = ['align']
+    # cfg.remove_terms = ['align']
 
     # cfg.start_from = "BSTHebrew" #InputSerif Light"
     cfg.debug_area_faces = False
@@ -121,7 +122,7 @@ def run():
     # Kegger B - null, Kegger M - null, Impact M, HeavyHeap-Regular R is a mess
     #
     print("Running label junctions")
-    gp = GridPlot(iterator, junction_labelling, figsize=(1.0,1.0), max_cols=4, single_figure=True)
+    gp = GridPlot(iterator, junction_labelling, figsize=(3.0,3.0), max_cols=4, single_figure=True)
     save_path = ''
     if cfg.save_figures:
         save_path = img_output_dir
@@ -132,11 +133,11 @@ if __name__ == '__main__':
     # global_args.parse('./hanzi_train.json')
     #global_args.parse('./svg_test.json')
     # global_args.parse('./svg_test_local.json')
-    # global_args.parse('./fonts_debug.json')
+    global_args.parse('./fonts_debug.json')
     # global_args.parse('./fonts_train.json')
     # global_args.parse('./fonts.json')
     # global_args.parse('./silhouettes.json')
-    global_args.parse('./fonts_test.json')
+    # global_args.parse('./fonts_test.json')
 
 
     run()

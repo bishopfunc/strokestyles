@@ -51,7 +51,7 @@ def draw_CSFs(features, closed=True, only=[], draw_axis=False):
             clr_ind = [0,2,1][i]
         clr = plut.default_color(clr_ind)
 
-        casa.draw_CSF(f, clr, offset=offset, linewidth=1, draw_axis=True, draw_area=False)
+        casa.draw_CSF(f, clr, offset=offset, linewidth=1, draw_axis=False, draw_area=False)
 
 def draw_saliencies(features, closed=True, only=[], draw_axis=False):
     signs = [-1, 1]
@@ -129,15 +129,15 @@ def run():
     #endf
 
     print("Running draw csfs")
-    gp = GridPlot(iterator, plot_csfs, figsize=(2,2))
+    gp = GridPlot(iterator, plot_csfs, figsize=(2,2), single_figure=True)
     save_path = ''
     if cfg.save_figures:
         save_path = img_output_dir
     gp.run(save_path, cfg.start_from)
 
 if __name__ == '__main__':
-    global_args.parse('./svg_test.json')
-    # global_args.parse('./fonts_debug.json')
+    # global_args.parse('./svg_test.json')
+    global_args.parse('./fonts_debug.json')
     # global_args.parse('./silhouettes.json')
     run()
     
