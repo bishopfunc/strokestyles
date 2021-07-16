@@ -654,7 +654,7 @@ class StrokeGraph:
 
 
         ends = [n for n in comp.nodes() if comp.degree(n) == 1]
-        notnext = defaultdict(set)
+        notnext = set()
 
         if not ends:
             # There is a loop
@@ -666,11 +666,11 @@ class StrokeGraph:
                 if (Sd.find_tip_T_junction(br) is not None or
                     Sd.find_tip_T_junction(br[::-1]) is not None):
                     start = sid
+                    avoid_next = set()
                     break
 
             if start is None:
                 # find top/left most start node
-                nodes = defaultdict(list)
                 # Try elbows first
                 forks_to_elbowsegs = defaultdict(list)
 
@@ -681,30 +681,34 @@ class StrokeGraph:
                     if seg[-1].n in Sd.elbows: # or seg[-1].n in Sd.elbows:
                         forks_to_elbowsegs[seg[-1].n].append(sid)
 
-                startnodes = []
-                for f, sids in forks_to_elbowsegs.items():
+                if forks_to_elbowsegs:
+                    start_node = self.sort_nodes_top_left(Sd, list(forks_to_elbowsegs.keys()))
+                    sids = forks_to_elbowsegs[start_node]
                     segs = [self.segments[sid] for sid in sids]
-                    segs = [seg if seg[0].n == f else seg[::-1] for seg in segs]
-                    left_to_right = [np.dot(geom.normalize(seg[1].p - seg[0].p), [1, 0]) for seg in segs]
-                    best = sids[np.argmin(left_to_right)]
-                    startnodes.append(best)
+                    segs = [seg if seg[0].n == start_node else seg[::-1] for seg in segs]
+                    segs_order = [np.dot(geom.normalize(seg[1].p - seg[0].p), [0, 1]) for seg in segs]
+                    start = sids[np.argmax(segs_order)]
+
+                    avoid_next = set()
                     for sid in sids:
-                        if sid != best:
-                            notnext[best].add(sid)
-
-                if not startnodes:
+                        if sid != start:
+                            avoid_next.add(sid)
+                else:
+                    # FIXME
+                    nodes = defaultdict(list)
                     startnodes = list(comp.nodes())
-
-                for sid in startnodes:
-                    seg = self.segments[sid]
-                    nodes[seg[0].n].append(sid)
-                    nodes[seg[-1].n].append(sid)
-                start_node = self.sort_nodes_top_left(Sd, list(nodes.keys()))
-                start = nodes[start_node][0]
+                    for sid in startnodes:
+                        seg = self.segments[sid]
+                        nodes[seg[0].n].append(sid)
+                        nodes[seg[-1].n].append(sid)
+                    start_node = self.sort_nodes_top_left(Sd, list(nodes.keys()))
+                    start = nodes[start_node][0]
+                    avoid_next = set()
         else:
             start = ends[0]
+            avoid_next = set()
 
-        next = [sid for sid in comp.neighbors(start) if sid not in notnext[sid]][0] #list(comp.neighbors(start))[0]
+        next = [sid for sid in comp.neighbors(start) if sid not in avoid_next][0]
         path = traverse_directed_nodes(comp, start, next)
         if get_start_node:
             return path, start_node
