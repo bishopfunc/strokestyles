@@ -877,7 +877,7 @@ def concavity_significance(fskel, c, fork, center):
         L = L0*2
         ux = F*((1-2*v)*(np.pi/2 +  np.arctan2(y,x)) + (x*y)/R**2)
         uy = F*(-(1-v)*np.log((x**2 + y**2)/(L**2)) + y**2/R**2)
-        f = uy #Using only normal component instead of magnitude: np.sqrt(ux**2 + uy**2)
+        f = uy #np.sqrt(ux**2 + uy**2) #uy #Using only normal component instead of magnitude:
         h += f
 
     return h

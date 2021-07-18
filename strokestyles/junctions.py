@@ -147,7 +147,7 @@ class Junction:
 
         return segments
 
-    def apply(self, Sd, pie, C, branch_saliency, output={}):
+    def apply(self, Sd, pie, C, branch_saliency, splits, output={}):
         pass
 
     # Topological junction specific
@@ -179,7 +179,7 @@ class NullJunction(Junction):
     def __init__(self):
         super().__init__('null')
 
-    def apply(self, Sd, pie, C, branch_saliency, output={}):
+    def apply(self, Sd, pie, C, branch_saliency, splits, output={}):
         fork = pie.fork
 
         I = np.argsort(branch_saliency)
@@ -208,7 +208,7 @@ class BluntTip(Junction):
     def __init__(self):
         super().__init__('blunt')
 
-    def apply(self, Sd, pie, C, branch_saliency, output={}):
+    def apply(self, Sd, pie, C, branch_saliency, splits, output={}):
         fork = pie.fork
         disks = Sd.disks
 
@@ -297,13 +297,13 @@ class L_Junction(Junction):
         rc = Sd.features[c].r
         rf = Sd.disks[pie.fork].r
         theta = Sd.fskel.feature_tangent_angle(c)
-        if rc > np.cos(theta/2)*(rf/2):
-            return False
+        # if rc > np.cos(theta/2)*(rf/2):
+        #     return False
         #if Sd.features[c].r > pie.r:
         #    return False
         return True
 
-    def apply(self, Sd, pie, C, branch_saliency, output={}):
+    def apply(self, Sd, pie, C, branch_saliency, splits, output={}):
         fork = pie.fork
         c = self.c
         self.C = set([c])
@@ -455,7 +455,7 @@ class L_Junction(Junction):
 
         return paths
 
-    # def apply(self, Sd, pie, C, branch_saliency, output={}):
+    # def apply(self, Sd, pie, C, branch_saliency, splits, output={}):
     #     fork = pie.fork
     #     c = self.c
     #     self.C = set([c])
@@ -652,7 +652,7 @@ class Y_Junction_branching(Junction):
             return False
         return True
 
-    def apply(self, Sd, pie, C, branch_saliency, output={}):
+    def apply(self, Sd, pie, C, branch_saliency, splits, output={}):
         fork = pie.fork
         disks = Sd.disks
         c = self.c
@@ -689,12 +689,18 @@ class Y_Junction_branching(Junction):
         other = int(not side)
 
         self.protruding_branch = other_branches[other]
+        self.split = None
+        for split in splits:
+            if fs.branch_key(split.protruding) == fs.branch_key(self.protruding_branch):
+                self.split = split
+                break
+
         self.host_branches = [root_branch, other_branches[side]]
 
         protC = [c]
-
+        protChost = C
         host_seg, host_root, alpha1, r_factor = adjust_continuous_segments(Sd,
-                                                                  other_segs[side], root_seg, protC, protC, #C
+                                                                  other_segs[side], root_seg, protChost, protChost, #C
                                                                   consider_forks_l=consider_fork,
                                                                   consider_forks_r=consider_fork,
                                                                   output=output #['host']
@@ -711,10 +717,12 @@ class Y_Junction_branching(Junction):
                                                                         shorten_root=True)
         else:
             #brk()
-            protruding_seg, alpha2 = adjust_incident_Y(Sd, other_segs[other],
-                                                        root_seg, protC, protC, #C, #, end_radius=min_r,
-                                                        output=output, consider_forks_r=consider_fork) #['prot'])
-
+            # protruding_seg, alpha2 = adjust_incident_Y(Sd, other_segs[other],
+            #                                             root_seg, protC, protC, #C, #, end_radius=min_r,
+            #                                             output=output, consider_forks_r=consider_fork) #['prot'])
+            host_merged = merge_segment_pair(root_seg, other_segs[side])
+            protruding_seg = adjust_incident_segment(Sd, other_segs[other], protC, host_seg, output=output)
+            alpha2 = 0
 
         if ((not Sd.is_branch_crossing(root_branch)) and
                 (not Sd.is_branch_protruding_from_crossing(other_branches[side]))):
@@ -779,7 +787,7 @@ class T_Junction(Junction):
             rast.draw_path_segment(imdraw, path, output)
         return np.array(imdraw[0]), host_paths + protruding_paths
 
-    def apply(self, Sd, pie, C, branch_saliency, output={}):
+    def apply(self, Sd, pie, C, branch_saliency, splits, output={}):
         fork = pie.fork
         split = self.split
         a, b = split.C
@@ -803,11 +811,18 @@ class T_Junction(Junction):
 
         host_segs = segments[:2]
 
+        forkC = C
         C = set([a, b])
         Cc = C
-        if not self.c in Cc:
-            Cc = set([])
-        consider_fork = False # Old London S breaks with True, what is a good reason for F?
+        #if not self.c in Cc: # WHAT IS THIS....TODO
+        #    Cc = set([])
+
+        if len(forkC) == 2: # When this is a 'clear' T-junction consider also fork,
+                            # this takes care of cases such as Apollo A (top right)
+            consider_fork = True #False #
+        else:
+            # Doing this for more complex concavity configs will break, e.g. Old London S, what is a good reason for FFL?
+            consider_fork = False
         host_l, host_r, alpha, r_factor = adjust_continuous_segments(Sd, *host_segs, Cc, Cc,
                                                        output=output,
                                                        consider_forks_l=consider_fork,

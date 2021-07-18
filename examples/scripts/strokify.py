@@ -66,7 +66,7 @@ def run():
 
     if cfg.type == 'svg':
         src = SvgIterator(cfg.input_path, cfg.flip_y)
-        iterator = src.iterate(paths=cfg.items, union=True, size=cfg.shape_size)
+        iterator = src.iterate(paths=cfg.items, union=False, size=cfg.shape_size)
     elif cfg.type == 'struct':
         src = ShapeStructureIterator(cfg.input_path, cfg.flip_y)
         iterator = src.iterate(paths=cfg.items, union=True, size=cfg.shape_size)
@@ -133,7 +133,7 @@ def run():
         plt.title(name + ' ' + char)
 
         plut.fill_shape(Sd.shape, plut.colors.cyan)
-        Sd.paths.draw_paths(Sd, alpha=0.4, linewidth=0.5, path_smooth=2, color=np.zeros(3), strokecolor='w')
+        Sd.paths.draw_paths(Sd, alpha=0.4, linewidth=0.5, smooth=2, path_smooth=10, color=np.zeros(3), strokecolor='w')
 
         #Sd.draw_shape_and_skeleton(draw_forks=False, draw_spokes=False, draw_features=False, skel_alpha=0.25)
         #Sd.paths.draw_paths(Sd, alpha=0.5, linewidth=0.5, path_smooth=4)
@@ -177,9 +177,9 @@ if __name__ == '__main__':
     # global_args.parse('./hanzi_debug_test.json')
     # global_args.parse('./hanzi_train.json'
     # )
-    #global_args.parse('./svg_test.json')
+    global_args.parse('./svg_test.json')
     # global_args.parse('./svg_test_local.json')
-    global_args.parse('./fonts_debug.json')
+    # global_args.parse('./fonts_debug.json')
     # global_args.parse('./fonts_train.json')
     # global_args.parse('./fonts.json')
     # global_args.parse('./silhouettes.json')

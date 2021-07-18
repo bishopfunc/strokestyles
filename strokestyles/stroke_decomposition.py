@@ -476,7 +476,7 @@ def splits_for_ligature_regions(Sd, H):
             f = branch[0]
             if f in fskel.vertex_to_ligature_region:
                 r = fskel.vertex_to_ligature_region[f]
-                regions_to_splits[f].add(key)
+                regions_to_splits[r].add(key)
         #ra = fskel.concavity_to_ligature_region[a]
         #rb = fskel.concavity_to_ligature_region[b]
         #regions_to_splits[ra].add(key)
@@ -560,11 +560,15 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
     paired = set()
     add_paired = lambda p: paired.add(pair(*p))
 
+
     for i, (si, sj) in enumerate(pairs):
         # Check if splits are already part of a crossing
         # Old London X for a case where this breaks, the test below should be sufficient
         if si in paired or sj in paired:
             continue
+
+        #brk()
+
         split_i = splits[si]
         split_j = splits[sj]
         hermite_i = split_i.hermite_pair_flow
@@ -698,6 +702,7 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
     Sd.crossing_connected_branch_keys = set()
     Sd.connections = {}
 
+    # brk()
     groups = splits_for_ligature_regions(Sd, H)
 
     for split_keys in groups:
@@ -1484,7 +1489,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     for jun in J:
         o = {}
         o['kind'] = jun.kind
-        paths = jun.apply(Sd, pie, forkC, saliency, output=o)
+        paths = jun.apply(Sd, pie, forkC, saliency, splits, output=o)
 
         if paths is not None:
             C = forkC # Why would this be-> See College Semi condensed R why we need to consider disarded forks
@@ -1756,7 +1761,7 @@ def label_other_junctions(Sd, all_forks, step_data={}, output={}):
                 X.add_edge(*si)
                 X.add_edge(*sj)
                 connection_forks |= set(jun.glue_nodes)
-                brk()
+
                 for f in jun.forks:
                     crossing_fork_count[f] += 1
         for n in X.nodes():

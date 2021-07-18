@@ -356,14 +356,20 @@ def TY_junction_cut(Sd, jun):
     c, = jun.C
 
     # Check if we can handle this as a T-junction (full ligature)
-    protruding_branch = jun.protruding_branch
-    key = fs.branch_key(protruding_branch)
-    for a, b in Sd.H.edges():
-        split = Sd.splits[pair(a,b)]
-        if fs.branch_key(split.protruding)==key:
-            a, b = split.C
-            ha, hb = spl.find_concavity_pair_side_hermite_pairs(fskel, a, b)
-            return ha[0], hb[0]
+    if jun.split is not None:
+        a, b = jun.split.C
+        ha, hb = spl.find_concavity_pair_side_hermite_pairs(fskel, a, b)
+        return ha[0], hb[0]
+
+    # protruding_branch = jun.protruding_branch
+    # key = fs.branch_key(protruding_branch)
+    # for a, b in Sd.H.edges():
+    #     split = Sd.splits[pair(a,b)]
+    #     if fs.branch_key(split.protruding)==key:
+    #         brk()
+    #         a, b = split.C
+    #         ha, hb = spl.find_concavity_pair_side_hermite_pairs(fskel, a, b)
+    #         return ha[0], hb[0]
 
     # Otherwise estimate cut
     # Select tangent that is most aligned with the root
