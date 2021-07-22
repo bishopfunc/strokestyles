@@ -1115,76 +1115,95 @@ def compute_split(Sd, intersecting_branches, a, b):
     else:
         protruding = []
 
-        # Branch end forks
-        branch_forks = set()
-        for br in intersecting_branches:
-            # No to intersecting branches should be incident
-            #if br[0] in branch_forks or br[-1] in branch_forks:
-            #    return None
-            for n in [br[0], br[-1]]:
-                if MA.degree(n) > 2:
-                    branch_forks.add(n)
+        # # This breaks with Hobeaux Rococeaux Background, "R
+        # # Branch end forks
+        # branch_forks = set()
+        # for br in intersecting_branches:
+        #     # No to intersecting branches should be incident
+        #     #if br[0] in branch_forks or br[-1] in branch_forks:
+        #     #    return None
+        #     for n in [br[0], br[-1]]:
+        #         if MA.degree(n) > 2:
+        #             branch_forks.add(n)
 
-        # Split should intersect at least two branches that do not share a vertex
-        intersecting_branches_non_incident = []
-        for br in intersecting_branches:
-            if br[0] in branch_forks and br[1] in branch_forks:
-                continue
-            intersecting_branches_non_incident.append(br)
+        # # Split should intersect at least two branches that do not share a vertex
+        # intersecting_branches_non_incident = []
+        # for br in intersecting_branches:
+        #     if br[0] in branch_forks and br[1] in branch_forks:
+        #         continue
+        #     intersecting_branches_non_incident.append(br)
 
-        if len(intersecting_branches_non_incident) < 2:
-            return None
+        # if len(intersecting_branches_non_incident) < 2:
+        #     return None
 
-        ins = set.intersection(*[set(b) for b in intersecting_branches_non_incident])
-        if ins:
-            return None
+        # ins = set.intersection(*[set(b) for b in intersecting_branches_non_incident])
+        # if ins:
+        #     return None
 
-        has_non_salient = False
+        # has_non_salient = False
 
-        for branch in intersecting_branches_non_incident:
-            endforks = [n for n in [branch[0], branch[-1]] if (MA.degree(n) > 2 and
-                                                               np.any([fs.point_in_disk(Sd.fskel,
-                                                                                        Sd.disks[n].center,
-                                                                                        f) for f in FC]))]
+        # for branch in intersecting_branches_non_incident:
+        #     endforks = [n for n in [branch[0], branch[-1]] if (MA.degree(n) > 2 and
+        #                                                        np.any([fs.point_in_disk(Sd.fskel,
+        #                                                                                 Sd.disks[n].center,
+        #                                                                                 f) for f in FC]))]
 
-            if not endforks:
-                continue
-            incident = []
+        #     if not endforks:
+        #         continue
+        #     incident = []
 
-            for f in endforks:
-                for br in fs.fork_incident_branches(Sd, f):
-                    if (br[0] in branch_forks) and (br[-1] in branch_forks):
-                        continue
-                    incident.append(br)
+        #     for f in endforks:
+        #         for br in fs.fork_incident_branches(Sd, f):
+        #             if (br[0] in branch_forks) and (br[-1] in branch_forks):
+        #                 continue
+        #             incident.append(br)
 
-            #brk()
-            if not incident:
-                return None
+        #     #brk()
+        #     if not incident:
+        #         return None
 
+        #     projs = []
+        #     for br in incident:
+        #         beta = fs.branch_saliency(Sd, br)
+        #         #saliency.append(beta)
+        #         dm = fs.branch_protruding_direction(Sd, br, set([a, b]))
+        #         projs.append(np.dot(flow_dir, dm))
+
+        #     # Find largest projection branch
+        #     i = np.argmax(projs)
+        #     if projs[i] <= 0:
+        #         return None
+
+        #     br = incident[i]
+
+        #     beta = fs.branch_saliency(Sd, br)
+        #     #if beta < cfg.branch_saliency_thresh:
+        #     #    has_non_salient = True
+        #     # Need to handle non-salien
+        #     if beta > cfg.branch_saliency_thresh:
+        #         return None
+
+        #     protruding.append(br)
+        #     ### END
+
+
+        for f in FI:
+            incident = fs.fork_incident_branches(Sd, f)
             projs = []
             for br in incident:
-                beta = fs.branch_saliency(Sd, br)
-                #saliency.append(beta)
                 dm = fs.branch_protruding_direction(Sd, br, set([a, b]))
                 projs.append(np.dot(flow_dir, dm))
-
             # Find largest projection branch
             i = np.argmax(projs)
             if projs[i] <= 0:
                 return None
 
             br = incident[i]
-
             beta = fs.branch_saliency(Sd, br)
-            #if beta < cfg.branch_saliency_thresh:
-            #    has_non_salient = True
-            # Need to handle non-salien
             if beta > cfg.branch_saliency_thresh:
                 return None
 
             protruding.append(br)
-
-
 
         # # selected branches should not share a vertex (e.g. Adobe Kaiti Std R: 法)
         ins = set.intersection(*[set(b) for b in protruding])

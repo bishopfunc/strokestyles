@@ -143,20 +143,3 @@ if __name__ == '__main__':
     run()
 
 #%%
-#
-def save_datastore(path):
-    sd.datastore_train.save(path + ".json")
-    sd.datastore_test.save(path + "_test.json")
-
-
-save_datastore('./training_data/datastore_histo_sort_1')
-
-#%%
-
-from copy import deepcopy
-import networkx as nx
-
-class Dummy:
-    def __init__(self):
-        self.G = nx.Graph()
-        self.G.add_edge(0, 1)

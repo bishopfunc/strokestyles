@@ -1482,7 +1482,8 @@ class FeatureSkeleton(HasMA):
         return branches
 
     def get_branch_path_and_reorient_ligature(self, seg, branch):
-        # For a give delimiting branch and ligature, find path, from fork including all branches overlapping with ligature
+        # For a given delimiting branch and ligature,
+        # find path, from fork including all branches overlapping with ligature
         # also reorient segment so first point is near fork and return indices for segment along path
         fork = branch[0]
 

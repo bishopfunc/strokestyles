@@ -533,6 +533,7 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
             P = set(split.protruding[1:])
             if not P - glue:
                 nested = True
+                #brk()
                 break
         if nested:
             continue

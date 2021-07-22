@@ -30,13 +30,13 @@ cfg.junction_priors = [ 0.93, # null
                         1.,   # blunt
                         1.,   # Y
                         1.0,  # L,
-                        1.2]  # T
+                        1.1]  # T
 
 cfg.casa_has_flexures = False
 
 # Stroke decomposition
 cfg.branch_saliency_thresh = 2.0 #0.65 #7 #<- was 0.5
-cfg.lower_branch_saliency_bound = 1.6 #cfg.branch_saliency_thresh #0.2 #5 #2 #1 #0.2 #2 #1 #2
+cfg.lower_branch_saliency_bound = 1.5 #1.6 #cfg.branch_saliency_thresh #0.2 #5 #2 #1 #0.2 #2 #1 #2
 
 cfg.shortcut_weight = 2. #1. #1 #0.5 # 1 #2.
 cfg.locally_convex_thresh = 15 #15    # <- Degrees, allowed tolerance for bisectors in corner Gestalt comp. and local convexity pruning

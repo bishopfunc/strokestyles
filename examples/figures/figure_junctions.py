@@ -53,18 +53,19 @@ mfig.end()
 
 #%%
 
+#%%
 from matplotlib.gridspec import GridSpec
 reload(plut)
 reload(dp)
 from common import paper_figure_path
 
-keys_and_kinds = [[(frozenset([447, 15, 245, 338]), 'crossing'),(frozenset([987, 15, 245, 1272]), 'crossing')]] #,
-
-                  # [(342, 't1')],
-                  # [(417, 'y0')],
-                  # [(217, 'elbow')],
-                  # [(1588, 'blunt')],
-                  # [(373, 'null'), (1187, 'null'), (1576, 'null')]]
+keys_and_kinds = [[(frozenset([447, 15, 245, 338]), 'crossing'),
+                   (frozenset([987, 15, 245, 1272]), 'crossing')],
+                  [(342, 't1')],
+                  [(417, 0)], #'y')],
+                  [(217, 'elbow')],
+                  [(1588, 'blunt')],
+                  [(373, 'null'), (1187, 'null'), (1576, 'null')]]
 
 entry_boxes = {'crossing.svg':geom.make_rect(0,0,300,300),
                't.svg':geom.make_rect(0,0,300,300),
@@ -121,8 +122,8 @@ def junction_figure(aspect, entries, keys_and_kinds):
 
     plt.tight_layout()
 
-junction_figure(0.4, entries[:3], keys_and_kinds[:3])
-plt.savefig('crossing.pdf')
+junction_figure(0.4, [entries[2]], [keys_and_kinds[2]])
+# plt.savefig('crossing.pdf')
 # plt.savefig(paper_figure_path('topological_junctions.pdf'), bbox_inches='tight', pad_inches=0)
 plt.show()
 
