@@ -850,7 +850,7 @@ def concavity_significance(fskel, c, fork, center):
     features = fskel.features
 
     #A = max(fskel.features[c].contact_length, 0) #**2 #fskel.ds) #
-    A = max(fskel.features[c].r, fskel.ds)**0.5 #
+    A = max(fskel.features[c].r, fskel.ds) #**0.5 #
     r = fskel.features[c].r #1 #np.exp(-fskel.features[c].r / Sd.concavity_radius_max)
     p = fskel.feature_point(c)
     L0 = fskel.disks[fork].r

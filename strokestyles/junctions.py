@@ -817,8 +817,11 @@ class T_Junction(Junction):
         #if not self.c in Cc: # WHAT IS THIS....TODO
         #    Cc = set([])
 
-        if len(forkC) == 2: # When this is a 'clear' T-junction consider also fork,
+        if False: #len(forkC) == 2: # When this is a 'clear' T-junction consider also fork,
                             # this takes care of cases such as Apollo A (top right)
+                            # actually not necessary if we always consider Y-junctions as "straight"
+                            # Note also that considering the fork can break certain cases (e.g. Impact N) resulting
+                            # in too high value of smoothness
             consider_fork = True #False #
         else:
             # Doing this for more complex concavity configs will break, e.g. Old London S, what is a good reason for FFL?

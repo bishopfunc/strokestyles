@@ -30,7 +30,7 @@ cfg.junction_priors = [ 0.93, # null
                         1.,   # blunt
                         1.,   # Y
                         1.0,  # L,
-                        1.1]  # T
+                        1.2]  # T
 
 cfg.casa_has_flexures = False
 
