@@ -25,6 +25,7 @@ import strokestyles.config as config
 import strokestyles.debug_plot as dp
 import strokestyles.splits as spl
 import strokestyles.junctions as jn
+import autograff.geom.comp_geom as cgeom
 
 reload(config)
 
@@ -216,7 +217,7 @@ def get_holes(S):
     holes = [hole_count[i] > solid_count[i] for i in range(len(S))]
     return holes
 
-def planar_faces(Sd, points, cuts, connection_polygons):
+def planar_faces_ag(Sd, points, cuts, connection_polygons):
     ''' Planar-map face creation. NOTE this currently does not handle letters like a perfect O'''
     ds = Sd.fskel.ds
     shape = Sd.shape
@@ -276,6 +277,67 @@ def planar_faces(Sd, points, cuts, connection_polygons):
     return faces
 #endf
 
+def planar_faces(Sd, points, cuts, connection_polygons):
+    ''' Planar-map face creation. NOTE this currently does not handle letters like a perfect O'''
+    ds = Sd.fskel.ds
+    shape = Sd.shape
+    S = shape
+    #shape = geom.fix_s
+    def close(P):
+        return np.vstack([P.T, P.T[0]]).T
+    polylines = [close(P) for P in S]
+    for a, b in cuts:
+        polylines.append(np.array([a,b]).T)
+    planar = cgeom.compute_planar_map(polylines)
+
+    m = len(S)
+
+    holes = get_holes(S)
+    faces = []
+
+    # workaround because ag.PlanarMap does not currently detect holes explicitly
+    def is_hole(i):
+        Ss = S
+        pface = planar.result[i].mat()
+        inds = list(planar.face_subshape_indices(i))
+        has_hole = False
+        for si in inds:
+            if si >= m:
+                return False
+            if not holes[si]:
+                return False
+            else:
+                #brk()
+                has_hole = True
+        # if has_hole:
+        #     brk()
+        return has_hole
+
+
+    for i, face in enumerate(planar.faces):
+
+        face = cgeom.face_vertices(face)
+        if not face:
+            continue
+        Pf = np.array(face).T
+        # diff_face = [Pf]
+        diff_face = clip.intersection(Pf, shape)
+        # a = [abs(geom.polygon_area(P)) for P in diff_face]
+        # if a:
+        #     if geom.polygon_area(diff_face[np.argmax(a)]) / geom.polygon_area(Pf) > 0.2:
+        #         continue
+        #face = [Pf]
+        # area_thresh = (Sd.ds/2)**2
+        # if len(face) > 3:
+        #     a = [abs(geom.polygon_area(P)) for P in face]
+        #     face = [P for i, P in enumerate(face) if a[i]>area_thresh] #rea[np.argmax(a)]])
+        if diff_face:
+            faces.append(diff_face)
+        #faces.append(clip.difference(Pf, shape))
+    return faces
+#endf
+
+
 def Y_junction_cuts(Sd, jun):
     fskel = Sd.fskel
     MA = Sd.MA
@@ -325,7 +387,7 @@ def collect_branch_symmetric_points(Sd, branches):
 
     for branch in branches:
         C = fskel.fork_concavities[branch[0]]
-        lig, _ = fskel.ligature_and_non_ligature_segments(branch, C)
+        lig, _ = fskel.ligature_and_non_ligature_segments(branch, C, consider_fork=True)
         ligatures |= set(lig)-set([branch[0], branch[-1]])
 
     if not ligatures:
@@ -356,10 +418,10 @@ def TY_junction_cut(Sd, jun):
     c, = jun.C
 
     # Check if we can handle this as a T-junction (full ligature)
-    if jun.split is not None:
-        a, b = jun.split.C
-        ha, hb = spl.find_concavity_pair_side_hermite_pairs(fskel, a, b)
-        return ha[0], hb[0]
+    # if jun.split is not None:
+    #     a, b = jun.split.C
+    #     ha, hb = spl.find_concavity_pair_side_hermite_pairs(fskel, a, b)
+    #     return ha[0], hb[0]
 
     # protruding_branch = jun.protruding_branch
     # key = fs.branch_key(protruding_branch)
@@ -374,7 +436,6 @@ def TY_junction_cut(Sd, jun):
     # Otherwise estimate cut
     # Select tangent that is most aligned with the root
     pt,bt = fs.branch_protruding_hermite_point(Sd, jun.root_branch, jun.C)
-
     p = fskel.feature_point(c)
 
     tangents = fskel.feature_tangents[c]
