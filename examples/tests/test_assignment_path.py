@@ -30,6 +30,8 @@ reload(casa)
 reload(fs)
 
 data_path = lambda f: os.path.join(os.path.expanduser("~/Dropbox/fontdata/svg"), f)
+# data_path = lambda f: os.path.join(os.path.expanduser("~/Dropbox/fontdata/makemehanzi_kim/svg"), f)
+
 db = ttf.FontDatabase(os.path.expanduser("~/Dropbox/fontdata/fonts"))
 
 inputs = [('HWT Geometric', 'B'),
@@ -45,11 +47,14 @@ inputs = [('HWT Geometric', 'B'),
           ("Impact", "Q"),
           ("Georgia", "B"),
           ("Times New Roman Bold", "X"),
+          ("Moderne Fraktur", "R"),
+          ("Manicotti Regular", "A"),
+          ("Bickham Script Pro 3 Bold", "R")
           ]
 
-fskel = fs.create_feature_skeleton((db, *inputs[2]))
-#fskel = fs.create_feature_skeleton(data_path('test_svgs/assignment-1.svg'))
-# fskel = fs.create_feature_skeleton(data_path('test_svgs/a-assignment-3.svg'))
+#fskel = fs.create_feature_skeleton((db, *inputs[-1]))
+# fskel = fs.create_feature_skeleton(data_path('34233.svg'), flip_y=True, union=True)
+fskel = fs.create_feature_skeleton(data_path('test_svgs/35529-crossing-nested.svg'))
 #fskel = fs.create_feature_skeleton(data_path('silhouettes/hand-1.svg'))
 #fskel = fs.create_feature_skeleton(data_path('test_svgs/cross-tester.svg'))
 # fskel = fs.create_feature_skeleton(data_path('test_svgs/old-london-f1.svg'))
@@ -58,8 +63,8 @@ print('done')
 '''
 Impact M is an example where "extending path" heuristic breaks.
 '''
-
-plut.figure(3, 3)
+#%%
+plut.figure(5, 5)
 fskel.draw_shape_and_skeleton()
 dd.draw_forks(fskel, [], draw_ids=True, fontsize=5, offset=[10, 0])
 plut.show(axis=True)
@@ -73,8 +78,8 @@ from autograff.graph import graph_branches
 import pdb
 brk = pdb.set_trace
 
-fork = 925  #280 #1054 #803 #46 #686 #803 #686 #387 #803 #390 #46 #335 #46 # 12
-sector = 0
+fork = 195  #280 #1054 #803 #46 #686 #803 #686 #387 #803 #390 #46 #335 #46 # 12
+sector = 2
 disk = fskel.disks[fork]
 rect = geom.make_centered_rect(disk.center-[100,0], np.ones(2)*disk.r*6)
 #rect = geom.make_rect(*rect)
@@ -294,6 +299,9 @@ if True: #for sector in [0]: #, 1, 2]: #range(3): #zzz in [0]: #sector in [secto
             end = len(path) - 1
             for i, v in enumerate(path):
                 if v in flexures:
+                    m = flexures[v]
+                    if pie.is_feature_in_sector(m, sector):
+                        continue
                     if debug_draw:
                         m = flexures[v]
                         plut.draw_line(disks[v].center, fskel.feature_point(m), 'r', linestyle=':')
@@ -326,7 +334,6 @@ if True: #for sector in [0]: #, 1, 2]: #range(3): #zzz in [0]: #sector in [secto
                 if sf - rf <= se - re:
                     less = True
                     break
-
             if less: #
                 sf = chord_length_between(L, 0, b)
                 rf = disks[fork].r

@@ -113,7 +113,10 @@ def run(grid_path):
 
         name = make_grid_entry_path(entry)
         path = utils.ensure_abspath(os.path.join(test_params['output_dir'], name))
+
         config.setup_cfg_params(entry)
+        utils.save_json(cfg.__dict__, os.path.join(path, 'cfg.json'))
+
         run_labelling(entry, path)
         if cfg.type == 'svg':
             entry_stats, wrong_entries = run_comparison(entry, path)
@@ -376,7 +379,7 @@ def run_comparison(entry, path):
         if nw < 1:
             num_perfect += 1
         else:
-            wrong_items['name'] = nw
+            wrong_items[name] = nw
 
         # iou /= len(segmented_bmps) # This does not really make sense
         iou_stroke /= len(segmented_bmps)
