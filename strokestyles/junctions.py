@@ -232,7 +232,7 @@ class BluntTip(Junction):
         except (IndexError, AssertionError):
             # We have a loop
             print("Loop or similar for blunt tip")
-            pprint(Sd.glyph_data)
+            # pprint(Sd.glyph_data)
             return None
         seg = segments[0]
         seg[0].r = min(r, disks[fork].r) # avoids creating "huge" circles
@@ -278,7 +278,6 @@ class L_Junction(Junction):
         if root is None:
             #self.set_status('no root')
             return False
-
         # Root alignment (testing deprecation)
         # Required for: Cases where only an elbow exists and it has greater cover than
         # blunt and null
@@ -297,8 +296,8 @@ class L_Junction(Junction):
         rc = Sd.features[c].r
         rf = Sd.disks[pie.fork].r
         theta = Sd.fskel.feature_tangent_angle(c)
-        # if rc > np.cos(theta/2)*(rf/2):
-        #     return False
+        if rc > np.cos(theta/2)*(rf): #(rf/2):
+            return False
         #if Sd.features[c].r > pie.r:
         #    return False
         return True
@@ -369,7 +368,7 @@ class L_Junction(Junction):
                     tips = fit_end_segment(Sd, self.disqualified_ids)
                 except (IndexError, AssertionError):
                     print("Loop or similar for L-junction")
-                    pprint(Sd.glyph_data)
+                    # pprint(Sd.glyph_data)
                     return None
                 mid_points = [(cpos + p) / 2 for p in tips]
                 if geom.distance(mid_points[1], pl) < geom.distance(mid_points[0], pl):
@@ -391,7 +390,12 @@ class L_Junction(Junction):
             if geom.left_of(mid_points[0], cpos, mid) != geom.left_of(pl, cpos, mid):
                 mid_points = mid_points[::-1]
             # Find ray intersection
-            res, ins = geom.ray_intersection(pl, mid_points[0], pr, mid_points[1])
+            ttl = mid_points[0] - pl
+            ttr = mid_points[1] - pr
+            if True: #geom.angle_between(ttl, ttr) > geom.radians(10):
+                res, ins = geom.ray_intersection(pl, mid_points[0], pr, mid_points[1])
+            else:
+                res, ins = geom.ray_intersection(pl, pl + tl*10, pr, pr + tr*10)
             r = None
 
             # if res:
@@ -435,8 +439,9 @@ class L_Junction(Junction):
             if ligr:
                 segments[1][: len(ligr)] = straighten_segment(segments[1][: len(ligr)])
 
-            self.segment_ids.add( paths.set_segment(segments[0]) )
-            self.segment_ids.add( paths.set_segment(segments[1]) )
+            #self.segment_ids.add( paths.set_segment(segments[0]) )
+            #self.segment_ids.add( paths.set_segment(segments[1]) )
+            self.segment_ids = paths.connect_segments(segments[0], segments[1])
 
             paths.disqualify_hierarchy(segments[0], self.disqualified_ids)
 
@@ -448,8 +453,13 @@ class L_Junction(Junction):
             debug_hermite_pair_l = lambda: fs.debug_hermite_pair(Sd, ((pl, tl), (ins, output['ttl'])))
             debug_hermite_pair_r = lambda: fs.debug_hermite_pair(Sd, ((pr, tr), (ins, output['ttr'])))
 
-            alpha_l = fs.hermite_association(Sd, pl, tl, ins, output['ttl'], geom.distance(pl, ins))
-            alpha_r = fs.hermite_association(Sd, pr, tr, ins, output['ttr'], geom.distance(pr, ins))
+            #alpha_l = fs.hermite_association(Sd, pl, tl, ins, output['ttl'], geom.distance(pl, ins))
+            #alpha_r = fs.hermite_association(Sd, pr, tr, ins, output['ttr'], geom.distance(pr, ins))
+            ppl = ins #segments[0][1].p #ins
+            ppr = ins #segments[1][1].p #ins
+
+            alpha_l = fs.hermite_association(Sd, pl, tl, ppl, output['ttl'], geom.distance(pl, ppl))
+            alpha_r = fs.hermite_association(Sd, pr, tr, ppr, output['ttr'], geom.distance(pr, ppr))
 
             self.alpha = [alpha_l, alpha_r]
 
@@ -674,13 +684,6 @@ class Y_Junction_branching(Junction):
 
         tip_node = root_branch[-1]
 
-        ligl, nonligl, pl, tl = Sd.paths.get_ligature_and_hermite_point(
-            Sd, segments[0], [c]
-        )
-        ligr, nonligr, pr, tr = Sd.paths.get_ligature_and_hermite_point(
-            Sd, segments[1], [c]
-        )
-
         consider_fork = True
         root_seg = segments[2]
         other_segs = segments[:2]
@@ -698,7 +701,8 @@ class Y_Junction_branching(Junction):
         self.host_branches = [root_branch, other_branches[side]]
 
         protC = [c]
-        protChost = C
+        protChost = [c] # C # C will "break" with Adobe Hebrew Bold,"מ"
+
         host_seg, host_root, alpha1, r_factor = adjust_continuous_segments(Sd,
                                                                   other_segs[side], root_seg, protChost, protChost, #C
                                                                   consider_forks_l=consider_fork,
@@ -721,7 +725,7 @@ class Y_Junction_branching(Junction):
             #                                             root_seg, protC, protC, #C, #, end_radius=min_r,
             #                                             output=output, consider_forks_r=consider_fork) #['prot'])
             host_merged = merge_segment_pair(root_seg, other_segs[side])
-            protruding_seg = adjust_incident_segment(Sd, other_segs[other], protC, host_seg, output=output)
+            protruding_seg = adjust_incident_segment(Sd, other_segs[other], protC, host_merged, output=output)
             alpha2 = 0
 
         if ((not Sd.is_branch_crossing(root_branch)) and
@@ -814,7 +818,7 @@ class T_Junction(Junction):
         forkC = C
         C = set([a, b])
         Cc = C
-        #if not self.c in Cc: # WHAT IS THIS....TODO
+        # if not self.c in Cc:
         #    Cc = set([])
 
         if False: #len(forkC) == 2: # When this is a 'clear' T-junction consider also fork,
@@ -826,6 +830,8 @@ class T_Junction(Junction):
         else:
             # Doing this for more complex concavity configs will break, e.g. Old London S, what is a good reason for FFL?
             consider_fork = False
+        #if pie.fork == 1010:
+        #    brk()
         host_l, host_r, alpha, r_factor = adjust_continuous_segments(Sd, *host_segs, Cc, Cc,
                                                        output=output,
                                                        consider_forks_l=consider_fork,
@@ -837,6 +843,7 @@ class T_Junction(Junction):
             self.host_segments = paths.connect_segments(host_l, host_r)
         else:
             self.host_segments = set([paths.set_segment(host_l), paths.set_segment(host_r)])
+
 
         host_merged = merge_segment_pair(host_l, host_r)
         protruding_tangent = []
@@ -1311,33 +1318,33 @@ def adjust_incident_segment(Sd, seg, C, opposite_seg, split=None, end_radius=Non
     # output['lig'] = lig
     # output['nonlig'] = nonlig
     # output['hp'] = (p, t)
-
     intersections = []
     for a, b in zip(opposite_seg, opposite_seg[1:]):
         res, ins = geom.ray_segment_intersection(pt, pt - t * 10, a.p, b.p)
         if res:
             intersections.append(ins)
+    # Where is this necessary?
     # workaround, find closest line intersection
-    if not intersections:
-        # print('No segment intersections')
+    # if not intersections:
+    #     # print('No segment intersections')
 
-        # return None
+    #     # return None
 
-        debug_print("No segment intersections, searching for closest line intersection")
-        dists = []
-        for a, b in zip(opposite_seg, opposite_seg[1:]):
-            res, ins = geom.ray_line_intersection(pt, pt - t * 10, a.p, b.p)
-            if res:
-                intersections.append(ins)
-                dists.append(geom.point_segment_distance(ins, a.p, b.p))
-        if intersections:
-            intersections = [intersections[np.argmin(dists)]]
+    #     debug_print("No segment intersections, searching for closest line intersection")
+    #     dists = []
+    #     for a, b in zip(opposite_seg, opposite_seg[1:]):
+    #         res, ins = geom.ray_line_intersection(pt, pt - t * 10, a.p, b.p)
+    #         if res:
+    #             intersections.append(ins)
+    #             dists.append(geom.point_segment_distance(ins, a.p, b.p))
+    #     if intersections:
+    #         intersections = [intersections[np.argmin(dists)]]
 
     path = [seg]
     seg = copy.deepcopy(seg)
-
     if intersections:
-        d = [geom.distance(ins, pt) for ins in intersections]
+        # d = [geom.distance(ins, pt) for ins in intersections]
+        d = [geom.distance(ins, seg[0].p) for ins in intersections]
         ins = intersections[np.argmin(d)]
         r = nonlig[0].r
 
@@ -1370,8 +1377,10 @@ def adjust_incident_segment(Sd, seg, C, opposite_seg, split=None, end_radius=Non
         # output['Pgap'] = Pgap
         # output['Rgap'] = Rgap
     else:
-        Pgap = []
-        Rgap = []
+        Pgap = [np.array(p.p) for p in seg[:len(lig)] ]
+        Rgap = [p.r for p in seg[:len(lig)] ]
+        #Pgap = []
+        #Rgap = []
 
     add_adjustment(output, lig, [], nonlig, [], [], (pt, t), (seg[0].p, t), path, Pgap, Rgap)
 
