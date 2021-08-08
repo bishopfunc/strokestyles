@@ -15,7 +15,7 @@ cfg.verbose = False
 # Reference input height, assuming a sampling interval of length 1
 cfg.shape_size = 150
 
-cfg.voronoi_thresh = 0.06 # 0.5/1000
+cfg.voronoi_thresh = 0.03 #0.06 # 0.5/1000
 
 # Feature skeleton
 cfg.concavity_influence_k = 0.9 #0.5 # <- concavity influence curve spread
@@ -26,24 +26,24 @@ cfg.concavity_influence_k = 0.9 #0.5 # <- concavity influence curve spread
 #cfg.tangent_sleeve_tolerance = 0.5
 cfg.tangent_sleeve_tolerance = 0.1 #1 #3 # 0.15 #2
 
-cfg.junction_priors = [ 0.93, # null
+cfg.junction_priors = [ 0.95, # null
                         1.,   # blunt
                         1.,   # Y
-                        1.0,  # L,
+                        1.1,  # L,
                         1.2]  # T
 
 cfg.casa_has_flexures = False
 
 # Stroke decomposition
-cfg.branch_saliency_thresh = 2.0 #0.65 #7 #<- was 0.5
-cfg.lower_branch_saliency_bound = 1.5 #1.6 #cfg.branch_saliency_thresh #0.2 #5 #2 #1 #0.2 #2 #1 #2
+cfg.branch_saliency_thresh = 2.7 #2.0 #0.65 #7 #<- was 0.5
+cfg.lower_branch_saliency_bound = 1.4 #1.5 #1.5 #1.6 #cfg.branch_saliency_thresh #0.2 #5 #2 #1 #0.2 #2 #1 #2
 
 cfg.shortcut_weight = 2. #1. #1 #0.5 # 1 #2.
 cfg.locally_convex_thresh = 15 #15    # <- Degrees, allowed tolerance for bisectors in corner Gestalt comp. and local convexity pruning
 cfg.max_radius_multiplier = 4       # <- maximum allowed distance between forks to construct a split, as a multiple of max MA radius
 cfg.min_crossing_concavity_saliency = 0.001 # REMOVE ME
 #
-cfg.crossing_association = 0.2 #0.2 #0.2 #5 # 0.12 # 0.15 #0.11 #0.15 # 0.11 #15     #
+cfg.crossing_association = 0.15 #0.2 #0.2 #0.2 #5 # 0.12 # 0.15 #0.11 #0.15 # 0.11 #15     #
 cfg.max_crossing_angle = 70.        # <- Maximum allowed angle between two splits to construct a crossing
 
 # Stroke path smothing
