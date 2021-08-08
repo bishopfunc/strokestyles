@@ -979,6 +979,16 @@ def create_split_and_concavity_graph(Sd, forks, callback=None, step_data={}):
 #     )
 # # endf
 
+def disks_overlap(Sd, F):
+    uf = UnionFind()
+    for f in F:
+        uf[f]
+    for a, b in combinations(F, 2):
+        if fs.disks_overlap(Sd, a, b):
+            uf.union(a, b)
+    sets = list(uf.get_sets())
+    return len(sets) == 1
+
 def compute_split(Sd, intersecting_branches, a, b):
     """Create a split if it is possible given the branch configuration
 
@@ -1186,7 +1196,9 @@ def compute_split(Sd, intersecting_branches, a, b):
         #     protruding.append(br)
         #     ### END
 
-
+        # Disks should be mutually overlapping (avoids long compound splits, e.g Sanvito Pro Light E)
+        if not disks_overlap(Sd, FI):
+            return None
         for f in FI:
             incident = fs.fork_incident_branches(Sd, f)
             projs = []
