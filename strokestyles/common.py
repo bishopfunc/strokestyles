@@ -40,7 +40,7 @@ class perf_timer:
 
 
 class GridPlot:
-    def __init__(self, iterator, callback, figsize=(2.3,2.3), max_cols=5, single_figure=False):
+    def __init__(self, iterator, callback, figsize=(2.3,2.3), max_cols=5, single_figure=False, padding=0):
         self.iterator = iterator
         self.callback = callback
         self.timing = {}
@@ -52,7 +52,7 @@ class GridPlot:
         self.max_cols = max_cols
         self.glyph_data = {}
         self.single_figure = single_figure
-
+        self.padding = padding
     def get_stats(self):
         stats = {key: np.mean(vals) for key, vals in self.timing.items()}
         for key, t in stats.items():
@@ -131,10 +131,10 @@ class GridPlot:
                             break
                         else:
                             if save_path:
-                                mfig.end(os.path.join(save_path, cur_name + '_' + key + '.pdf'), show=False) #plut.is_interactive())
+                                mfig.end(os.path.join(save_path, cur_name + '_' + key + '.pdf'), show=False, padding=self.padding) #plut.is_interactive())
                                 plt.clf()
                             else:
-                                mfig.end()
+                                mfig.end(padding=self.padding)
 
                 for key, mfig in list(self.figs.items()):
                     if not bail:
@@ -167,10 +167,10 @@ class GridPlot:
         
         for key, mfig in self.figs.items():
             if save_path:
-                mfig.end(os.path.join(save_path, name + '_' + key + '.pdf'), show=False)
+                mfig.end(os.path.join(save_path, name + '_' + key + '.pdf'), show=False, padding=self.padding)
                 plt.clf()
             else:
-                mfig.end(show=False)
+                mfig.end(show=False, padding=self.padding)
 
         if not save_path: #plut.is_interactive(): # Linux does not behave well with showing many figures from cmd line
             plt.show()
@@ -245,6 +245,8 @@ def shape_to_outline(S):
     s = ImageDraw.Outline()
     for P in S:
         P = P.T
+        if not P.shape[0]:
+            continue
         s.move(*P[0])
         for p in P[1:]:
             s.line(*p)
@@ -441,6 +443,7 @@ class FontIterator:
             
     def iterate(self, fonts=[], chars='', char_map={}, size=100):
         if fonts and type(fonts[0])!=str:
+            fonts = [f[:2] for f in fonts] # Avoid comment entries if present
             char_map = {}
             for name, chrs in fonts:
                 char_map[name] = chrs
@@ -449,14 +452,16 @@ class FontIterator:
         for name in self.db.db.keys():
             if fonts and not name in fonts:
                 continue
-            
-            if not chars:
+
+            if True: #not chars:
                 found_map = False
+                chrs = chars
                 if char_map:
                     for name_part, characters  in char_map.items():
                         if name_part in name:
                             chrs = characters 
                             found_map = True
+                            #brk()
                             break
                 if not found_map:
                     if 'Hebrew Bold' in name:
@@ -466,8 +471,8 @@ class FontIterator:
                     elif ('Kazuraki' in name) or ('Std B' in name):
                         #pdb.set_trace()
                         chrs = '未来を変えろ好きな言葉のカタチを造る'
-                    else:
-                        chrs='ABCDEFGHIJKLMNOPQRSTXYZW' #'hamburgefontsABCDEFGHIJKLMNOPQRSTUVWXYZ'
+                    #else:
+                    #    chrs='ABCDEFGHIJKLMNOPQRSTUVWXYZ' #'hamburgefontsABCDEFGHIJKLMNOPQRSTUVWXYZ'
             else:
                 chrs = chars
                 
@@ -488,6 +493,8 @@ class SvgIterator:
          self.type = 'svg'
         
     def iterate(self, size=100, paths=[], union=False):
+        if paths and type(paths[0]) != str:
+            paths = [p[0] for p in paths]
         for path in self.paths:
             if paths and utils.filename_without_ext(path) not in paths:
                 #print(utils.filename_without_ext(path))
