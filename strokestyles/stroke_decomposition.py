@@ -464,7 +464,8 @@ def create_split_groups_ligature(Sd, H):
     return split_groups
 
 def splits_for_ligature_regions(Sd, H):
-    ''' groups splits based on common ligature'''
+    ''' groups splits based on common ligature
+    Uses fork. This creates problems with configurations such as Old London A'''
     fskel = Sd.fskel
     uf = UnionFind()
 
@@ -485,7 +486,37 @@ def splits_for_ligature_regions(Sd, H):
     return [splits for splits in regions_to_splits.values()]
 
 
-def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}):
+def splits_for_ligature_regions_C(Sd, H):
+    ''' groups splits based on common ligature'''
+    fskel = Sd.fskel
+    uf = UnionFind()
+
+    regions_to_splits = defaultdict(set)
+    for a, b in H.edges():
+        key = pair(a, b)
+        split = Sd.splits[key]
+        for branch in split.branches:
+            f = branch[0]
+            if f in fskel.vertex_to_ligature_region:
+                r = fskel.vertex_to_ligature_region[f]
+                regions_to_splits[r].add(key)
+        ra = fskel.concavity_to_ligature_region[a]
+        rb = fskel.concavity_to_ligature_region[b]
+
+        regions_to_splits[ra].add(key)
+        regions_to_splits[rb].add(key)
+        uf.union(ra, rb)
+
+    groups = []
+    for regions in uf.get_sets().values():
+        group = set()
+        for r in regions:
+            group |= regions_to_splits[r]
+        groups.append(group)
+
+    return groups
+
+def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}, debug_draw=False):
     fskel = Sd.fskel
     MA = Sd.MA
     H = Sd.H
@@ -509,7 +540,7 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
 
         a1, a2 = splits_association(Sd, H, si, sj) #, offset_shape)
         w = a1 * a2
-
+        #brk()
         if w >= cfg.crossing_association:
             try:
                 path = nx.shortest_path(MA, split_i.fork, split_j.fork)
@@ -525,17 +556,31 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
     all_pairs = copy.deepcopy(pairs)
     # exterior (non-nested) split pairs,
     # do not have a protruding branch covered by crossing path of another pair
+    # Rare but necessary, an example is 35529 Hanzi. We can do this here (better areas)
+    # Or as we go when parsing splits
     unnested = []
     for i, p in enumerate(pairs):
         nested = False
         for si in p:
             split = splits[si]
+            a, b = split.C
             P = set(split.protruding[1:])
             if not P - glue:
                 nested = True
                 #brk()
-                break
+                if not debug_draw:
+                    break
+                else:
+                    plut.draw_line(
+                        Sd.feature_point(a), Sd.feature_point(b), 'r', linestyle=':'
+                    )
+            else:
+                if debug_draw:
+                    plut.draw_line(
+                        Sd.feature_point(a), Sd.feature_point(b), 'r'
+                    )
         if nested:
+            #brk()
             continue
         unnested.append(i)
     W = [W[i] for i in unnested]
@@ -577,6 +622,11 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
 
         branch_i = split_i.protruding
         branch_j = split_j.protruding
+
+        if not set(branch_i) - glue:
+            continue
+        if not set(branch_j) - glue:
+            continue
 
         # Create resulting path
         # Make sure it is a path that covers at least one branch along crossing path (for loops)
@@ -700,10 +750,7 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
     # offset_shape = clip.offset(
     #     Sd.shape, fskel.ds * 2
     # )  # Magnificat -> ds is not sufficient
-    Sd.crossing_connected_branch_keys = set()
-    Sd.connections = {}
 
-    # brk()
     groups = splits_for_ligature_regions(Sd, H)
 
     for split_keys in groups:
@@ -721,7 +768,8 @@ def post_label_crossings(Sd, output={}):
         for sid in G.nodes():
             stroke_groups[sid].add(i)
 
-    Ts = [jun for jun in Sd.junctions if jun.kind=='T']
+    Ts = [jun for jun in Sd.junctions if (jun.kind=='T' or
+                                          (jun.kind=='Y' and jun.split is not None))]
     uf = UnionFind()
 
     combs = combinations(range(len(Ts)), 2)
@@ -736,7 +784,7 @@ def post_label_crossings(Sd, output={}):
         d = geom.distance(seg_i[0].p, seg_j[0].p)
         fork_i, = Ts[i].forks
         fork_j, = Ts[j].forks
-        if d > disks[fork_i].r and d > disks[fork_j].r:
+        if d > disks[fork_i].r*2 or d > disks[fork_j].r*2:
             continue
         uf.union(i, j)
 
@@ -747,7 +795,7 @@ def post_label_crossings(Sd, output={}):
         split_keys = set()
         for i in inds:
             jun = Ts[i]
-            a, b = jun.C
+            a, b = jun.split.C
             split_to_Ts[pair(a, b)] = i
             split_keys.add(pair(a, b))
         groups.append(split_keys)
@@ -1467,16 +1515,17 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     sigma = 1e-5 #0.1
     # CY = (H[0] - H[1])/np.sqrt(np.sum(H) + sigma)
     # CT = 2*(H[1] - H[2])/np.sqrt(np.sum(H) + sigma)
-    CY = (H[0] - H[1])/(np.sum(H) + sigma)
-    CT = 2*(H[1] - H[2])/(np.sum(H) + sigma)
-    # CT = 1. - CY
 
+    # CY = (H[0] - H[1])/(np.sum(H) + sigma)
+    # CT = 2*(H[1] - H[2])/(np.sum(H) + sigma)
+    # CY = CY + 1 # H[2] #0.1 #1 #0.25 # CB
+    # CT = CT + 1 # H[2] #0.1 #1 #0.5 #CB
+    #
+    # Add ball term (more stable, does not require regularization)
+    CY = (H[0] - H[1] + H[2])/(np.sum(H) + sigma)
+    CT = (2*(H[1] - H[2]) + H[2])/(np.sum(H) + sigma)
 
-    #CB = 3*(H[2])/np.sqrt(np.sum(H) + sigma)
-    CY = CY + 1 #0.25 # CB
-    CT = CT + 1 #0.5 #CB
-
-    # HACK (need to sort out concavity assignment for this case)
+    # HACK (need to sort out concavity assignment for the compound split case)
     for split in splits:
         if spl.is_split_compound(split):
             CT = 0.999
@@ -1493,16 +1542,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
         paths = jun.apply(Sd, pie, forkC, saliency, splits, output=o)
 
         if paths is not None:
-            C = forkC # Why would this be-> See College Semi condensed R why we need to consider disarded forks
-            # Sd.fork_concavities(fork) #forkC
-            # mask_image = None
-            # if o['kind'] == 'T':
-            #     i = pie.get_opposite_sector(jun.split.protruding)
-            #     C = [cc for cc in forkC if pie.is_feature_in_sector(cc, i)]
-            # elif o['kind'] == 'Y' or o['kind'] == 'elbow':
-            #     C = [c]
-            #     #C = [cc for cc in forkC if pie.is_feature_in_sector(cc, i)]
-
+            C = forkC # Why would this be-> See College Semi condensed R why we need to consider discarded forks
             pcover, pshape = compute_cover_and_shape_score(rast, jun, C, paths, mask_image=mask_image, output=o)
             pshape = 1.
             psmoothness = jun.smoothness()
@@ -1545,7 +1585,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     # ]
 
     # priors = [ 0.95, # null
-    #        1.,  # blunt
+    #        1.,  # blunts
     #        1., # Y
     #        1.0, # L,
     #        1.2, #35 # T
@@ -1555,7 +1595,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     # for m in measures:
     #     m['shape']/=sums
     if len(measures)==1:
-        best, P = 0, 1.
+        best, P = 0, [1.]
     else:
         best, P, Pall, Kinds = jc.classify_junction(measures, cfg.junction_priors)
     cell_size = (1.3, 1.6)
@@ -1668,7 +1708,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
     output['other'] = outputs
     jun = valid_junctions[best]
     if stroke_graphs[best] is None:
-        brk()
+        pdb.set_trace()
         #pass
     else:
         Sd.paths = stroke_graphs[best]
@@ -2182,6 +2222,38 @@ class StrokeDecomposition(fs.HasMA):
         branches_without_compound = [branch for branch in self.branches if not BID(branch) in self.collapsed.split_extra]
         self.fskel.compute_branch_planar_map(branches_without_compound)
 
+    def init_junction_labelling(self, output={}):
+        output['junctions'] = {}
+
+        self.junctions = []
+        self.crossings = []
+        self.blunt = {}
+        self.elbows = {}
+        self.junction_map = defaultdict(list)
+        self.morphological_tips = set()
+        self.null = {}
+        self.crossing_branches = set()
+        self.crossing_glue = set()
+        self.crossing_branches = set()
+
+        self.crossing_connected_branch_keys = set()
+        self.connections = {}
+
+        features = self.fskel.features
+        Cradii = np.array([f.r for f in features if f.sign < 0])
+        max_concavity_radius = 1000.0
+        if len(Cradii):
+            max_concavity_radius = np.max(Cradii)
+        if len(self.H.edges()):
+            max_split_length = np.max([spl.split_length(self, a, b) for a, b in self.H.edges()])
+            av_split_length = np.mean([spl.split_length(self, a, b) for a, b in self.H.edges()])
+        else:
+            max_split_length = self.fskel.max_radius * 2
+            av_split_length = self.fskel.mean_radius * 2  # 1.
+        self.max_concavity_radius = max_concavity_radius
+        self.max_split_length = max_split_length
+        self.av_split_length = av_split_length
+
     def label_junctions(self,
                       split_graph_callback=None,
                       step_data={},
@@ -2197,41 +2269,43 @@ class StrokeDecomposition(fs.HasMA):
         #             forkG.add_edge(f, b[-1])
         # self.forkG = forkG
 
+
         all_forks = [n for n in self.MA.nodes() if self.MA.degree(n) > 2]
 
         self.compute_splits(split_graph_callback=split_graph_callback)
-        H = self.H
+        self.init_junction_labelling(output)
 
+        H = self.H
         # split length and concavity radius stats
         features = self.fskel.features
-        Cradii = np.array([f.r for f in features if f.sign < 0])
-        max_concavity_radius = 1000.0
-        if len(Cradii):
-            max_concavity_radius = np.max(Cradii)
-        if len(H.edges()):
-            max_split_length = np.max([spl.split_length(self, a, b) for a, b in H.edges()])
-            av_split_length = np.mean([spl.split_length(self, a, b) for a, b in H.edges()])
-        else:
-            max_split_length = self.fskel.max_radius * 2
-            av_split_length = self.fskel.mean_radius * 2  # 1.
-        self.max_concavity_radius = max_concavity_radius
-        self.max_split_length = max_split_length
-        self.av_split_length = av_split_length
+        # Cradii = np.array([f.r for f in features if f.sign < 0])
+        # max_concavity_radius = 1000.0
+        # if len(Cradii):
+        #     max_concavity_radius = np.max(Cradii)
+        # if len(H.edges()):
+        #     max_split_length = np.max([spl.split_length(self, a, b) for a, b in H.edges()])
+        #     av_split_length = np.mean([spl.split_length(self, a, b) for a, b in H.edges()])
+        # else:
+        #     max_split_length = self.fskel.max_radius * 2
+        #     av_split_length = self.fskel.mean_radius * 2  # 1.
+        # self.max_concavity_radius = max_concavity_radius
+        # self.max_split_length = max_split_length
+        # self.av_split_length = av_split_length
 
         if 'steps' in step_data:
             step_data['steps'].append(copy.deepcopy(self))
 
-        output['junctions'] = {}
-        self.junctions = []
-        self.crossings = []
-        self.blunt = {}
-        self.elbows = {}
-        self.junction_map = defaultdict(list)
-        self.morphological_tips = set()
-        self.null = {}
-        self.crossing_branches = set()
-        self.crossing_glue = set()
-        self.crossing_branches = set()
+        # output['junctions'] = {}
+        # self.junctions = []
+        # self.crossings = []
+        # self.blunt = {}
+        # self.elbows = {}
+        # self.junction_map = defaultdict(list)
+        # self.morphological_tips = set()
+        # self.null = {}
+        # self.crossing_branches = set()
+        # self.crossing_glue = set()
+        # self.crossing_branches = set()
 
         # Adjust compound splits
         self.collapsed.collapse_compound_splits()
