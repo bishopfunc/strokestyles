@@ -850,7 +850,7 @@ def concavity_significance(fskel, c, fork, center):
     features = fskel.features
 
     #A = max(fskel.features[c].contact_length, 0) #**2 #fskel.ds) #
-    A = max(fskel.features[c].r, fskel.ds) #**0.5 #
+    A = max(fskel.features[c].r, fskel.ds)**0.5 # Sqrt is useful for 27071 hanzi. relates to Hertzian contact (check)
     r = fskel.features[c].r #1 #np.exp(-fskel.features[c].r / Sd.concavity_radius_max)
     p = fskel.feature_point(c)
     L0 = fskel.disks[fork].r
@@ -1612,12 +1612,16 @@ class FeatureSkeleton(HasMA):
 
                 # We found a ligature and a path, identify the end-disk
                 # by visiting each path disk in order startingfrom the fork and terminating early if
-                # (i) we encounter a disk that has a rib terminating at the extremum of a convex CSF
+                # (i) we encounter a disk that has a rib terminating at the extremum of a convex CSF (that is not contained in the sector)
+                # (Note: not contained in the sector because this should represent a convexity that is "opposite" to the concavity)
                 # (ii) we ecounter a fork that does not overlap with the previously visited fork.
                 cur_fork = fork
                 end = len(path) - 1
                 for i, v in enumerate(path):
                     if v in flexures:
+                        m = flexures[v]
+                        if pie.is_feature_in_sector(m, sector): # 34233 Hanzi (near top crossing) for an example where this is necessary
+                            continue
                         if debug_draw and draw_flexure:
                             m = flexures[v]
                             plut.draw_line(disks[v].center, self.feature_point(m), 'r', linestyle=':')
