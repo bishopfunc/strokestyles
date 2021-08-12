@@ -224,7 +224,6 @@ def debug_branch_saliency(Sd, branch, vinv=1, segmentation=False):
     plut.stroke_poly(P, "r", closed=False, linewidth=2.0)
 
     beta = fs.branch_saliency(Sd, branch, debug_draw=True)
-
     plt.title("$\\beta=%.3f$" % (beta))
     plut.show()
 
@@ -605,6 +604,11 @@ def label_crossings_for_splits(Sd, split_keys, force_multitrace=False, output={}
 
     paired = set()
     add_paired = lambda p: paired.add(pair(*p))
+
+    unnested_splits = set()
+    for si, sj in pairs:
+        unnested_splits.add(si)
+        unnested_splits.add(sj)
 
 
     for i, (si, sj) in enumerate(pairs):

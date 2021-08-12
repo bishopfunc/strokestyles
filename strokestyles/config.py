@@ -24,13 +24,31 @@ cfg.concavity_influence_k = 0.9 #0.5 # <- concavity influence curve spread
 # Note, the following is NOT robust to scaling. See for example cola.svg vs loop-1.svg (data/svg folder)
 # Need to find a better solution, probably a multiple of the sampling distance? although that would also vary with scale
 #cfg.tangent_sleeve_tolerance = 0.5
-cfg.tangent_sleeve_tolerance = 0.1 #1 #3 # 0.15 #2
+cfg.tangent_sleeve_tolerance = 0.3 #0.1 #1 #3 # 0.15 #2
+
+# cfg.junction_priors = [ 0.95, # null
+#                         1.,   # blunt
+#                         1.,   # Y
+#                         1.1,  # L,
+#                         1.2]  # T # Hanzi
+
+# cfg.junction_priors = [ 0.95, # null
+#                         1.,   # blunt
+#                         1.,   # Y
+#                         1.15,  # L,
+#                         1.2]  # T # Hanzi
+
+# cfg.junction_priors = [ 0.95, # null
+#                         1.,   # blunt
+#                         1.,   # Y
+#                         1.15,  # L,
+#                         1.1]  # T # Hanzi
 
 cfg.junction_priors = [ 0.95, # null
                         1.,   # blunt
                         1.,   # Y
-                        1.1,  # L,
-                        1.2]  # T
+                        1.0,  # L,
+                        1.1]  # T
 
 cfg.casa_has_flexures = False
 

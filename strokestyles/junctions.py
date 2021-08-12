@@ -1079,9 +1079,6 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
     disks = Sd.MA.graph["disks"]
     points = Sd.MA.graph['points']
 
-    # if seg_left[0].n == 9:
-    #     brk()
-
     ligl, nonligl, pl, tl = Sd.paths.get_ligature_and_hermite_point(Sd, seg_left, C_left, consider_forks=consider_forks_l)
     ligr, nonligr, pr, tr = Sd.paths.get_ligature_and_hermite_point(Sd, seg_right, C_right, consider_forks=consider_forks_r)
     output_tangents.append((tl, tr))
