@@ -509,6 +509,49 @@ class StrokeGraph:
             self.disqualified_branches.add(segment_to_bid(s))
             remove_node_safe(self.G, sid)
 
+    def traverse_path_for_segment(self, Sd, seg):
+        paths = self.get_stroke_paths_for_segments(Sd, [self.segment_id(seg)])
+        if not paths:
+            # brk()
+            return seg
+        # Get longest path if multiple are present (also should not happen)
+        path = paths[np.argmax([len(path) for path in paths])]
+        for i, p in enumerate(path):
+            if p.n == seg[0].n:
+                break
+        if i > 0 and path[i-1].n == seg[1].n:
+            path = path[:i][::-1]
+        else:
+            path = path[i:]
+        return path
+
+        segs = [seg]
+        sid = self.segment_id(seg)
+        visited = set([sid])
+        def get_next_segment_oriented(seg, b):
+            segb = self.segments[b]
+            if segb[0].n == seg[-1].n:
+                return segb
+            if segb[-1].n == seg[-1].n:
+                return segb[::-1]
+            return []
+
+        while True:
+            segb = []
+            for b in self.G.neighbors(sid):
+                if b in visited:
+                    continue
+                segb = get_next_segment_oriented(seg, b)
+                if segb:
+                    visited.add(b)
+                    break
+            if not segb:
+                break
+            segs.append(segb)
+            seg = segb
+
+        return segments_to_path(segs)
+
     def disqualify(self, Sd, seg, branches, keep=[]):
         assert(not self.locked)
         # Branches that are part of a crossing cannot be disqualified
@@ -568,6 +611,7 @@ class StrokeGraph:
         ligature_inds, non_ligature_inds = fs.ligature_and_non_ligature_segments(
             Sd, branch, C, consider_fork=consider_forks, get_indices=True
         )
+
         # if not ligature_inds:
         #    ligature_inds, non_ligature_inds = ligature_and_non_ligature_segments(self.Sd, branch, C, consider_fork=True, get_indices=True)
 
@@ -585,10 +629,15 @@ class StrokeGraph:
             # non_ligature_inds = list(range(len(branch))) #range(1, len(branch)))
             # ligature_inds = [0] #list(range(len(branch)-1))
 
+        path = self.traverse_path_for_segment(Sd, segment)
+        non_ligature_path = path[non_ligature_inds[0]:]
+
         ligature_subsegment = [segment[i] for i in ligature_inds]
         subsegment = [segment[i] for i in non_ligature_inds]
-        if len(subsegment) > 2:
-            P = np.array([p.p for p in subsegment]).T
+
+        # non_ligature_path was subsegment
+        if len(non_ligature_path) > 2:
+            P = np.array([p.p for p in non_ligature_path]).T
             T = tangent_cover(P, Sd.fskel.get_sleeve_tolerance(), False)
             p = P[:, 0]
             t = T[0]
