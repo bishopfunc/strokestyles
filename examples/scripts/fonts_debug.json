@@ -5,7 +5,8 @@
         "type":"ttf",
         "save_figures":false,
         "vma_thresh":0.1,
-        "break_forks":[194, 1116],
+        "size":150,
+        "break_forks":[102, 307, 617, 1922, 661, 0, 696],
         "stop_at_junctions":false
 
     },
@@ -27,8 +28,6 @@
     "items":[["Kazuraki SP2N L", "来を変" ]],
     "items":[["HeavyHeap-Regular", "RM"]],
     "items":[["Adobe Hebrew Bold","מ"]],
-    "items":[["Regensburg Regular", "G"]],
-    "items":[["Manicotti Regular", "A"]],
     "items":[["Sanvito Pro Light", "P"]],
 
     "items":[["HanWangMingBlack", "R"]],
@@ -58,7 +57,6 @@
     "items":[["Times New Roman Bold", "8"]],
     "items":[["Ultra Regular", "R"]],
     "items":[["Keep on Truckin'FW", "AR"]],
-    "items":[["Apollo ASM", "REA"]],
     "items":[["Old London", "RAXSZ"]],
     "items":[["Moderne Fraktur", "A"]], "c":"EF are nice examples of MA rectification",
     "items":[["Discourse Wide Light Fill", "REPLAC"]],
@@ -67,21 +65,18 @@
     "items":[["Regensburg Regular", "FB"]],
     "items":[["HeavyHeap-Regular", "A"]],
     "items":[["REVERENT REG", "Z"]],
-    "items":[["Kegger","B"]],
     "items":[["Kadwa Bold", "B"]],
     "items":[["Doctor Fibes DEL", "AB"]],
 
     "items":[["Blackbird", "R"]],
     "items":[["BSTHebrew", "S"]],
                                                                                 "items":[["Impact", "Q"]],
-    "items":[["Hobeaux Rococeaux Background", "ARC"]],
     "items":[["Comic Sans MS", "M"]],
     "items":[["Valken Regular", "M"]],
     "items":[["Orbe Pro", "GRAF"]],
     "items":[["Adobe Kaiti Std R", "鸦"]],
     "items":[["Adobe Kaiti Std R", "涂乱"]],
     "items":[["Adobe Kaiti Std R", "乱画涂鸦"]],
-    "items":[["College Semi condensed", "RB"]],
     "items":[["Impact", "N"]],
     "items":[["Amador", "A"]],
     "items":[["Adobe Kaiti Std R", "法书法"]],
@@ -96,22 +91,114 @@
     "items":[["Blackbird", "K"]],
     "items":[["Impact", "M"]],
     "items":[["Keep on Truckin'FW", "A"]],
-    "items":[["Bickham Script Pro 3 Bold", "E"]],
-    "items":[["Old London", "R"]],
     "items":[["Kadwa Bold", "K"]],
-    "items":[["Impact", "NM"]],
     "items":[["Blackbird", "K"]],
     "items":[["Bickham Script Pro 3 Bold", "E"]],
     "items":[["Cholo Letters Demo", "D"]],
+    "items":[["Georgia", "PRX"]],
+    "zitems":[["Hobeaux Rococeaux Background", "ARMX"]],
+    "items":[["Juniper Std Medium", "A"]],
+    "items":[["Ultra Regular", "R"]],
+    "items":[["Myriad Hebrew Bold", "B"]],
+    "items":[["Bickham Script Pro 3", "M", "nested, but unnecessary"]],
+    "items":[["Old London", "X", "nested, unnecessary"]],
+    "items":[["PACL", "R", "nested, unnecessary"]],
+    "items":[["Hobeaux Rococeaux Background", "T", "nested, whatever ahah"]],
+    "items":[["Cholo Letters Demo", "I", "nested, whatever ahah"]],
+    "items":[["Juniper Std Medium", "A", "Precondition visibility"]],
+    "items":[["Bickham Script Pro 3 Bold", "J"]],
+    "items":[["Manicotti Regular", "A"]],
+    "items":[["Moderne Fraktur", "B", "Problem with rectification"]],
+    "items":[["Moderne Fraktur", "R", "problem with small feature"]],
+    "items":[["HanWangYenHeavy", "O", "problem with areas"]],
+    "items":[["Sanvito Pro Light", "E", "compound split problem"]],
+    "items":[["Regensburg Regular", "F"]],
+    "items":[["Apollo ASM", "E", "needs lower voronoi thresh for loop"]],
+    "items":[["Blackbird", "A", "case where we construct a crossing from a y and t junction"]],
+    "items":[["Orbe Pro", "U"]],
+    "items":[["Kadwa Bold", "M", "Tricky elbow case, almost collinear"]],
+    "items":[["Impact", "NM"]],
+    "items":[["Old London", "A"]],
+    "items":[["Luminari", "T"]],
+    "items":[["Bickham Script Pro 3", "R", "This case will break if we do line intersection instead of ray for T-incident"]],
+    "items":[["Melinda art design", "A", "Tricky crossing config"]],
+    "items":[["Sloop ScriptThree", "E", "CE tricky crossing"]],
+    "items":[["Bickham Script Pro 3 Bold", "R", "This case will break if we do line intersection instead of ray for T-incident"]],
+    "items":[["College Semi condensed", "RB"]],
+    "items":[["Adobe Hebrew Bold","מ"]],
+    "items":[["Savoye LET Plain:1.0","B", "Post crossings: This shows that for these cases distance between concavities would be better than max radius"]],
+    "items":[["Graphite Std Bold","B", "Case for compound split that gives largest proj for connecting branch"]],
+    "items":[["Party LET Plain","B", "Noise"]],
+    "items":[["Russian Regular","A", "Loop path for traversal in stroke graph"]],
+    "items":[["Kegger","B", ""]],
+    "items":[["Ultra Regular","B", "Elbow issues"]],
+    "items":[["Army Expanded","B", "Elbow issues"]],
+    "items":[["Gin","C", "Needs higher lower bound"]],
+    "items":[["REVERENT REG","B", ""]],
+    "items":[["Adobe Kaiti Std R","陈曼莹", ""]],
+    "items":[["Rasa SemiBold","કષજ", "This is a case where not using split (TY) breaks areas"]],
+    "items":[["Juniper Std Medium","A", ""]],
+    "items":[["Impact", "Q", "Highly sensitive to tangent tolerance thresh (0.1 works 0.3 does not), low good cont..."]],
+    "items":[["Apollo ASM", "A", "Requires increaseing anchor expansion tol to get straight stroke"]],
+    "items":[["Russian Regular", "B", "Weird extra stroke"]],
+    "items":[["Caflisch Script Pro Light", "A", "Requires increasing expansion tol (see A)"]],
+    "items":[["Caflisch Script Pro Semibold", "A", "Requires increasing expansion tol (see A)"]],
+    "items":[["Valken Regular", "B", "Elbows"]],
+    "items":[["Kegger","A"]],
+
     "c":["乱画涂 Impact Q is an example of how considering fork for ligature can break things",
          "Wander where is a counter-example sure there is one"],
     "font_params":{
     "Galahad Std":{
         "vma_thresh":4.0
     },
+        "Party LET Plain":{
+            "voronoi_thresh":0.15
+        },
     "Apollo ASM":{
-        "morpho_ball_threshold":0.2
-    }
+        "morpho_ball_threshold":0.2,
+        "tangent_sleeve_tolerance":0.3,
+        "anchor_expansion_tol":5.5
+    },
+        "Russian Regular":{
+            "lower_branch_saliency_bound":1.4,
+            "junction_priors":[ 1,1,1,1,1]
+        },
+    "Kegger":{
+            "lower_branch_saliency_bound":1.4,
+            "junction_priors":[ 1.01,1.01,1,1,1.1]
+    },
+        "Ultra Regular":{
+            "junction_priors":[ 1,1,1,1,1.1]
+        },
+
+    "Army Expanded":{
+            "lower_branch_saliency_bound":1.6,
+            "junction_priors":[ 0.95,1,1,1,1.1]
+    },
+
+    "Gin":{
+            "lower_branch_saliency_bound":1.7
+    },
+
+    "Juniper Std Medium":{
+            "lower_branch_saliency_bound":1.5
+    },
+
+    "Caflisch Script Pro Light":{
+        "tangent_sleeve_tolerance":0.3
+    },
+    "Caflisch Script Pro Semibold":{
+        "tangent_sleeve_tolerance":0.3
+    },
+
+    "REVERENT REG":{
+            "size":150
+    },
+
+        "Valken Regular":{
+
+        }
 
 },
 "charsz":"ABCDEFGHIJKLMNOPQRSTUVXYZWabcdefghijklmnopqrstuvwxyz123456789",

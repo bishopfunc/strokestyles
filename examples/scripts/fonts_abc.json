@@ -1,0 +1,62 @@
+{
+    "input_path": "~/Dropbox/fontdata/fonts",
+
+"params":{
+    "type":"ttf",
+    "save_figures":true,
+    "start_from":""
+},
+    "items":["Kegger"],
+"font_params":{
+    "Galahad Std":{
+        "vma_thresh":4.0
+    },
+    "Party LET Plain":{
+            "voronoi_thresh":0.15
+    },
+    "Russian Regular":{
+            "lower_branch_saliency_bound":1.4,
+            "junction_priors":[ 1,1,1,1,1]
+    },
+    "Kegger":{
+            "lower_branch_saliency_bound":1.4,
+            "junction_priors":[ 1.01,1.1,1,1,1.1]
+    },
+    "Ultra Regular":{
+            "junction_priors":[ 1,1,1,1,1.1]
+    },
+
+    "Army Expanded":{
+
+            "lower_branch_saliency_bound":1.6,
+            "junction_priors":[ 0.95,1,1,1,1.1]
+    },
+    "Gin":{
+            "lower_branch_saliency_bound":1.7
+    },
+    "Apollo ASM":{
+        "morpho_ball_threshold":0.2,
+        "tangent_sleeve_tolerance":0.3,
+        "anchor_expansion_tol":5.5
+    },
+    "Caflisch Script Pro Light":{
+        "tangent_sleeve_tolerance":0.3
+    },
+    "Caflisch Script Pro Semibold":{
+        "tangent_sleeve_tolerance":0.3
+    }
+},
+    "chars":"ABC",
+    "char_map":{
+        "Noto":"ညဋဌ",
+    "Hebrew Bold":"אבג",
+    "Kaiti":"陈曼莹",
+        "Kazuraki":"変造き",
+        "HanWang":"陈曼莹",
+    "Adobe Gothic":"る曼カ",
+    "Bengali":"অঐঠ",
+    "Arabic":"غظض",
+    "Naskh":"غظض",
+    "Rasa":"કષજ"
+}
+}
