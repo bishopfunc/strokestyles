@@ -1652,7 +1652,8 @@ class FeatureSkeleton(HasMA):
                     se = chord_length_between(L, i, end)
                     rf = disks[fork].r
                     re = disks[path[end]].r
-                    if sf - rf <= se - re:
+                    #if sf - rf <= se - re:
+                    if sf**2 / rf**2 <= se**2 / re**2:
                         less = True
                         break
 
