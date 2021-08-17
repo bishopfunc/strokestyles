@@ -24,7 +24,7 @@ cfg.concavity_influence_k = 0.9 #0.5 # <- concavity influence curve spread
 # Note, the following is NOT robust to scaling. See for example cola.svg vs loop-1.svg (data/svg folder)
 # Need to find a better solution, probably a multiple of the sampling distance? although that would also vary with scale
 #cfg.tangent_sleeve_tolerance = 0.5
-cfg.tangent_sleeve_tolerance = 0.3 #0.1 #1 #3 # 0.15 #2
+cfg.tangent_sleeve_tolerance = 0.1 # 0.3 #0.1 #1 #3 # 0.15 #2
 
 # cfg.junction_priors = [ 0.95, # null
 #                         1.,   # blunt
@@ -100,17 +100,26 @@ cfg.loaded = False
 
 
 cfg.stored_params = {}
+cfg.csf_stored_params = {}
 cfg.font_params = {}
 
 def params_from_entry(entry):
     print('Setting font specific params')
     for key, val in entry.items():
-        if not key in cfg.__dict__:
-            print(f'{key} not in params')
-            continue
-        if not key in cfg.stored_params:
-            cfg.stored_params[key] = cfg.__dict__[key]
-        cfg.__dict__[key] = val
+        # if not key in cfg.__dict__:
+        #     print(f'{key} not in params')
+        #     continue
+        if key in cfg.__dict__:
+
+            if not key in cfg.stored_params:
+                cfg.stored_params[key] = cfg.__dict__[key]
+            cfg.__dict__[key] = val
+            print(f'setting: {key}={val}')
+        if key in csfconfig.cfg.__dict__:
+            if not key in cfg.csf_stored_params:
+                cfg.csf_stored_params[key] = csfconfig.cfg.__dict__[key]
+            csfconfig.cfg.__dict__[key] = val
+            print(f'csfs: setting: {key}={val}')
 
 def restore_params():
     if cfg.stored_params:

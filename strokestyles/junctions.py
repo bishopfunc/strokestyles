@@ -31,6 +31,20 @@ import strokestyles.feature_skeleton as fs
 import strokestyles.splits as spl
 
 import strokestyles.config as config
+
+def segments_to_path(segs):
+    # Converts a series of path-segments to a single path
+    if len(segs) == 1:
+        return segs[0]
+    # Note that it is important to always consider the first
+    # disk for segment, since elbows can result in a discontinuous width profile
+    # and glyph export considers the first vertex for the per-segment widths (W entry)
+    path = []
+    for seg in segs[:-1]:
+        path = path + seg[:-1]
+    path = path + segs[-1]
+    return path
+
 cfg = config.cfg
 
 cfg.use_stroke_masks = False
@@ -84,14 +98,15 @@ class Junction:
 
     def rasterize(self, rast, paths, output={}):
         ''' Rasterize segments after adjustments, returns also the stroke paths'''
+
         Sd = rast.Sd
         # Get paths for segments
         imdraw = rast.create_image()
 
-        stroke_paths = paths.get_stroke_paths_for_segments(Sd, self.segment_ids)
-        for path in stroke_paths:
-            rast.draw_path_segment(imdraw, path, output)
-        return np.array(imdraw[0]), stroke_paths
+        stroke_paths = paths.get_stroke_paths_for_segments(Sd, self.segment_ids, merge=False)
+        for segs in stroke_paths:
+            rast.draw_path_segments(imdraw, segs, output)
+        return np.array(imdraw[0]), [segments_to_path(segs) for segs in stroke_paths]
 
     def concavity_outline_segments(self, rast, C, mask_image=None):
         ''' Get outline segments near conavity'''
@@ -288,6 +303,7 @@ class L_Junction(Junction):
 
         # Lower saliency bound (except for root)
         if saliency_below_lower_bound([s for s, b in zip(branch_saliency, pie.incident_branches)
+                                       # ]): Considering also root will break in many cases.
                                        if fs.branch_key(b) != fs.branch_key(root)]):
             #self.set_status('lower saliency bound')
             return False
@@ -333,6 +349,7 @@ class L_Junction(Junction):
         ligr, nonligr, pr, tr = Sd.paths.get_ligature_and_hermite_point(
             Sd, segments[1], [c]
         )
+
 
         # tl = segment_tangent_at(Sd, segments[0], len(ligl))
         # tr = segment_tangent_at(Sd, segments[1], len(ligr))
@@ -392,10 +409,14 @@ class L_Junction(Junction):
             # Find ray intersection
             ttl = mid_points[0] - pl
             ttr = mid_points[1] - pr
-            if True: #geom.angle_between(ttl, ttr) > geom.radians(10):
-                res, ins = geom.ray_intersection(pl, mid_points[0], pr, mid_points[1])
-            else:
+            ang = geom.degrees(abs(geom.angle_between(ttl, ttr)))
+
+            #if pie.fork == 381:
+            #    brk()
+            if ang < 20 or ang > 160: #geom.angle_between(ttl, ttr) > geom.radians(10) or
                 res, ins = geom.ray_intersection(pl, pl + tl*10, pr, pr + tr*10)
+            else:
+                res, ins = geom.ray_intersection(pl, mid_points[0], pr, mid_points[1])
             r = None
 
             # if res:
@@ -844,11 +865,13 @@ class T_Junction(Junction):
         else:
             self.host_segments = set([paths.set_segment(host_l), paths.set_segment(host_r)])
 
-
         host_merged = merge_segment_pair(host_l, host_r)
         protruding_tangent = []
+
+        # Important to retrieve segment here since we may have adjusted it if it was a loop (a 9 for example)
+        protruding_seg = paths.get_branch_segment(Sd, protruding_branch)
         protruding_seg = adjust_incident_segment(Sd,
-                                                 segments[-1],
+                                                 protruding_seg,
                                                  C,
                                                  host_merged,
                                                  split,
@@ -1092,6 +1115,7 @@ def adjust_continuous_segments( Sd, seg_left, seg_right, C_left, C_right, subd=4
     def debug_hermite_pair():
         fs.debug_hermite_pair(Sd, ((pl, tl), (pr, tr)))
 
+    # brk()
     if False: #concavity_tangents:
         if np.dot(tl, concavity_tangents[1]) > np.dot(tl, concavity_tangents[0]):
             concavity_tangents = concavity_tangents[::-1]
@@ -1339,9 +1363,18 @@ def adjust_incident_segment(Sd, seg, C, opposite_seg, split=None, end_radius=Non
 
     path = [seg]
     seg = copy.deepcopy(seg)
+    no_intersections = False
+    if not intersections:
+        intersections = [p.p for p in opposite_seg]
+        no_intersections = True
     if intersections:
         # d = [geom.distance(ins, pt) for ins in intersections]
-        d = [geom.distance(ins, seg[0].p) for ins in intersections]
+        #d = [geom.distance(ins, seg[0].p) for ins in intersections]
+        if no_intersections:
+            # If there are no intersections consider the closest point to line (this is for corner like features)
+            d = [geom.point_line_distance(ins, pt, pt + t*10) for ins in intersections]
+        else:
+            d = [geom.distance(ins, seg[0].p) for ins in intersections]
         ins = intersections[np.argmin(d)]
         r = nonlig[0].r
 

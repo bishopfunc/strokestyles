@@ -105,7 +105,7 @@ def compute_stroke_areas(Sd, planar_offset=1, debug_points=False):
 
     # Split the shape
     flat_cuts = sum(cuts, [])
-    faces = planar_faces(Sd, points, flat_cuts, connection_polygons)
+    faces = planar_faces_ag(Sd, points, flat_cuts, connection_polygons)
     print("%d faces"%(len(faces)))
 
     if cfg.debug_area_faces:
@@ -277,7 +277,7 @@ def planar_faces_ag(Sd, points, cuts, connection_polygons):
     return faces
 #endf
 
-def planar_faces(Sd, points, cuts, connection_polygons):
+def planar_faces_cgal(Sd, points, cuts, connection_polygons):
     ''' Planar-map face creation. NOTE this currently does not handle letters like a perfect O'''
     ds = Sd.fskel.ds
     shape = Sd.shape
@@ -418,10 +418,10 @@ def TY_junction_cut(Sd, jun):
     c, = jun.C
 
     # Check if we can handle this as a T-junction (full ligature)
-    # if jun.split is not None:
-    #     a, b = jun.split.C
-    #     ha, hb = spl.find_concavity_pair_side_hermite_pairs(fskel, a, b)
-    #     return ha[0], hb[0]
+    if jun.split is not None:
+        a, b = jun.split.C
+        ha, hb = spl.find_concavity_pair_side_hermite_pairs(fskel, a, b)
+        return ha[0], hb[0]
 
     # protruding_branch = jun.protruding_branch
     # key = fs.branch_key(protruding_branch)

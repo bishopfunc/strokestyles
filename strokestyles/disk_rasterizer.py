@@ -100,6 +100,10 @@ class DiskRasterizer:
         im, draw = imdraw
         draw.bitmap((0,0), imdraw_src[0], 255)
 
+    def draw_path_segments(self, imdraw, segs, output={}):
+        for s in segs:
+            self.draw_path_segment(imdraw, s, output, smooth=0)
+
     def draw_path_segment(self, imdraw, seg, output={}, smooth=None, mask=None):
         if type(seg[0])==list:
             path = []

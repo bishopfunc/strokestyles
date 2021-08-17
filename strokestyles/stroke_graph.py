@@ -510,47 +510,37 @@ class StrokeGraph:
             remove_node_safe(self.G, sid)
 
     def traverse_path_for_segment(self, Sd, seg):
+        # return seg
+        #if seg[0].n in [27, 189]:
+        #    brk()
         paths = self.get_stroke_paths_for_segments(Sd, [self.segment_id(seg)])
         if not paths:
             # brk()
             return seg
         # Get longest path if multiple are present (also should not happen)
         path = paths[np.argmax([len(path) for path in paths])]
-        for i, p in enumerate(path):
-            if p.n == seg[0].n:
+        if len(path) == len(seg):
+            return seg
+        found = False
+        for i, (a, b) in enumerate(zip(path, path[1:])):
+            if a.n == seg[0].n and b.n == seg[1].n:
+                path = path[i:]
+                found = True
                 break
-        if i > 0 and path[i-1].n == seg[1].n:
-            path = path[:i][::-1]
-        else:
-            path = path[i:]
+            if b.n == seg[0].n and a.n == seg[1].n:
+                path = path[:i+1][::-1]
+                found = True
+                break
+        if not found:
+            print('traverse_path_for_segment: did not find path')
+            return seg
+        # if i==0 and path[i+1].n != seg[1].n:
+        #     path = path[::-1]
+        # elif i > 0 and path[i-1].n == seg[1].n:
+        #     path = path[:i][::-1]
+        # else:
+        #     path = path[i:]
         return path
-
-        segs = [seg]
-        sid = self.segment_id(seg)
-        visited = set([sid])
-        def get_next_segment_oriented(seg, b):
-            segb = self.segments[b]
-            if segb[0].n == seg[-1].n:
-                return segb
-            if segb[-1].n == seg[-1].n:
-                return segb[::-1]
-            return []
-
-        while True:
-            segb = []
-            for b in self.G.neighbors(sid):
-                if b in visited:
-                    continue
-                segb = get_next_segment_oriented(seg, b)
-                if segb:
-                    visited.add(b)
-                    break
-            if not segb:
-                break
-            segs.append(segb)
-            seg = segb
-
-        return segments_to_path(segs)
 
     def disqualify(self, Sd, seg, branches, keep=[]):
         assert(not self.locked)
@@ -685,12 +675,12 @@ class StrokeGraph:
             segment_ids |= self.branch_to_segments[BID(branch)]
         return self.get_stroke_paths_for_segments(Sd, segment_ids)
 
-    def get_stroke_paths_for_segments(self, Sd, segment_ids):
+    def get_stroke_paths_for_segments(self, Sd, segment_ids, merge=True):
         ''' Get paths for connected components that contain the segment ids'''
         segment_ids = set(segment_ids)
         comps = list(connected_component_subgraphs(self.G))
         comp_nodes = [set(comp.nodes()) for comp in comps]
-        return [self.stroke_path(Sd, self.find_path(Sd, comp)) for i, comp in enumerate(comps)
+        return [self.stroke_path(Sd, self.find_path(Sd, comp), merge=merge) for i, comp in enumerate(comps)
            if segment_ids & comp_nodes[i]]
 
     def find_path(self, Sd, comp, get_start_node=False):
@@ -763,9 +753,12 @@ class StrokeGraph:
             return path, start_node
         return path
 
-    def stroke_path(self, Sd, ids):
+    def stroke_path(self, Sd, ids, merge=True):
         segs = self.reorient_segments(Sd, [self.segments[sid] for sid in ids])
-        return segments_to_path(segs)
+        if merge:
+            return segments_to_path(segs)
+        else:
+            return segs
 
     def path_with_replacements(self, Sd, segs, replacements=[]):
         ids = {segment_to_bid(seg): seg for seg in replacements}

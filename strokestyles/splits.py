@@ -1197,14 +1197,19 @@ def compute_split(Sd, intersecting_branches, a, b):
         #     ### END
 
         # Disks should be mutually overlapping (avoids long compound splits, e.g Sanvito Pro Light E)
+        #brk()
         if not disks_overlap(Sd, FI):
             return None
         for f in FI:
             incident = fs.fork_incident_branches(Sd, f)
             projs = []
             for br in incident:
+                if br[0] in FI and br[-1] in FI: # ignore connecting branches (See Graphite Std Bold B)
+                    continue
                 dm = fs.branch_protruding_direction(Sd, br, set([a, b]))
                 projs.append(np.dot(flow_dir, dm))
+            if not projs:
+                continue
             # Find largest projection branch
             i = np.argmax(projs)
             if projs[i] <= 0:
@@ -1217,6 +1222,8 @@ def compute_split(Sd, intersecting_branches, a, b):
 
             protruding.append(br)
 
+        if not protruding:
+            return None
         # # selected branches should not share a vertex (e.g. Adobe Kaiti Std R: 法)
         ins = set.intersection(*[set(b) for b in protruding])
         if ins:

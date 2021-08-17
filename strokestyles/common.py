@@ -463,12 +463,12 @@ class FontIterator:
                             found_map = True
                             #brk()
                             break
-                if not found_map:
+                if False: #not found_map:
                     if 'Hebrew Bold' in name:
                         chrs = 'אבגדהוזחטיכלמנסעפצקרשת'
                     elif 'Kaiti' in name:
                         chrs = '書法书' #法这句话后来演变成“饮水思源”这个成语' #披薩好吃' #
-                    elif ('Kazuraki' in name) or ('Std B' in name):
+                    #elif ('Kazuraki' in name) or ('Std B' in name):
                         #pdb.set_trace()
                         chrs = '未来を変えろ好きな言葉のカタチを造る'
                     #else:
@@ -480,7 +480,9 @@ class FontIterator:
                 try:
                     shape, glyph_data = load_glyph(self.db, name, char, size)
                     yield shape, name, char, glyph_data
-                except ValueError:
+                except ValueError as e:
+                    print(e)
+                    print('skipping ' + char)
                     continue
 #endcls
               

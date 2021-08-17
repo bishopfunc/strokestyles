@@ -758,6 +758,7 @@ def label_crossings(Sd, all_forks, debug_draw=False, step_data={}, output={}):
     groups = splits_for_ligature_regions(Sd, H)
 
     for split_keys in groups:
+        #brk()
         label_crossings_for_splits(Sd, split_keys, output=output)
 
 def post_label_crossings(Sd, output={}):
@@ -803,7 +804,6 @@ def post_label_crossings(Sd, output={}):
             split_to_Ts[pair(a, b)] = i
             split_keys.add(pair(a, b))
         groups.append(split_keys)
-
 
     paired = set()
     for split_keys in groups:

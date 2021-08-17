@@ -32,7 +32,7 @@ db = ttf.FontDatabase(os.path.expanduser("~/Dropbox/fontdata/fonts"))
 casa.cfg.feature_saliency_thresh = 0 #1e-20
 casa.cfg.max_radius_height_ratio = 0.3
 sd.cfg.crossing_association = 0.2 #5 #5 #0.2 #14
-sd.cfg.stop_at_junctions = True
+sd.cfg.stop_at_junctions = False
 sd.cfg.distance_falloff = 100
 
 save_steps = []
@@ -60,6 +60,8 @@ def draw_arc(a, b, theta):
 def draw_stroke_graph(self, Sd):
     G = self.G
     sid_pos = {}
+    center = geom.rect_center(geom.bounding_box(Sd.shape))
+
     for sid in G.nodes():
         bid = self.segment_to_branch[sid]
         branch = Sd.fskel.bid_to_branch[bid]
@@ -69,7 +71,15 @@ def draw_stroke_graph(self, Sd):
         plut.fill_circle(p, 20, 'k')
 
     for a, b in G.edges():
-        draw_arc(sid_pos[a], sid_pos[b], -1.8)
+        pa, pb = sid_pos[a], sid_pos[b]
+        if geom.left_of(center, pa, pb):
+            ang = -1.8
+        else:
+            ang = 1.8
+        # hack
+        if pa[1] < center[1] and pb[1] < center[1]:
+            ang = -ang
+        draw_arc(sid_pos[a], sid_pos[b], ang)
 
 def draw_paths(self, Sd, linewidth=1.0, alpha=0.8, smooth=0, path_smooth=None, ioffset=0, color=None, fill=True):
     from strokestyles.disk_rasterizer import DiskRasterizer
@@ -131,13 +141,13 @@ def draw_paths(self, Sd, linewidth=1.0, alpha=0.8, smooth=0, path_smooth=None, i
             Ps, lclr, closed=False, linewidth=lw, zorder=zorder+100
         ) #np.array(clr) * 0.5
 
-steps = [0, 1, 2, 3, -1]
+steps = [0, 1, 2, 4, -1]
 gs = GridSpec(2, len(steps))
 plut.figure_points(237, 100)
 s = 0.95
-for i in steps: # [-3,-2,-1]: #[0, 1, 2, 3, -1]:
+for j,i in enumerate(steps): # [-3,-2,-1]: #[0, 1, 2, 3, -1]:
     step = save_steps[i]
-    plt.subplot(gs[0, i])
+    plt.subplot(gs[0, j])
     plut.stroke_shape(Sd.shape, 'k', alpha=0.5, linewidth=0.25)
     #draw_paths(step, Sd, alpha=a, linewidth=3.0, path_smooth=2, fill=False)
     draw_stroke_graph(step, Sd)
@@ -147,7 +157,7 @@ for i in steps: # [-3,-2,-1]: #[0, 1, 2, 3, -1]:
     if i==0:
         a = 0.4
     
-    plt.subplot(gs[1, i])
+    plt.subplot(gs[1, j])
     plut.stroke_shape(Sd.shape, 'k', alpha=0.5, linewidth=0.25)
     draw_paths(step, Sd, alpha=a, linewidth=1.0, path_smooth=2) #, color='k') #plut.colors.cyan)
     plut.setup(axis_limits=geom.scale_rect(Sd.rect, s))
