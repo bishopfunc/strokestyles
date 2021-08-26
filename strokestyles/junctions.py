@@ -308,14 +308,13 @@ class L_Junction(Junction):
             #self.set_status('lower saliency bound')
             return False
 
-        # Curvature radius
+        # Curvature radius - this is totally ad-hoc but seems to work in most cases.
+        # Would be nice to find in the literature a medial-axis based measure of "cornerness"
         rc = Sd.features[c].r
         rf = Sd.disks[pie.fork].r
         theta = Sd.fskel.feature_tangent_angle(c)
-        if rc > np.cos(theta/2)*(rf): #(rf/2):
+        if rc > np.cos(theta/2)*(rf/2): # See Kegger B and Impact R where /2 is necessary.
             return False
-        #if Sd.features[c].r > pie.r:
-        #    return False
         return True
 
     def apply(self, Sd, pie, C, branch_saliency, splits, output={}):
