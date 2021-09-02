@@ -1,0 +1,10 @@
+{
+    "input_path": "../../data/json-shapes",
+    "params":{
+        "type":"json",
+        "save_figures":false,
+        "break_forks":[],
+        "stop_at_junctions":false
+    },
+    "items":["test_R"]
+}

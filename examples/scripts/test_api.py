@@ -38,7 +38,7 @@ import strokestyles.stroke_decomposition as sd
 reload(sd)
 
 
-Sd = strokestyles.extract_strokes(shape, 150, stop_at_junctions=False)
+Sd = strokestyles.extract_strokes(shape, stop_at_junctions=False)
 plut.figure(3,3)
 plut.stroke_shape(shape)
 strokestyles.draw_segmentation(Sd, smooth=0)

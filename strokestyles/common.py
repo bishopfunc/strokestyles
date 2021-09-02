@@ -537,7 +537,27 @@ class SvgIterator:
             #pdb.set_trace()
             yield shape, utils.filename_without_ext(path), ' ', glyph_data
 #endcls
-              
+
+class JsonIterator:
+    ''' Iterate svg's in dir'''
+    def __init__(self, path, flip_y=True):
+         path = os.path.expanduser(path)
+         self.paths = [f for f in utils.files_in_dir(path) if '.json' in f]
+         self.flip_y = flip_y
+         self.type = 'json'
+
+    def iterate(self, size=100, paths=[], union=False):
+        if paths and type(paths[0]) != str:
+            paths = [p[0] for p in paths]
+        for path in self.paths:
+            if paths and utils.filename_without_ext(path) not in paths:
+                #print(utils.filename_without_ext(path))
+                continue
+            shape, glyph_data = load_json_shape(path, size=size, flip_y=self.flip_y, union=union)
+            #pdb.set_trace()
+            yield shape, utils.filename_without_ext(path), ' ', glyph_data
+#endcls
+
 def load_shape_structure(path, size, flip_y):
     ''' Load file from Shape Structure Dataset
         http://2dshapesstructure.github.io'''
