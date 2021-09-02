@@ -143,6 +143,8 @@ def create_stroke_decomposition(input, size=150, flip_y=False, union=False, labe
         shape, glyph_data = cmn.preprocess_shape([input], size)
     elif '.svg' in input:
         shape, glyph_data = cmn.load_svg(input, size=size, flip_y=flip_y, union=union)
+    elif '.json' in input:
+        shape, glyph_data = cmn.load_json_shape(input, size=size, flip_y=flip_y, union=union)
 
     #MA, exterior_MA, features = casa.compute_skeleton_and_features(shape)
     MA, exterior_MA = fs.compute_skeleton_and_features(shape)
@@ -1602,7 +1604,7 @@ def detect_other_junction(rast, fork, pie, saliency, c, forkC, split_keys, add_j
         best, P = 0, [1.]
     else:
         best, P, Pall, Kinds = jc.classify_junction(measures, cfg.junction_priors)
-    cell_size = (1.3, 1.6)
+    cell_size = (2.3, 2.6)
 
     def debug_scores(fname=''):
         rast.draw_errors = True

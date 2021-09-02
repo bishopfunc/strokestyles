@@ -3,9 +3,13 @@ import autograff.plut as plut
 import numpy as np
 import pdb
 
-def extract_strokes(input, size=150, flip_y=False, union=False, **kwargs):
+def extract_strokes(input, flip_y=False, union=False, **kwargs):
     import strokestyles.stroke_decomposition as sd
     sd.config.setup_cfg_params(kwargs)
+    if 'shape_size' in kwargs:
+        size = kwargs['shape_size']
+    else:
+        size = 150 # default
     Sd = sd.create_stroke_decomposition(input, size, flip_y, union)
     return Sd
 

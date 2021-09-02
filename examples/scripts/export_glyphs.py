@@ -81,9 +81,9 @@ def run():
 
 
         config.restore_params()
-        if name in cfg.font_params:
-            config.params_from_entry(cfg.font_params[name])
-            Sd = sd.StrokeDecomposition(fskel)
+        #if name in cfg.font_params:
+        #    config.params_from_entry(cfg.font_params[name])
+        #    Sd = sd.StrokeDecomposition(fskel)
 
         print('Exporting ' + name + ', ' + char)
         Sd = sd_data.load_entry(name, char)
@@ -107,7 +107,7 @@ if __name__ == '__main__':
     # global_args.parse('./svg_test.json')
     # global_args.parse('./fonts_debug.json')
     # global_args.parse('./fonts_train.json')
-    global_args.parse('./fonts_single.json')
+    global_args.parse('./fonts.json')
     # global_args.parse('./silhouettes.json')
     # global_args.parse('./fonts_test.json')
 

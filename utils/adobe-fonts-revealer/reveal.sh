@@ -11,7 +11,14 @@ select dce in "Dry-Run" "Copy" "Exit"; do
     esac
 done
 
-cd $HOME/Library/Application\ Support/Adobe/CoreSync/plugins/livetype/.r/
+if [ $# -ge 1 ]
+then
+    DIR=$1
+else
+    DIR="r"
+fi
+
+cd $HOME/Library/Application\ Support/Adobe/CoreSync/plugins/livetype/.$DIR/
 
 # grab all otf dot files (adjust to your needs)
 for file in .*.otf
@@ -21,9 +28,9 @@ do
   
   if [ "$isDry" = false ] ; then
     # create a FONT dir within downloads, if there is none
-    mkdir -p $HOME/Downloads/FONTS/
+    mkdir -p $HOME/Downloads/FONTS_$DIR/
     # copy files (if no dry-run)
-    cp $file "$HOME/Downloads/FONTS/$fontName.otf"
+    cp $file "$HOME/Downloads/FONTS_$DIR/$fontName.otf"
   fi
 
   # echo changes:

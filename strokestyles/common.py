@@ -406,6 +406,38 @@ def load_svg(path, size, flip_y=True, union=True):
         
     return S, glyph_data
 
+def load_json_shape(path, size, flip_y=True, union=True):
+    data = utils.load_json(path)
+    S = []
+    for P in data['shape']:
+        P = np.array(P).T
+        S.append(P)
+    if union:
+        S = clip.offset(S, 5, 'round')
+        S = clip.union(S, S)
+        S = clip.offset(S, -5, 'round')
+    else:
+        Sorig = S
+
+    S, ratio = geom.rescale_and_sample_vertical(S, closed=True, height=0, dest_height=size, get_ratio=True)
+    if flip_y:
+        for i, P in enumerate(S):
+            S[i][1,:] = -P[1,:]
+    S = geom.fix_shape_winding(S, True)
+    S = [P/ratio for P in S]
+
+    glyph_data = {'height': size/ratio,
+                  'width': size,
+                  'ratio': ratio,
+                  'target_size': size,
+                  'type': 'svg',
+                  'id': utils.filename_without_ext(path),
+                  'char': ' '}
+    if union:
+        glyph_data['original_shapes'] = Sorig
+    return S, glyph_data
+
+
 def preprocess_shape(S, size):
     import autograff.svg as svg
     S, ratio = geom.rescale_and_sample_vertical(S, closed=True, height=0, dest_height=size, get_ratio=True)
