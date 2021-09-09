@@ -27,6 +27,7 @@ reload(ss)
 import global_args
 reload(global_args)
 
+# Discourse Wide Light Fill
 import argparse
 args = argparse.ArgumentParser(description='''Similarity computer''')
 args.add_argument('-i', '--input', type=str, default='../../output/default/data/glyphs',
@@ -48,7 +49,6 @@ similarity_data = FontDataSource(os.path.join(args.output, 'stroke_similarities'
 image_output_dir = utils.create_dir(os.path.join(args.output, 'stroke_similarities_images'))
 
 skip_fonts = set([])
-num_entries = sd_data.size()
 
 c = 0
 cur_name = ''
@@ -75,10 +75,10 @@ for char in args.chars:
     plut.stroke_shape(glyph['shape'], 'k')
     for i, stroke in enumerate(glyph['strokes']):
         plut.fill_shape(stroke['shape'], plut.default_color(i), alpha=0.75)
-    gp.end_draw()
+    plut.setup()
+mfig.end()
 
-
-json_path = utils.create_dir(os.path.join(cfg.output, 'stroke_distances'))
+json_path = utils.create_dir(os.path.join(args.output, 'stroke_distances'))
 n_entries = len(stroke_clusters)
 start_from = '' #Quake Std'
 for i, (name, clust) in enumerate(stroke_clusters.items()): 
