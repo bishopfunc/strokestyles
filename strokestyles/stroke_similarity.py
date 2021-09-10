@@ -327,7 +327,7 @@ def compute_distance(kind, *args, **kwargs):
     print('Unknown distance type: ' + kind)
     return jaccard_distance(*args, **kwargs)
 
-def compute_distances(Sc, kind='jaccard'):
+def compute_distances(Sc, kind='jaccard', debug_draw=True):
     Sc['stroke_indices'] = {key:i for i, (key, shape) in enumerate(Sc['shapes'].items())}
     Sc['keys'] = [key for key in Sc['shapes'].keys()]
 
@@ -343,7 +343,7 @@ def compute_distances(Sc, kind='jaccard'):
     for i in range(n):
         combs.append((i,i))
 
-    if cfg.n_debug_dists > 0:
+    if cfg.n_debug_dists > 0 and debug_draw:
         nn = min(n, cfg.n_debug_dists)
         plut.figure(nn, nn)
         for i, shape in enumerate(shapes[:nn]):
@@ -380,7 +380,7 @@ def compute_distances(Sc, kind='jaccard'):
     #distances /= maxdist
     #distances = np.exp(-distances)
 
-    if cfg.n_debug_dists > 0:
+    if cfg.n_debug_dists > 0 and debug_draw:
         if len(distances):
             maxdist = np.max(distances)
             for i in range(nn):

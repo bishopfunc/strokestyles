@@ -28,6 +28,7 @@ import strokestyles.junctions as jn
 import autograff.geom.comp_geom as cgeom
 
 reload(config)
+reload(cgeom)
 
 import cautograff as ag
 
@@ -102,10 +103,12 @@ def compute_stroke_areas(Sd, planar_offset=1, debug_points=False):
                                set(connection.B[0]))
     #endfor
 
-
     # Split the shape
     flat_cuts = sum(cuts, [])
-    faces = planar_faces_ag(Sd, points, flat_cuts, connection_polygons)
+    if cfg.use_ag_planar:
+        faces = planar_faces_ag(Sd, points, flat_cuts, connection_polygons)
+    else:
+        faces = planar_faces_cgal(Sd, points, flat_cuts, connection_polygons)
     print("%d faces"%(len(faces)))
 
     if cfg.debug_area_faces:
@@ -315,13 +318,21 @@ def planar_faces_cgal(Sd, points, cuts, connection_polygons):
 
 
     for i, face in enumerate(planar.faces):
-
-        face = cgeom.face_vertices(face)
-        if not face:
+        pface = cgeom.face_vertices(face)
+        if not pface:
             continue
-        Pf = np.array(face).T
+        Pf = np.array(pface).T
+        Sf = [Pf]
+        for hole in face.holes:
+            Sf = clip.difference(Sf, np.array(cgeom.hole_vertices(hole)).T)
         # diff_face = [Pf]
-        diff_face = clip.intersection(Pf, shape)
+        if not Sf:
+            continue
+
+        diff_face = clip.intersection(Sf, shape)
+        if diff_face:
+            faces.append(diff_face)
+
         # a = [abs(geom.polygon_area(P)) for P in diff_face]
         # if a:
         #     if geom.polygon_area(diff_face[np.argmax(a)]) / geom.polygon_area(Pf) > 0.2:
@@ -331,8 +342,7 @@ def planar_faces_cgal(Sd, points, cuts, connection_polygons):
         # if len(face) > 3:
         #     a = [abs(geom.polygon_area(P)) for P in face]
         #     face = [P for i, P in enumerate(face) if a[i]>area_thresh] #rea[np.argmax(a)]])
-        if diff_face:
-            faces.append(diff_face)
+
         #faces.append(clip.difference(Pf, shape))
     return faces
 #endf

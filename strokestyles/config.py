@@ -15,6 +15,8 @@ cfg.verbose = False
 # Reference input height, assuming a sampling interval of length 1
 cfg.shape_size = 150
 
+cfg.use_ag_planar = False # If true, uses cautograff planar map. CGAL otherwise (one breaks in some cases, the other in other cases)
+
 cfg.voronoi_thresh = 0.03 #0.06 # 0.5/1000
 
 # Feature skeleton

@@ -40,7 +40,10 @@ args.add_argument('-c', '--chars', type=str, default='REPLAC',
                      help='''Determines characters for which similarities are computed''')
 args.add_argument('-d', '--dist', type=str, default='jaccard',
                      help='''Determines stroke distance type, one of [cos, jaccard, corr, overlap, sided] ''')
+args.add_argument('--debug_draw', type=bool, default=False,
+                      help='''debug draw''')
 args.add_argument("-f", "--fff", help="a dummy argument to fool ipython", default="1")
+
 args = args.parse_args()
 
 plut.set_theme()
@@ -55,8 +58,12 @@ cur_name = ''
 plot = False
 stroke_clusters = {}
 
-mfig = plut.MultiFigure()
-mfig.begin(size=(3,3))
+if not args.debug_draw:
+    ss.cfg.n_debug_dists = 0
+
+if args.debug_draw:
+    mfig = plut.MultiFigure()
+    mfig.begin(size=(3,3))
 name = args.name
 print('Adding strokes')
 for char in args.chars:
@@ -69,14 +76,15 @@ for char in args.chars:
     glyph = ge.load_glyph(args.input, name, char)
 
     ss.add_strokes(stroke_clusters[name], glyph)
-
-    mfig.add_subplot()
-    plt.title(name + ' ' + char)
-    plut.stroke_shape(glyph['shape'], 'k')
-    for i, stroke in enumerate(glyph['strokes']):
-        plut.fill_shape(stroke['shape'], plut.default_color(i), alpha=0.75)
-    plut.setup()
-mfig.end()
+    if args.debug_draw:
+        mfig.add_subplot()
+        plt.title(name + ' ' + char)
+        plut.stroke_shape(glyph['shape'], 'k')
+        for i, stroke in enumerate(glyph['strokes']):
+            plut.fill_shape(stroke['shape'], plut.default_color(i), alpha=0.75)
+        plut.setup()
+if args.debug_draw:
+    mfig.end()
 
 json_path = utils.create_dir(os.path.join(args.output, 'stroke_distances'))
 n_entries = len(stroke_clusters)
