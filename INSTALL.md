@@ -43,6 +43,9 @@ conda install -c conda-forge fonttools
 conda install -c conda-forge pyclipper
 conda install -c conda-forge cmake 
 conda install -c conda-forge swig
+conda install -c conda-forge mpfr
+conda install -c conda-forge glfw
+conda install -c conda-forge scikit-geometry
 ```
 
 ### Step 3 - Build the `cautograff` Python bindings
