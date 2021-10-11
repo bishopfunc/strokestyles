@@ -1574,6 +1574,8 @@ class FeatureSkeleton(HasMA):
             except IndexError:
                 # See REVERENT Y. BUG: MA too thin and interior comp breaks
                 continue
+            if len(seg) < 2:
+                continue
             ribs[c] = r
             ligatures[c] = seg
             lig = self.ligature_vertices[c]
