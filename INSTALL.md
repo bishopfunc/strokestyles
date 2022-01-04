@@ -23,6 +23,8 @@ The simplest way to install all dependencies is the [Miniconda](https://docs.con
 ### Step 1 - Install miniconda
 Download the 64 bit, Python 3.7 version of the Minconda installer [here](https://docs.conda.io/en/latest/miniconda.html). Run the installer, making sure that the installation is made locally, in the user home directory. Miniconda should be installed in the `~/miniconda3/` directory or in `~/opt/miniconda3`. 
 
+Note that the `swig.sh` script for installing the `cautograff` bindings assumes that Miniconda is installed in `~/opt/miniconda3`.  If you installed it in `~/miniconda3/` then create a symbolic link or alias in `~/opt`.
+
 This will also install [PIP](https://pypi.org/project/pip/), which is required for some of the Python dependencies.
 
 ### Step 2 - Install all the dependencies
@@ -46,6 +48,35 @@ conda install -c conda-forge swig
 conda install -c conda-forge mpfr
 conda install -c conda-forge glfw
 conda install -c conda-forge scikit-geometry
+```
+
+#### Notes for building the arm64 version
+
+There is currently no arm64 version of Armadillo on conda-forge; you must build it yourself.  Download the source from `http://arma.sourceforge.net/download.html`.
+Expand the archive, put the result somewhere, then connect to that folder, and 
+```
+mkdir build; cd build; 
+cmake ..
+make -j4
+sudo make install
+```
+(`sudo` is needed to copy the results into `/usr/local/`.  You may need to create `/usr/local/bin/`, `/usr/local/include/`, `/usr/local/lib/`, and `/usr/local/share` folders beforehand.)
+
+There is currently no arm64 version of scikit-geometry on conda-forge; you must build it yourself.  First install
+```
+conda install -c conda-forge pybind11=2.7.1
+```
+Clone 
+```
+https://github.com/scikit-geometry/scikit-geometry
+```
+cd to its folder, then do 
+```
+pip install -e .
+```
+There is currently no arm64 version of cgal on conda-forge.  Install this version instead:
+```
+conda install -c conda-forge cgal-cpp
 ```
 
 ### Step 3 - Build the `cautograff` Python bindings
