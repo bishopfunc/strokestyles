@@ -49,35 +49,38 @@ conda install -c conda-forge mpfr
 conda install -c conda-forge glfw
 conda install -c conda-forge scikit-geometry
 ```
+(If you encounter problems with scikit-geometry building the Intel version, please see the note for it in the following.)
 
 #### Notes for building the arm64 version
 
-There is currently no arm64 version of Armadillo on conda-forge; you must build it yourself.  Download the source from `http://arma.sourceforge.net/download.html`.
+- There is currently no arm64 version of Armadillo on conda-forge; you must build it yourself.  Download the source from `http://arma.sourceforge.net/download.html`.
 Expand the archive, put the result somewhere, then connect to that folder, and 
-```
+<br/><pre><code>
 mkdir build; cd build; 
 cmake ..
 make -j4
 sudo make install
-```
+</code></pre>
 (`sudo` is needed to copy the results into `/usr/local/`.  You may need to create `/usr/local/bin/`, `/usr/local/include/`, `/usr/local/lib/`, and `/usr/local/share` folders beforehand.)
 
-There is currently no arm64 version of scikit-geometry on conda-forge; you must build it yourself.  First install
-```
+- There is currently no arm64 version of scikit-geometry on conda-forge; you must build it yourself.  First install
+<br/><pre><code>
 conda install -c conda-forge pybind11=2.7.1
-```
+</code></pre>
 Clone 
-```
+<br/><pre><code>
 https://github.com/scikit-geometry/scikit-geometry
-```
+</code></pre>
 cd to its folder, then do 
-```
+<br/><pre><code>
 pip install -e .
-```
-There is currently no arm64 version of cgal on conda-forge.  Install this version instead:
-```
+</code></pre>
+(This may also now be true for the Intel version but we don't have a way to test.  If you are building for Intel and encounter it, let us know and we will update this document.)
+
+- There is currently no arm64 version of cgal on conda-forge. Install this version instead:
+<br/><pre><code>
 conda install -c conda-forge cgal-cpp
-```
+</code></pre>
 
 ### Step 3 - Build the `cautograff` Python bindings
 In the terminal, navigate to the `cautograff/py/` directory. Then generate the bindings with 
