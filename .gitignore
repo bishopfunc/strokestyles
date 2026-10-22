@@ -128,3 +128,9 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+# pixi environments
+.pixi/*
+!.pixi/config.toml
+
+# cautograff checkout, recreated by scripts/fetch_cautograff.sh
+external/

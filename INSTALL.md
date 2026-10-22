@@ -1,5 +1,47 @@
 # Global installation steps
 
+## Quick start with pixi (Linux, segmentation code only)
+
+[pixi](https://pixi.sh) can set up the Python segmentation part of the system
+without a global conda installation. It covers this repository plus `autograff`,
+`csfs` and the `cautograff` Python bindings; the interactive C++ applications in
+`strokestyles_interactive_demos` still need the manual steps below.
+
+Install pixi if it is not already present:
+```
+curl -fsSL https://pixi.sh/install.sh | bash
+```
+
+Then, from this directory:
+```
+bash scripts/fetch_cautograff.sh   # clones cautograff into external/ at a pinned revision
+pixi install                       # solves and installs the environment
+pixi run build-cautograff          # swig + cmake + make for the C++ bindings
+pixi run demo                      # examples/scripts/strokify.py -i demo.json
+```
+
+`pixi shell` drops into the environment, and `pixi run python ...` runs a single
+command in it. `autograff` and `csfs` are pinned to specific commits in
+`pixi.toml`, and `cautograff` is built in place from `external/cautograff`, which
+`pixi.toml` refers to as an editable dependency.
+
+A few version constraints in `pixi.toml` are not arbitrary:
+
+- `python 3.9` is the newest version conda-forge builds `scikit-geometry` for.
+- `matplotlib <3.8` keeps `patches.Polygon(xy, closed, ...)`, which `autograff.plut` calls positionally.
+- `numpy <2` keeps the `numpy/core/include` headers that the cautograff build expects.
+- `swig <4.3` keeps the two-argument `SWIG_Python_AppendOutput` that the vendored `opencv-swig` typemaps use.
+
+`patches/cautograff-pixi.patch` adapts `cautograff/py/CMakeLists.txt` to the
+environment: it drops the hardcoded `/usr/bin/clang++`, looks for headers and
+libraries under `$CONDA_PREFIX`, sets an rpath so the built module finds them at
+runtime, switches to C++14 (required by current Armadillo) and includes
+`<cstdint>` explicitly (no longer transitive in gcc 13 and later).
+
+The manual conda instructions below remain the reference for macOS, arm64 and
+the interactive applications.
+
+
 Compiling both the segmentation code and the interactive applications requires cloning four repositories:
 
 - <https://github.com/autograff-devel/strokestyles> Python segmentation code:

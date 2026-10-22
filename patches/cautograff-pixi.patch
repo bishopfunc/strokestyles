@@ -1,0 +1,42 @@
+diff --git a/py/CMakeLists.txt b/py/CMakeLists.txt
+index 28eff50..28ee193 100644
+--- a/py/CMakeLists.txt
++++ b/py/CMakeLists.txt
+@@ -3,15 +3,16 @@ project(cautograff)
+ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+ 
+ set(CMAKE_MACOSX_RPATH 0)
+-set(CMAKE_C_COMPILER "/usr/bin/clang")
+-set(CMAKE_CXX_COMPILER "/usr/bin/clang++")
++# pixi: use the compiler provided by the environment (cxx-compiler)
+ 
+ add_definitions(-g)
+ #set(CMAKE_CXX_FLAGS "-O3")
+ 
+ # make it c++11 compatible
+ # add_definitions(-std=c++11)
+-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++11")
++set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++14") # pixi: armadillo >=11 requires C++14 (INSTALL.md also asks for C++14)
++# pixi: gcc >=13 no longer pulls <cstdint> in transitively (clipper2 relies on it)
++set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -include cstdint")
+ 
+ # Disable some warning flags
+ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-absolute-value") # fabs
+@@ -25,6 +26,7 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-dynamic-class-memaccess") # Chunk s
+ # In order of priority
+ # This should not require editing unless 
+ set(BASE_DIRS 
++    $ENV{CONDA_PREFIX}
+     $ENV{HOME}/miniconda3
+     $ENV{HOME}/opt/miniconda3
+     $ENV{HOME}/anaconda3
+@@ -45,6 +47,9 @@ endforeach()
+ 
+ message("Base path is " ${BASE_SEARCH_DIR})
+ 
++# pixi: let the built library find the environment's shared libraries at runtime
++set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-rpath,${BASE_SEARCH_DIR}/lib")
++
+ # For use for cross-compatibility with colormotor library that also has python bindings
+ # disabled if the library is not present
+ # add_definitions(-DSWIG_TYPE_TABLE=colormotor)
