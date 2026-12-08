@@ -23,10 +23,13 @@ SRC="$ROOT/external/scikit-geometry"
 if [ ! -d "$SRC/.git" ]; then
     git clone --quiet "$REPO" "$SRC"
 fi
-git -C "$SRC" fetch --quiet origin "$REV" 2>/dev/null || true
+# Drop the patch applied by the previous run before switching commits; otherwise
+# checking out another REV stops on the files the patch changed.
+git -C "$SRC" reset --quiet --hard
+if ! git -C "$SRC" cat-file -e "$REV^{commit}" 2>/dev/null; then
+    git -C "$SRC" fetch --quiet origin "$REV"
+fi
 git -C "$SRC" checkout --quiet --detach "$REV"
-# Re-apply from a clean copy so the script stays idempotent.
-git -C "$SRC" checkout --quiet -- .
 git -C "$SRC" apply "$ROOT/patches/scikit-geometry-cgal6.patch"
 
 # setup.py adds $CONDA_PREFIX/lib to the library path only on Windows, so pass it
