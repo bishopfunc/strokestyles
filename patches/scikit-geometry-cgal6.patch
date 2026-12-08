@@ -1,0 +1,135 @@
+diff --git a/setup.py b/setup.py
+index adc0374..8557a44 100644
+--- a/setup.py
++++ b/setup.py
+@@ -137,7 +137,6 @@ ext_modules = [
+                    'gmp', 
+                    'boost_thread-mt' if boost_mt else 'boost_thread',
+                    'boost_atomic-mt' if boost_mt else 'boost_atomic',
+-                   'boost_system',
+                    'boost_date_time',
+                    'boost_chrono'],
+         language='c++'
+@@ -229,8 +228,7 @@ setup(
+     description='scikit-geometry, the python computational geometry library',
+     long_description='',
+     ext_modules=ext_modules,
+-    install_requires=['pybind11>=2.3,<2.8', 'numpy'],
+-    setup_requires=['pybind11>=2.3,<2.8'],
++    install_requires=['pybind11>=2.3', 'numpy'],
+     extras_require={
+         "drawing": ["matplotlib"],
+     },
+diff --git a/src/aabb_tree.cpp b/src/aabb_tree.cpp
+index 5954308..35f2dee 100644
+--- a/src/aabb_tree.cpp
++++ b/src/aabb_tree.cpp
+@@ -15,9 +15,9 @@ typedef CGAL::AABB_face_graph_triangle_primitive<Polyhedron> Primitive;
+ typedef CGAL::AABB_traits<Kernel, Primitive> AABBTraits;
+ typedef CGAL::AABB_tree<AABBTraits> Tree;
+ 
+-typedef boost::optional<Tree::Intersection_and_primitive_id<Segment_3>::Type> Segment_intersection;
+-// typedef boost::optional<Tree::Intersection_and_primitive_id<Point_3>::Type> Point_intersection;
+-typedef boost::optional<Tree::Intersection_and_primitive_id<Plane_3>::Type> Plane_intersection;
++typedef std::optional<Tree::Intersection_and_primitive_id<Segment_3>::Type> Segment_intersection;
++// typedef std::optional<Tree::Intersection_and_primitive_id<Point_3>::Type> Point_intersection;
++typedef std::optional<Tree::Intersection_and_primitive_id<Plane_3>::Type> Plane_intersection;
+ 
+ typedef Tree::Primitive_id Primitive_id;
+ 
+@@ -32,9 +32,9 @@ std::list<py::object> all_intersections(const Tree& tree, const Segment_3& query
+     for (auto i : intersections) {
+         Point_3* p;
+         Segment_3* s;
+-        if ((p = boost::get<Point_3>(&(i->first)))) {
++        if ((p = std::get_if<Point_3>(&(i->first)))) {
+             result.push_back(py::cast(*p));
+-        } else if ((s = boost::get<Segment_3>(&(i->first)))) {
++        } else if ((s = std::get_if<Segment_3>(&(i->first)))) {
+             result.push_back(py::cast(*s));
+         }
+     }
+diff --git a/src/arrangement.cpp b/src/arrangement.cpp
+index b855c7b..cb45fe0 100644
+--- a/src/arrangement.cpp
++++ b/src/arrangement.cpp
+@@ -1,6 +1,7 @@
+ #include <CGAL/Rotational_sweep_visibility_2.h>
+ #include <CGAL/Arr_segment_traits_2.h>
+ #include <CGAL/Arrangement_2.h>
++#include <CGAL/Cartesian.h>
+ #include <CGAL/CORE_algebraic_number_traits.h>
+ #include <CGAL/Arr_Bezier_curve_traits_2.h>
+ 
+@@ -67,16 +68,16 @@ py::object find_in_arrangement(Segment_Arrangement_2& arr, Point_2& query_point)
+     const Face_const_handle*     f;
+ 
+     // Casting to non - const types since they are only defined in skgeom
+-    if ((f = boost::get<Face_const_handle>(&obj)))
++    if ((f = std::get_if<Face_const_handle>(&obj)))
+     {
+         // Note it's very important to return `Handles` here.
+         return py::cast(*(Face_handle*) f);
+     }
+-    else if ((e = boost::get<Halfedge_const_handle>(&obj)))
++    else if ((e = std::get_if<Halfedge_const_handle>(&obj)))
+     {
+         return py::cast(*(Halfedge_handle*) e);   
+     }
+-    else if ((v = boost::get<Vertex_const_handle>(&obj)))
++    else if ((v = std::get_if<Vertex_const_handle>(&obj)))
+     {
+         return py::cast(*(Vertex_handle*) v);
+     }
+diff --git a/src/kernel.cpp b/src/kernel.cpp
+index 6fad1f3..3cab193 100644
+--- a/src/kernel.cpp
++++ b/src/kernel.cpp
+@@ -15,7 +15,7 @@ py::object intersect (T1 a, T2 b) {
+     if(!result) {
+         return py::none();
+     }
+-    return boost::apply_visitor(Intersection_visitor(), *result);
++    return std::visit(Intersection_visitor(), *result);
+ }
+ 
+ template<typename T1, typename T2>
+@@ -316,7 +316,7 @@ void init_skgeom_kernel(py::module &m) {
+         .def("has_on_negative_side", &Circle_2::has_on_negative_side)
+         .def("has_on_boundary", &Circle_2::has_on_boundary)
+         .def("has_on_bounded_side", &Circle_2::has_on_bounded_side)
+-        .def("has_on_unbounded_side", &Circle_2::has_on_unbounded_side)
++        .def("has_on_unbounded_side", [](const Circle_2& c, const Point_2& p) { return c.has_on_unbounded_side(p); })
+ 
+         .def("opposite", &Circle_2::opposite)
+         .def("orthogonal_transform", &Circle_2::orthogonal_transform)
+diff --git a/src/polygon.cpp b/src/polygon.cpp
+index 0a02664..dbe9b8f 100644
+--- a/src/polygon.cpp
++++ b/src/polygon.cpp
+@@ -96,7 +96,7 @@ void init_polygon(py::module &m) {
+         std::unique_ptr<Polygon_2> polygon(new Polygon_2);
+         auto inserter = std::back_inserter(*polygon);
+ 
+-        boost::optional<CGAL::Random> custom_random;
++        std::optional<CGAL::Random> custom_random;
+         if (seed != 0) {
+             custom_random = CGAL::Random(seed);
+         }
+diff --git a/src/skeleton.cpp b/src/skeleton.cpp
+index 355fc10..5c10faf 100644
+--- a/src/skeleton.cpp
++++ b/src/skeleton.cpp
+@@ -26,6 +26,12 @@ std::shared_ptr<T> to_std(boost::shared_ptr<T> ptr) {
+ 	});
+ }
+ 
++// CGAL 6 returns std::shared_ptr already.
++template<typename T>
++std::shared_ptr<T> to_std(std::shared_ptr<T> ptr) {
++    return ptr;
++}
++
+ template<typename OwnerRef, typename Value>
+ class SafeValue {
+ public:

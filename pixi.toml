@@ -2,13 +2,20 @@
 authors = ["bishopfunc <showyamamoto02@gmail.com>"]
 channels = ["conda-forge"]
 name = "strokestyles"
-platforms = ["linux-64"]
+platforms = ["linux-64", "osx-arm64"]
 version = "0.1.0"
+
+# The osx-arm64 packages of opencv (through qt6 and moltenvk) need macOS 14.
+[system-requirements]
+macos = "14.0"
 
 [tasks]
 # cautograff lives in its own C++ repository; fetch it with
 # `bash scripts/fetch_cautograff.sh` before the first `pixi install`.
 build-cautograff = "bash scripts/build_cautograff.sh"
+# scikit-geometry is built from source on osx-arm64 only (no conda-forge build there).
+build-skgeom = "bash scripts/build_skgeom.sh"
+build = { depends-on = ["build-skgeom", "build-cautograff"] }
 demo = { cmd = "python strokify.py -i demo.json", cwd = "examples/scripts" }
 
 [dependencies]
@@ -19,13 +26,11 @@ matplotlib = "<3.8"
 opencv = ">=4.7.0,<5"
 scikit-learn = ">=1.6.1,<2"
 networkx = ">=3.2.1,<4"
-pillow = ">=9.5.0,<10"
 fonttools = ">=4.59.1,<5"
 pyclipper = ">=1.3.0.post5,<2"
 shapely = ">=2.0.7,<3"
 sympy = ">=1.14.0,<2"
 svgpathtools = ">=1.7.4,<2"
-scikit-geometry = ">=0.1.2,<0.2"
 ipdb = ">=0.13.13,<0.14"
 setuptools = ">=80.9.0,<81"
 pip = ">=25.2,<26"
@@ -35,10 +40,28 @@ swig = "<4.3"
 pkg-config = ">=0.29.2,<0.30"
 cxx-compiler = ">=2.0.0,<3"
 armadillo = ">=15.4.2,<16"
-boost-cpp = ">=1.74.0,<2"
 mpfr = ">=4.2.2,<5"
 gmp = ">=6.3.0,<7"
+
+# conda-forge builds scikit-geometry for Python 3.9 on linux-64 only, and it pins
+# CGAL 5 and therefore Boost 1.74.
+[target.linux-64.dependencies]
+pillow = ">=9.5.0,<10"
+boost-cpp = ">=1.74.0,<2"
 cgal-cpp = ">=5.0.3,<6"
+scikit-geometry = ">=0.1.2,<0.2"
+
+# On osx-arm64 scikit-geometry is built by `pixi run build-skgeom` against CGAL 6
+# (conda-forge has no osx-arm64 build of it, nor of CGAL 5). CGAL 6 needs
+# Boost >=1.86, which is packaged as libboost-devel instead of boost-cpp.
+# pybind11 3 rejects the keep_alive that scikit-geometry passes to def_property.
+# pillow <10 does not solve together with the rest of these packages here; nothing
+# in strokestyles, autograff or csfs uses the APIs that pillow 10 removed.
+[target.osx-arm64.dependencies]
+pillow = ">=9.5.0"
+cgal-cpp = ">=6"
+libboost-devel = "*"
+pybind11 = "2.11.*"
 
 [pypi-dependencies]
 autograff = { git = "https://github.com/autograff-devel/autograff.git", rev = "9352fcccad9950149fe96eb0d88f40dbb8bf99d9" }

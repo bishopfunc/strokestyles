@@ -1,6 +1,6 @@
 # Global installation steps
 
-## Quick start with pixi (Linux, segmentation code only)
+## Quick start with pixi (Linux and macOS arm64, segmentation code only)
 
 [pixi](https://pixi.sh) can set up the Python segmentation part of the system
 without a global conda installation. It covers this repository plus `autograff`,
@@ -16,9 +16,25 @@ Then, from this directory:
 ```
 bash scripts/fetch_cautograff.sh   # clones cautograff into external/ at a pinned revision
 pixi install                       # solves and installs the environment
-pixi run build-cautograff          # swig + cmake + make for the C++ bindings
+pixi run build                     # scikit-geometry (macOS only), then the cautograff bindings
 pixi run demo                      # examples/scripts/strokify.py -i demo.json
 ```
+
+`pixi run build` runs `build-skgeom` and then `build-cautograff` (swig + cmake +
+make for the C++ bindings). On Linux, `build-skgeom` does nothing, because
+`scikit-geometry` comes from conda-forge.
+
+On macOS arm64 (macOS 14 or later), conda-forge has no `scikit-geometry`, so
+`build-skgeom` clones it into `external/scikit-geometry` at a pinned revision,
+applies `patches/scikit-geometry-cgal6.patch` and builds it against CGAL 6. The
+patch follows CGAL 6 replacing `boost::optional`, `boost::variant` and
+`boost::shared_ptr` with their `std` counterparts, adds a missing
+`CGAL/Cartesian.h` include, wraps the now overloaded
+`Circle_2::has_on_unbounded_side`, and stops linking `boost_system`, which
+Boost 1.89 no longer ships as a library. The macOS environment therefore differs
+from the Linux one in CGAL (6 instead of 5), Boost (`libboost-devel` 1.90
+instead of `boost-cpp` 1.74) and Pillow (no `<10` bound); see the comments in
+`pixi.toml`.
 
 `pixi shell` drops into the environment, and `pixi run python ...` runs a single
 command in it. `autograff` and `csfs` are pinned to specific commits in
@@ -27,7 +43,8 @@ command in it. `autograff` and `csfs` are pinned to specific commits in
 
 A few version constraints in `pixi.toml` are not arbitrary:
 
-- `python 3.9` is the newest version conda-forge builds `scikit-geometry` for.
+- `python 3.9` is the newest version conda-forge builds `scikit-geometry` for (linux-64).
+- `pybind11 2.11` (macOS) builds `scikit-geometry`; pybind11 3 rejects the `keep_alive` it passes to `def_property`.
 - `matplotlib <3.8` keeps `patches.Polygon(xy, closed, ...)`, which `autograff.plut` calls positionally.
 - `numpy <2` keeps the `numpy/core/include` headers that the cautograff build expects.
 - `swig <4.3` keeps the two-argument `SWIG_Python_AppendOutput` that the vendored `opencv-swig` typemaps use.
@@ -36,10 +53,11 @@ A few version constraints in `pixi.toml` are not arbitrary:
 environment: it drops the hardcoded `/usr/bin/clang++`, looks for headers and
 libraries under `$CONDA_PREFIX`, sets an rpath so the built module finds them at
 runtime, switches to C++14 (required by current Armadillo) and includes
-`<cstdint>` explicitly (no longer transitive in gcc 13 and later).
+`<cstdint>` explicitly (no longer transitive in gcc 13 and later). On macOS it
+also stops linking `boost_system`, which Boost 1.89 no longer ships.
 
-The manual conda instructions below remain the reference for macOS, arm64 and
-the interactive applications.
+The manual conda instructions below remain the reference for the interactive
+applications.
 
 
 Compiling both the segmentation code and the interactive applications requires cloning four repositories:
